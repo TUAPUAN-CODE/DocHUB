@@ -90,10 +90,14 @@ function KpiBody({ w, data }: { w: Widget; data: WidgetData }) {
   const v = data.series[0]?.values[0];
   const target = c.target !== undefined && c.target !== '' && c.target !== null ? Number(c.target) : null;
   const hit = target !== null && v !== null && v !== undefined ? v >= target : null;
+  const text = `${c.prefix ?? ''}${v === null || v === undefined ? '–' : fmtNumber(v, c.decimals ?? 0)}${c.suffix ?? ''}`;
+  // size from the card height / width, then shrunk so the whole number fits the card (a long number or suffix used to be cut at the edge)
+  const room = Math.max(40, w.w - 32);
+  const size = Math.max(14, Math.min(Math.max(20, Math.min(w.h * 0.34, w.w * 0.16)), 72, room / (Math.max(1, text.length) * 0.6)));
   return (
     <div className="flex h-full flex-col justify-center">
-      <p className="truncate font-semibold leading-none tracking-tight tabular-nums" style={{ color: c.color || primary, fontSize: `clamp(20px, ${Math.min(w.h * 0.34, w.w * 0.16)}px, 72px)` }}>
-        {c.prefix}{v === null || v === undefined ? '–' : fmtNumber(v, c.decimals ?? 0)}{c.suffix}
+      <p className="overflow-visible whitespace-nowrap font-semibold leading-none tracking-tight tabular-nums" style={{ color: c.color || primary, fontSize: `${Math.floor(size)}px` }}>
+        {text}
       </p>
       <p className="mt-2 truncate text-xs opacity-70">
         {target !== null ? <span style={{ color: hit ? 'rgb(var(--c-success))' : 'rgb(var(--c-danger))' }}>{hit ? '▲ ถึงเป้า' : '▼ ต่ำกว่าเป้า'} {fmtNumber(target, c.decimals ?? 0)}</span> : `จาก ${data.totalRows.toLocaleString()} แถว`}
@@ -117,24 +121,28 @@ function TableBody({ w, data }: { w: Widget; data: WidgetData }) {
   const arrow = (key: string) => (sort?.key === key ? (sort.dir === 1 ? ' ▲' : ' ▼') : '');
   const additive = (w.dataSource?.series ?? []).every((x) => x.aggregation === 'count' || x.aggregation === 'sum');
   const showTotal = w.config.showTotal !== false && additive && data.categories.length > 1;
+  // vertical column lines (option "เส้นแบ่งคอลัมน์"): a line left of every column after the first, in the heading and every row
+  const lines = !!w.config.colLines;
+  const vline: React.CSSProperties | undefined = lines ? { borderLeft: '1px solid rgb(var(--c-border))' } : undefined;
+  const pad = lines ? 'px-2' : 'pr-2';
   return (
     <div className="h-full overflow-auto">
-      <table className="w-full text-[13px]">
+      <table className="w-full text-[13px]" style={lines ? { borderCollapse: 'collapse' } : undefined}>
         <thead className="sticky top-0 bg-inherit"><tr className="text-left text-xs opacity-70">
-          <th className="cursor-pointer select-none py-1.5 pr-3 font-medium hover:opacity-100" onMouseDown={(e) => e.stopPropagation()} onClick={() => click('__cat')} title="คลิกเพื่อเรียง">{w.config.categoryLabel || 'หมวด'}{arrow('__cat')}</th>
-          {data.series.map((s) => <th key={s.key} className="cursor-pointer select-none py-1.5 pr-2 text-right font-medium hover:opacity-100" onMouseDown={(e) => e.stopPropagation()} onClick={() => click(s.key)} title="คลิกเพื่อเรียง">{s.name}{arrow(s.key)}</th>)}
+          <th className={`cursor-pointer select-none py-1.5 ${lines ? 'pl-1 pr-3' : 'pr-3'} font-medium hover:opacity-100`} onMouseDown={(e) => e.stopPropagation()} onClick={() => click('__cat')} title="คลิกเพื่อเรียง">{w.config.categoryLabel || 'หมวด'}{arrow('__cat')}</th>
+          {data.series.map((s) => <th key={s.key} style={vline} className={`cursor-pointer select-none py-1.5 ${pad} text-right font-medium hover:opacity-100`} onMouseDown={(e) => e.stopPropagation()} onClick={() => click(s.key)} title="คลิกเพื่อเรียง">{s.name}{arrow(s.key)}</th>)}
         </tr></thead>
         <tbody>
           {idx.map((i) => (
             <tr key={data.categories[i]} className="border-t border-current/10" style={{ borderColor: 'rgb(var(--c-border))' }}>
-              <td className="py-1.5 pr-3">{data.categories[i]}</td>
-              {data.series.map((s) => <td key={s.key} className="py-1.5 pr-2 text-right tabular-nums">{fmtNumber(s.values[i] ?? null, w.config.decimals ?? 2)}</td>)}
+              <td className={`py-1.5 ${lines ? 'pl-1 pr-3' : 'pr-3'}`}>{data.categories[i]}</td>
+              {data.series.map((s) => <td key={s.key} style={vline} className={`py-1.5 ${pad} text-right tabular-nums`}>{fmtNumber(s.values[i] ?? null, w.config.decimals ?? 2)}</td>)}
             </tr>
           ))}
           {showTotal && (
             <tr className="border-t-2 font-semibold" style={{ borderColor: 'rgb(var(--c-border))' }}>
-              <td className="py-1.5 pr-3">รวม</td>
-              {data.series.map((s) => <td key={s.key} className="py-1.5 pr-2 text-right tabular-nums">{fmtNumber(s.values.reduce<number>((t, v) => t + (v ?? 0), 0), w.config.decimals ?? 2)}</td>)}
+              <td className={`py-1.5 ${lines ? 'pl-1 pr-3' : 'pr-3'}`}>รวม</td>
+              {data.series.map((s) => <td key={s.key} style={vline} className={`py-1.5 ${pad} text-right tabular-nums`}>{fmtNumber(s.values.reduce<number>((t, v) => t + (v ?? 0), 0), w.config.decimals ?? 2)}</td>)}
             </tr>
           )}
         </tbody>
@@ -215,7 +223,13 @@ export function WidgetView({ w: given, refreshKey, editing, phone }: { w: Widget
   return (
     <div className={`flex h-full w-full flex-col overflow-hidden${w.type !== 'shape' && themed ? ' ds-widget' : ''}`} style={w.type === 'shape' ? { opacity: s.opacity ?? 1 } : frame}>
       {showTitle && (
-        <div className="mb-2 shrink-0" style={{ textAlign: s.titleAlign ?? 'left' }}>
+        <div className="relative mb-2 shrink-0" style={{ textAlign: s.titleAlign ?? 'left', paddingRight: canExpand ? 36 : undefined }}>
+          {canExpand && (
+            <button type="button" onClick={() => setExpanded(true)} title="ดูเต็มจอ" aria-label="ดูกราฟเต็มจอ"
+              className="absolute right-0 top-0 grid h-7 w-7 cursor-zoom-in place-items-center rounded-lg bg-surface/90 text-muted opacity-60 shadow-sm ring-1 ring-line hover:opacity-100">
+              <Maximize2 className="h-3.5 w-3.5" />
+            </button>
+          )}
           <div className="flex items-center gap-2" style={{ justifyContent: s.titleAlign === 'center' ? 'center' : s.titleAlign === 'right' ? 'flex-end' : 'flex-start' }}>
             <p className="min-w-0 truncate font-semibold" style={{ fontSize: s.titleSize ?? 15 }}>{w.title}</p>
             {loading && data && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />}
@@ -225,7 +239,7 @@ export function WidgetView({ w: given, refreshKey, editing, phone }: { w: Widget
       )}
       <div className={canExpand ? 'group/exp relative min-h-0 flex-1 cursor-zoom-in' : 'relative min-h-0 flex-1'} onClick={canExpand ? () => setExpanded(true) : undefined}>
         {body}
-        {canExpand && (
+        {canExpand && !showTitle && (
           <span className="pointer-events-none absolute right-1 top-0 grid h-7 w-7 place-items-center rounded-lg bg-surface/90 text-muted opacity-60 shadow-sm ring-1 ring-line group-hover/exp:opacity-100" aria-hidden>
             <Maximize2 className="h-3.5 w-3.5" />
           </span>

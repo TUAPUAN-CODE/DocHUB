@@ -414,7 +414,12 @@ function StyleTab({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }) 
           <Field label="สีตัวเลข" className="col-span-2"><ColorInput value={c.color} onChange={(v) => setC({ color: v ?? '' })} allowEmpty /></Field>
         </div>
       )}
-      {w.type === 'table' && <Num label="ทศนิยม" value={c.decimals ?? 2} onChange={(v) => setC({ decimals: v })} min={0} max={6} />}
+      {w.type === 'table' && (
+        <div className="space-y-3">
+          <Num label="ทศนิยม" value={c.decimals ?? 2} onChange={(v) => setC({ decimals: v })} min={0} max={6} />
+          <Toggle checked={!!c.colLines} onChange={(v) => setC({ colLines: v })} label="เส้นแบ่งคอลัมน์ (เส้นแนวตั้ง)" />
+        </div>
+      )}
       {(w.type === 'records' || w.type === 'revision') && <Num label="ขนาดตัวอักษร" value={c.fontSize ?? 14} onChange={(v) => setC({ fontSize: v })} min={10} max={32} />}
       {w.type === 'text' && (
         <>

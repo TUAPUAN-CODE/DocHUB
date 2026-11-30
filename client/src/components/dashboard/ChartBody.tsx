@@ -2,6 +2,7 @@ import {
   Area, Bar, CartesianGrid, Cell, ComposedChart, LabelList, Legend, Line, Pie, PieChart, ReferenceArea, ReferenceLine,
   ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis,
 } from 'recharts';
+import type { CSSProperties } from 'react';
 import { compactNumber, fmtNumber } from '@/lib/format';
 import { useTheme } from '@/store/theme';
 import type { Widget, WidgetData } from '@/types';
@@ -36,6 +37,40 @@ function lerp(a: string, b: string, t: number) {
   const ch = (h: string, i: number) => parseInt(h.slice(i, i + 2), 16);
   const m = (i: number) => Math.round(ch(pa, i) + (ch(pb, i) - ch(pa, i)) * t).toString(16).padStart(2, '0');
   return `#${m(0)}${m(2)}${m(4)}`;
+}
+
+/** Category label under a bar that wraps to a few lines (Thai words are found with Intl.Segmenter) instead of being dropped when two labels would touch */
+const wordSplitter: { segment: (s: string) => Iterable<{ segment: string }> } | null = (() => {
+  try { return typeof Intl !== 'undefined' && (Intl as any).Segmenter ? new (Intl as any).Segmenter('th', { granularity: 'word' }) : null; } catch { return null; }
+})();
+export function wrapLabel(text: string, maxChars: number, maxLines: number): string[] {
+  const parts = wordSplitter ? [...wordSplitter.segment(text)].map((s) => s.segment) : text.split(/(\s+)/);
+  const lines: string[] = [];
+  let cur = '';
+  for (const part of parts) {
+    if ((cur + part).length > maxChars && cur.trim()) { lines.push(cur.trim()); cur = part.trimStart(); } else cur += part;
+  }
+  if (cur.trim()) lines.push(cur.trim());
+  if (lines.length > maxLines) {
+    const rest = lines.slice(maxLines - 1).join(' ');
+    lines.length = maxLines - 1;
+    lines.push(rest.length > maxChars ? `${rest.slice(0, Math.max(1, maxChars - 1))}…` : rest);
+  }
+  return lines.map((l) => (l.length > maxChars + 2 ? `${l.slice(0, Math.max(1, maxChars - 1))}…` : l));
+}
+function WrapTick(p: any) {
+  const size = p.fontSize ?? 11;
+  const band = (p.width ?? 300) / Math.max(1, p.visibleTicksCount ?? 1);
+  const maxChars = Math.max(4, Math.floor((band - 8) / (size * 0.55)));
+  const lines = wrapLabel(String(p.payload?.value ?? ''), maxChars, p.maxLines ?? 2);
+  return (
+    <g transform={`translate(${p.x},${p.y})`}>
+      <title>{String(p.payload?.value ?? '')}</title>
+      <text textAnchor="middle" fill={p.fill} fontSize={size}>
+        {lines.map((l, i) => <tspan key={i} x={0} dy={i === 0 ? '0.9em' : size * 1.2}>{l}</tspan>)}
+      </text>
+    </g>
+  );
 }
 
 function Heatmap({ w, data }: { w: Widget; data: WidgetData }) {
@@ -86,12 +121,19 @@ export function ChartBody({ w, data }: { w: Widget; data: WidgetData }) {
       formatter={(v: any, n: any) => [fmt(v), n]} cursor={{ fill: `${colors.primary}10` }} />
   );
   const legendPos: string = cfg.legendPos ?? 'bottom';
+  const legendPayload = cfg.labels && type === 'pareto' || (cfg.labels && type === 'bar' && data.series.length === 1)
+    ? [
+        ...data.series.map((s, i) => ({ value: (cfg.seriesOverrides?.[i]?.name as string) || s.name, type: 'circle' as const, id: s.key, color: (cfg.seriesOverrides?.[i]?.color as string) || pal[i % pal.length] })),
+        ...(type === 'pareto' ? [{ value: 'สะสม %', type: 'circle' as const, id: '__cum', color: cfg.cumColor || '#E5484D' }] : []),
+      ]
+    : undefined;
   const legend = cfg.legend !== false && data.series.length > 0 && type !== 'histogram' ? (
-    <Legend verticalAlign={legendPos === 'top' ? 'top' : 'bottom'} align={legendPos === 'left' ? 'left' : legendPos === 'right' ? 'right' : 'center'}
+    <Legend payload={legendPayload} verticalAlign={legendPos === 'top' ? 'top' : 'bottom'} align={legendPos === 'left' ? 'left' : legendPos === 'right' ? 'right' : 'center'}
       layout={legendPos === 'left' || legendPos === 'right' ? 'vertical' : 'horizontal'} wrapperStyle={{ fontSize: 12, color: colors.text }} iconType="circle" iconSize={8} />
   ) : null;
   const gridColor = cfg.gridColor || colors.border;
-  const labelStyle = { fontSize: cfg.labelSize ?? 10, fill: cfg.labelColor || colors.muted };
+  // numbers on bars / lines get an outline in the widget colour so a line, another bar or a dashed reference line behind them never hides them
+  const labelStyle = { fontSize: cfg.labelSize ?? 10, fill: cfg.labelColor || colors.muted, stroke: colors.surface, strokeWidth: 3, style: { paintOrder: 'stroke', strokeLinejoin: 'round' } as CSSProperties };
 
   if (type === 'heatmap') return <Heatmap w={w} data={data} />;
 
@@ -104,14 +146,14 @@ export function ChartBody({ w, data }: { w: Widget; data: WidgetData }) {
       : false;
     return (
       <ResponsiveContainer>
-        <PieChart>
+        <PieChart margin={cfg.labels ? { top: 26, right: 30, bottom: 6, left: 30 } : undefined}>
           {tooltip}{legend}
           <Pie data={pd} dataKey="value" nameKey="name" innerRadius={type === 'doughnut' ? `${cfg.innerRadius ?? 55}%` : 0} outerRadius="80%" paddingAngle={type === 'doughnut' ? 2 : 0}
             label={lab} labelLine={false} isAnimationActive={animate} stroke={colors.surface}>
             {pd.map((_, i) => <Cell key={i} fill={pal[i % pal.length]} />)}
           </Pie>
           {type === 'doughnut' && cfg.centerTotal && (
-            <text x="50%" y="46%" textAnchor="middle" dominantBaseline="middle" fill={colors.text} fontSize={20} fontWeight={600}>{fmt(total)}</text>
+            <text x="50%" y="46%" textAnchor="middle" dominantBaseline="middle" fill={colors.text} fontSize={Math.max(11, Math.min(20, 120 / Math.max(3, fmt(total).length)))} fontWeight={600}>{fmt(total)}</text>
           )}
         </PieChart>
       </ResponsiveContainer>
@@ -155,9 +197,14 @@ export function ChartBody({ w, data }: { w: Widget; data: WidgetData }) {
   const spcKey = data.series[0]?.key;
   const oocPoint = (v: number) => isSpc && st.ucl !== undefined && st.lcl !== undefined && (v > st.ucl || v < st.lcl);
 
+  // few categories (bars, Pareto …): every name is shown, wrapped onto two lines, instead of one name hiding its neighbour
+  const wrapX = !horizontal && !cfg.xAngle && cfg.xInterval === undefined && !isSpc && !['line', 'area', 'histogram'].includes(type) && rows.length <= 14;
+  const maxNameLen = wrapX ? Math.max(0, ...rows.map((r) => String(r.name).length)) : 0;
+  const xLines = maxNameLen > 20 ? 3 : maxNameLen > 9 ? 2 : 1;
   const xAxis = (
-    <XAxis dataKey="name" hide={cfg.showX === false} padding={type === 'line' || type === 'area' || isSpc ? { left: 24, right: 24 } : undefined} tick={axisTick(cfg.xFontSize)} stroke={colors.border} angle={Number(cfg.xAngle ?? 0)}
-      textAnchor={cfg.xAngle ? 'end' : 'middle'} height={(cfg.xAngle ? 60 : 30) + (cfg.xTitle ? 16 : 0)} interval={cfg.xInterval ?? 'preserveStartEnd'}
+    <XAxis dataKey="name" hide={cfg.showX === false} padding={type === 'line' || type === 'area' || isSpc ? { left: 24, right: 24 } : undefined}
+      tick={wrapX ? (tp: any) => <WrapTick {...tp} fill={colors.muted} fontSize={cfg.xFontSize ?? 11} maxLines={xLines} /> : axisTick(cfg.xFontSize)} stroke={colors.border} angle={Number(cfg.xAngle ?? 0)}
+      textAnchor={cfg.xAngle ? 'end' : 'middle'} height={(cfg.xAngle ? 60 : wrapX ? 18 + xLines * 14 : 30) + (cfg.xTitle ? 16 : 0)} interval={wrapX ? 0 : cfg.xInterval ?? 'preserveStartEnd'}
       label={cfg.xTitle ? { value: cfg.xTitle, position: 'insideBottom', offset: 0, fill: colors.muted, fontSize: 11 } : undefined} />
   );
   // bars / Pareto / areas stand on 0 (an 'auto' lower bound made a count of 1 invisible on an axis that started at 1)
@@ -205,6 +252,8 @@ export function ChartBody({ w, data }: { w: Widget; data: WidgetData }) {
   const labelPos = (cfg.labelPos ?? (stacked ? 'center' : 'top')) as any;
   const label = (key: string, pos = labelPos) => (cfg.labels ? <LabelList dataKey={key} position={horizontal && pos === 'top' ? 'right' : pos} {...labelStyle} formatter={labelFmt} /> : null);
 
+  // one bar series with a reference line (Pareto 80 %, average …): the numbers are drawn in a layer above the line so the line never crosses them
+  const topLabels = !!cfg.labels && !stacked && !horizontal && refs.length > 0 && data.series.length === 1 && (overrides[0]?.type ?? 'bar') === 'bar' && (type === 'bar' || type === 'pareto');
   const seriesEls = data.series.map((s, i) => {
     const o = overrides[i] ?? {};
     const base = type === 'line' || isSpc ? 'line' : type === 'area' ? 'area' : 'bar';
@@ -229,14 +278,14 @@ export function ChartBody({ w, data }: { w: Widget; data: WidgetData }) {
         radius={stacked ? 0 : horizontal ? [0, radius, radius, 0] : [radius, radius, 0, 0]} maxBarSize={cfg.barMaxSize ?? (type === 'histogram' ? 200 : 56)}
         stroke={cfg.barBorder ? cfg.barBorderColor || '#fff' : undefined} strokeWidth={cfg.barBorder ? 1 : 0}>
         {cfg.colorByCategory && data.series.length === 1 && rows.map((_, ri) => <Cell key={ri} fill={pal[ri % pal.length]} />)}
-        {label(s.key)}
+        {topLabels ? null : label(s.key)}
       </Bar>
     );
   });
 
   return (
     <ResponsiveContainer>
-      <ComposedChart data={rows} layout={horizontal ? 'vertical' : 'horizontal'} barCategoryGap={type === 'histogram' ? 1 : `${cfg.barGap ?? 22}%`} barGap={cfg.seriesGap ?? 4}>
+      <ComposedChart data={rows} margin={cfg.labels ? { top: 22, right: 12, bottom: 4, left: 4 } : undefined} layout={horizontal ? 'vertical' : 'horizontal'} barCategoryGap={type === 'histogram' ? 1 : `${cfg.barGap ?? 22}%`} barGap={cfg.seriesGap ?? 4}>
         {grid}
         {horizontal ? (
           <>
@@ -249,12 +298,17 @@ export function ChartBody({ w, data }: { w: Widget; data: WidgetData }) {
           <ReferenceArea yAxisId="l" y1={st.lcl} y2={st.ucl} fill="#16A34A" fillOpacity={0.05} ifOverflow="extendDomain" />
         )}
         {seriesEls}
+        {refEls}
         {type === 'pareto' && (
-          <Line yAxisId="r" dataKey="__cum" name="สะสม %" type="monotone" stroke={cfg.cumColor || '#E5484D'} strokeWidth={2.2} dot={{ r: 3 }} isAnimationActive={animate}>
-            {cfg.labels && <LabelList dataKey="__cum" position="top" {...labelStyle} formatter={(v: any) => `${Math.round(Number(v))}%`} />}
+          <Line yAxisId="r" dataKey="__cum" name="สะสม %" type="monotone" stroke={cfg.cumColor || '#E5484D'} strokeWidth={2.2} dot={{ r: 3, fill: colors.surface, stroke: cfg.cumColor || '#E5484D', strokeWidth: 2 }} isAnimationActive={animate}>
+            {cfg.labels && <LabelList dataKey="__cum" position="top" offset={8} {...labelStyle} fill={cfg.cumColor || '#E5484D'} fontWeight={600} formatter={(v: any) => `${Math.round(Number(v))}%`} />}
           </Line>
         )}
-        {refEls}
+        {topLabels && (
+          <Line key="top-labels" yAxisId={overrides[0]?.axis === 'right' && hasRight ? 'r' : 'l'} dataKey={data.series[0].key} stroke="none" dot={false} activeDot={false} isAnimationActive={false} legendType="none" tooltipType="none" connectNulls>
+            <LabelList dataKey={data.series[0].key} position="top" {...labelStyle} formatter={labelFmt} />
+          </Line>
+        )}
       </ComposedChart>
     </ResponsiveContainer>
   );
