@@ -5,7 +5,7 @@ import type { AddressInfo } from 'net';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../../config/env';
-import { PROXY_COOKIE, proxyDeps, workspaceProxy } from './proxy';
+import { PROXY_COOKIE, proxiedPath, proxyDeps, proxyTargets, setAppTargets, workspaceProxy } from './proxy';
 
 /** ระบบปลายทางจำลอง: ตอบ path / cookie / body ที่ได้รับ, /redir ตอบ redirect + Set-Cookie */
 function upstream() {
@@ -35,6 +35,8 @@ test('workspace proxy: ต้องมีสิทธิ์, ส่งต่อ 
   const up = upstream(); const upPort = await listen(up);
   (env as { workspaceApps: string }).workspaceApps = `demo=http://127.0.0.1:${upPort}|Demo`;
   proxyDeps.userActive = async () => true;
+  proxyDeps.loadAppRows = async () => [];
+  setAppTargets([]);
   const app = express();
   app.use(workspaceProxy);
   app.use(express.json());
@@ -67,5 +69,41 @@ test('workspace proxy: ต้องมีสิทธิ์, ส่งต่อ 
     assert.match(String(r.headers['set-cookie']), /Path=\/x\/demo\//);
   } finally {
     srv.close(); up.close();
+  }
+});
+
+test('workspace proxy: ลิงก์ http ที่ Admin เพิ่มเป็นแอป ส่งต่อได้เองทาง /x/<host-port>/ (ไม่ต้องตั้ง .env)', async () => {
+  const up = upstream(); const upPort = await listen(up);
+  (env as { workspaceApps: string }).workspaceApps = '';
+  proxyDeps.userActive = async () => true;
+  let rows: { kind: string; url: string | null; app_name: string | null }[] = [];
+  proxyDeps.loadAppRows = async () => rows;
+  setAppTargets([{ kind: 'url', url: 'https://github.com/x', app_name: 'GitHub' }, { kind: 'file', url: null }]);
+  assert.equal(proxyTargets().length, 0, 'https / ไฟล์ ไม่ถูกส่งต่อ');
+  const app = express();
+  app.use(workspaceProxy);
+  const srv = http.createServer(app); const port = await listen(srv);
+  const slug = `127-0-0-1-${upPort}`;
+  const cookie = `${PROXY_COOKIE}=${jwt.sign({ sub: '00000000-0000-0000-0000-000000000001', k: 'ws' }, env.jwt.secret, { expiresIn: 60 })}`;
+  try {
+    assert.equal((await call(port, `/x/${slug}/history.html`, { cookie })).status, 404, 'ยังไม่มีแอปลิงก์นี้');
+    // เพิ่มแอปจาก worker อื่น: ตัวส่งต่ออ่านฐานข้อมูลใหม่เมื่อเจอ slug ที่ไม่รู้จัก (เว้น 5 วินาทีระหว่างการอ่าน)
+    rows = [{ kind: 'url', url: `http://127.0.0.1:${upPort}/history.html?scale=1`, app_name: 'Weight Checker' }];
+    setAppTargets(await proxyDeps.loadAppRows());
+    assert.equal(proxiedPath(`http://127.0.0.1:${upPort}/history.html?scale=1#top`), `/x/${slug}/history.html?scale=1#top`);
+    assert.equal(proxiedPath(`http://127.0.0.1:${upPort}`), `/x/${slug}/`);
+    assert.equal(proxiedPath('http://10.0.0.9:3000/'), null, 'host ที่ไม่มีในแอป ไม่ส่งต่อ');
+    const g = await call(port, `/x/${slug}/api/items?id=1`, { cookie });
+    assert.equal(g.status, 200);
+    assert.equal(JSON.parse(g.body).url, '/api/items?id=1');
+    assert.equal((await call(port, `/x/${slug}/api/items`)).status, 401, 'ยังต้องมี cookie ของ DocHUB');
+    // host เดียวกับ WORKSPACE_APPS → ใช้ slug ของ .env
+    (env as { workspaceApps: string }).workspaceApps = `aw=http://127.0.0.1:${upPort}|AutoWeight`;
+    assert.equal(proxiedPath(`http://127.0.0.1:${upPort}/dashboard.html`), '/x/aw/dashboard.html');
+    assert.equal(proxyTargets().length, 1);
+  } finally {
+    srv.close(); up.close();
+    (env as { workspaceApps: string }).workspaceApps = '';
+    setAppTargets([]);
   }
 });

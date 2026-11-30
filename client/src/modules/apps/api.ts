@@ -6,6 +6,8 @@ export interface AppItem {
   sortOrder: number | null; custom: boolean; type: string | null;
   /** Workspace: ลิงก์เว็บแสดงตรงกลาง (embed) / หน้าต่างแยก (window) / auto = ลิงก์ที่ขึ้นต้นด้วย / แสดงตรงกลาง */
   openMode: 'auto' | 'embed' | 'window';
+  /** ลิงก์ http:// → ที่อยู่ที่ DocHUB ส่งต่อให้ (/x/<host-port>/…) */
+  proxied?: string | null;
 }
 export interface AppDetails {
   app: AppItem;

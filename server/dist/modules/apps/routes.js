@@ -10,6 +10,7 @@ const http_1 = require("../../shared/http");
 const permissions_1 = require("../../shared/permissions");
 const socket_1 = require("../../socket");
 const service_1 = require("../pageAccess/service");
+const proxy_1 = require("../workspace/proxy");
 /**
  * "Application": icons that open things.
  *   dash:<id>     every dashboard the user can open (read access to its file) — automatically
@@ -40,6 +41,7 @@ async function listApps(u) {
     const admin = (0, auth_1.isAdminRole)(u.role);
     const rows = (await (0, db_1.q)(`SELECT * FROM Apps`));
     const byKey = new Map(rows.map((r) => [lower(r.app_key), r]));
+    (0, proxy_1.setAppTargets)(rows); // ลิงก์ http ของแอป = ปลายทางที่ /x/<host-port>/ ส่งต่อได้
     const tags = admin ? new Set() : await myTags(u);
     const pages = await (0, service_1.pagesFor)(u.role);
     const base = [];
@@ -88,7 +90,8 @@ async function listApps(u) {
         }
         out.push({ ...b, name: o?.app_name || b.defaultName, iconUrl: o?.icon_url ?? null, color: o?.color || b.color, description: o?.description ?? b.description,
             hidden, roles, tagIds, sortOrder: o?.sort_order ?? null, type: o?.app_type?.trim() || null,
-            openMode: o?.open_mode === 'embed' || o?.open_mode === 'window' ? o.open_mode : 'auto' });
+            openMode: o?.open_mode === 'embed' || o?.open_mode === 'window' ? o.open_mode : 'auto',
+            proxied: b.kind === 'url' ? (0, proxy_1.proxiedPath)(b.external) : null });
     }
     return out.sort((a, b) => (a.sortOrder ?? 1e9) - (b.sortOrder ?? 1e9) || a.name.localeCompare(b.name, 'th'));
 }

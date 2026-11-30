@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.frameAncestorsAllows = frameAncestorsAllows;
 exports.checkEmbeddable = checkEmbeddable;
 const env_1 = require("../../config/env");
+const proxy_1 = require("./proxy");
 /** ส่วน frame-ancestors ของ CSP อนุญาตให้หน้าของเราฝังไหม (null = ไม่ได้กำหนด) */
 function frameAncestorsAllows(csp, ourOrigin) {
     const d = csp.split(';').map((s) => s.trim()).find((s) => /^frame-ancestors\b/i.test(s));
@@ -23,7 +24,7 @@ function frameAncestorsAllows(csp, ourOrigin) {
 async function checkEmbeddable(raw) {
     const url = raw.trim();
     if (url.startsWith('/x/'))
-        return { embeddable: true, reason: 'ระบบภายในที่ DocHUB ส่งต่อให้ (WORKSPACE_APPS)' };
+        return { embeddable: true, reason: 'ระบบภายในที่ DocHUB ส่งต่อให้' };
     if (url.startsWith('/'))
         return { embeddable: true, reason: 'หน้าใน DocHUB' };
     let u;
@@ -33,8 +34,17 @@ async function checkEmbeddable(raw) {
     catch {
         return { embeddable: null, reason: 'ลิงก์ไม่ถูกต้อง' };
     }
-    if (u.protocol === 'http:')
-        return { embeddable: false, reason: 'เป็น http — หน้า https ของ DocHUB แสดงหน้า http ข้างในไม่ได้ ให้ตั้งเป็นระบบภายใน (/x/…) หรือเปิดหน้าต่างแยก' };
+    if (u.protocol === 'http:') {
+        // หน้า https แสดงหน้า http ข้างในไม่ได้ → DocHUB ส่งต่อให้ทาง /x/<host-port>/ : ตรวจแค่ว่าเครื่อง DocHUB ติดต่อได้
+        try {
+            const r = await fetch(u, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(8000) });
+            void r.body?.cancel().catch(() => undefined);
+            return { embeddable: true, reason: `ลิงก์ http ในวง LAN — DocHUB ส่งต่อให้ทาง /x/${(0, proxy_1.slugOfHost)(new URL(u.origin))}/ (เครื่อง DocHUB ติดต่อได้, ตอบ ${r.status}) · ถ้าหน้าว่าง แปลว่าระบบนั้นยังไม่รองรับการเปิดใต้ path ย่อย ให้ตั้งเป็นหน้าต่างแยก` };
+        }
+        catch (e) {
+            return { embeddable: false, reason: `เครื่อง DocHUB ติดต่อ ${u.host} ไม่ได้ (${e.message}) — แสดงตรงกลางไม่ได้ ให้ตั้งเป็นหน้าต่างแยก (เปิดได้เฉพาะในวง LAN)` };
+        }
+    }
     if (u.protocol !== 'https:')
         return { embeddable: null, reason: 'รองรับเฉพาะลิงก์ https' };
     try {

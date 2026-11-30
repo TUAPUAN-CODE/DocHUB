@@ -20,7 +20,8 @@ import { workspaceApi } from './api';
  * รายการแอปมาจากหน้า Application (/apps) — แอดมินเพิ่ม/ซ่อน/จำกัดสิทธิ์ที่นั่น; กลุ่มบนแถบ = "ประเภท" ของแอป
  */
 type Mode = 'embed' | 'window';
-interface WsApp { key: string; name: string; sub: string; group: string; color: string; iconUrl: string | null; kind: AppItem['kind'] | 'home'; src: string; mode: Mode }
+/** src = ที่อยู่ที่เปิดจริง (ลิงก์ http ในวง LAN → /x/<host-port>/… ที่ DocHUB ส่งต่อให้), link = ลิงก์ตามที่ตั้งไว้ */
+interface WsApp { key: string; name: string; sub: string; group: string; color: string; iconUrl: string | null; kind: AppItem['kind'] | 'home'; src: string; link: string; mode: Mode }
 
 const KEEP_ALIVE = 8; // แอปที่ค้างไว้พร้อมกันมากสุด (เกินนี้ ตัวที่ไม่ได้เปิดนานสุดจะถูกปิด)
 const KIND_ICON = { home: Home, dashboard: LayoutDashboard, page: FileSpreadsheet, file: FileSpreadsheet, folder: Folder, url: Globe } as const;
@@ -30,7 +31,15 @@ function modeOf(a: AppItem): Mode {
   if (a.to) return 'embed';
   if (a.openMode === 'embed') return 'embed';
   if (a.openMode === 'window') return 'window';
+  if (a.proxied) return 'embed';                                   // ลิงก์ http ในวง LAN: DocHUB ส่งต่อให้ทาง /x/…
   return (a.external ?? '').startsWith('/') ? 'embed' : 'window';  // หน้าใน DocHUB / ระบบภายใน (/x/…) แสดงตรงกลาง
+}
+const isProxied = (src: string) => src.startsWith('/x/');
+/** หน้าที่ส่งต่อมาโหลดแล้วว่างเปล่า = ระบบนั้นยังเปิดใต้ path ย่อยไม่ได้ (เรียกไฟล์ด้วย path เต็ม /assets/…) */
+function looksBlank(d: Document): boolean {
+  const b = d.body;
+  if (!b) return true;
+  return (b.innerText ?? '').trim().length < 2 && !b.querySelector('img, canvas, svg, video, iframe, input, button, table');
 }
 function hostOf(src: string) { try { return src.startsWith('/') ? `${location.host}${src}` : new URL(src).host; } catch { return src; } }
 
@@ -62,6 +71,9 @@ export default function WorkspacePage() {
   const [loaded, setLoaded] = useState<Record<string, boolean>>({});
   const [reload, setReload] = useState<Record<string, number>>({});
   const [railOpen, setRailOpen] = useState(false);
+  const [wsReady, setWsReady] = useState(false);               // ได้สิทธิ์เปิดระบบที่ส่งต่อ (/x/…) แล้ว — โหลดกรอบหลังจากนี้ ไม่งั้นได้หน้า "ต้องเข้าสู่ระบบ"
+  const [broken, setBroken] = useState<Record<string, boolean>>({});
+  const retried = useRef<Record<string, boolean>>({});
   const [quick, setQuick] = useState(false);
   const [settings, setSettings] = useState(false);
   const hoverTimer = useRef<number>();
@@ -74,16 +86,33 @@ export default function WorkspacePage() {
   useEffect(() => { const s = getSocket(); const h = () => void load(); s?.on('apps:changed', h); return () => { s?.off('apps:changed', h); }; }, [load]);
   // สิทธิ์เปิดระบบภายใน (/x/…) — ต่ออายุทุก 30 นาที
   useEffect(() => {
-    const go = () => void workspaceApi.proxySession().catch(() => undefined);
-    go(); const t = window.setInterval(go, 30 * 60_000); return () => window.clearInterval(t);
+    const go = () => workspaceApi.proxySession().catch(() => undefined).finally(() => setWsReady(true));
+    void go(); const t = window.setInterval(() => void go(), 30 * 60_000); return () => window.clearInterval(t);
   }, []);
+  const reloadApp = (key: string) => { setLoaded((l) => ({ ...l, [key]: false })); setBroken((b) => ({ ...b, [key]: false })); setReload((r) => ({ ...r, [key]: (r[key] ?? 0) + 1 })); };
+  // ระบบที่ส่งต่อ (/x/…): สิทธิ์หมดอายุ → ขอใหม่แล้วโหลดซ้ำครั้งเดียว · หน้าว่าง → แนะนำเปิดหน้าต่างแยก
+  const onFrameLoad = (key: string, src: string, el: HTMLIFrameElement) => {
+    setLoaded((l) => ({ ...l, [key]: true }));
+    if (!isProxied(src)) return;
+    let d: Document | null = null;
+    try { d = el.contentDocument; } catch { return; }
+    if (!d) return;
+    if (d.title.startsWith('ต้องเข้าสู่ระบบ DocHUB') && !retried.current[key]) {
+      retried.current[key] = true;
+      void workspaceApi.proxySession().then(() => reloadApp(key)).catch(() => undefined);
+      return;
+    }
+    retried.current[key] = false;
+    window.setTimeout(() => { try { if (el.isConnected && el.contentDocument && looksBlank(el.contentDocument)) setBroken((b) => ({ ...b, [key]: true })); } catch { /* ไปโดเมนอื่นแล้ว */ } }, 4000);
+  };
 
   const apps: WsApp[] = useMemo(() => {
-    const home: WsApp = { key: 'home', name: appName, sub: 'หน้าแรก', group: '', color: 'rgb(var(--c-primary))', iconUrl: null, kind: 'home', src: '/', mode: 'embed' };
-    const rest = (list ?? []).filter((a) => !a.hidden && (a.to || a.external)).map<WsApp>((a) => ({
-      key: a.key, name: a.name, sub: a.kind === 'url' ? hostOf(a.external ?? '') : a.source, group: a.type || 'แอป', color: a.color, iconUrl: a.iconUrl,
-      kind: a.kind, src: (a.to ?? a.external)!, mode: modeOf(a),
-    }));
+    const home: WsApp = { key: 'home', name: appName, sub: 'หน้าแรก', group: '', color: 'rgb(var(--c-primary))', iconUrl: null, kind: 'home', src: '/', link: '/', mode: 'embed' };
+    const rest = (list ?? []).filter((a) => !a.hidden && (a.to || a.external)).map<WsApp>((a) => {
+      const mode = modeOf(a), link = (a.to ?? a.external)!;
+      return { key: a.key, name: a.name, sub: a.kind === 'url' ? hostOf(a.external ?? '') : a.source, group: a.type || 'แอป', color: a.color, iconUrl: a.iconUrl,
+        kind: a.kind, link, src: mode === 'embed' ? (a.to ?? a.proxied ?? a.external)! : link, mode };
+    });
     return [home, ...rest];
   }, [list, appName]);
   const byKey = useMemo(() => new Map(apps.map((a) => [a.key, a])), [apps]);
@@ -190,12 +219,12 @@ export default function WorkspacePage() {
           {cur && <RailIcon app={cur} size={32} active />}
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-[15px] font-semibold">{cur?.name}</h1>
-            <p className="truncate text-xs text-muted">{cur ? hostOf(cur.src) : ''}</p>
+            <p className="truncate text-xs text-muted">{cur ? (cur.link.startsWith('/') ? hostOf(cur.link) : cur.link.replace(/^https?:\/\//, '')) : ''}</p>
           </div>
           {cur && <span className={cn('hidden rounded-full px-2.5 py-0.5 text-xs font-medium sm:inline', cur.mode === 'embed' ? 'bg-success/10 text-success' : 'bg-warning/15 text-warning')}>{cur.mode === 'embed' ? 'แสดงในหน้านี้' : 'หน้าต่างแยก'}</span>}
           <Button size="sm" variant="secondary" icon={<Search className="h-4 w-4" />} onClick={() => setQuick(true)} className="max-md:hidden">ค้นหาแอป</Button>
-          {cur?.mode === 'embed' && <Button size="sm" variant="secondary" icon={<RotateCw className="h-4 w-4" />} onClick={() => { setLoaded((l) => ({ ...l, [cur.key]: false })); setReload((r) => ({ ...r, [cur.key]: (r[cur.key] ?? 0) + 1 })); }} title="โหลดแอปนี้ใหม่"><span className="max-sm:hidden">โหลดใหม่</span></Button>}
-          {cur && <Button size="sm" variant="secondary" icon={<ExternalLink className="h-4 w-4" />} onClick={() => openWindow(cur)} title="เปิดในหน้าต่างแยก"><span className="max-sm:hidden">หน้าต่างแยก</span></Button>}
+          {cur?.mode === 'embed' && <Button size="sm" variant="secondary" icon={<RotateCw className="h-4 w-4" />} onClick={() => reloadApp(cur.key)} title="โหลดแอปนี้ใหม่"><span className="max-sm:hidden">โหลดใหม่</span></Button>}
+          {cur && <Button size="sm" variant="secondary" icon={<ExternalLink className="h-4 w-4" />} onClick={() => openWindow(broken[cur.key] ? { ...cur, src: cur.link } : cur)} title="เปิดในหน้าต่างแยก"><span className="max-sm:hidden">หน้าต่างแยก</span></Button>}
           {canInstall && <Button size="sm" icon={<Download className="h-4 w-4" />} onClick={() => void install()}>ติดตั้งแอป</Button>}
         </header>
         <div className="relative min-h-0 flex-1">
@@ -205,8 +234,24 @@ export default function WorkspacePage() {
             return (
               <div key={key} className="absolute inset-0" hidden={!show}>
                 {!loaded[key] && show && <div className="absolute inset-0 grid place-items-center bg-app"><Spinner className="h-7 w-7" /></div>}
-                <iframe key={reload[key] ?? 0} src={a.src} title={a.name} onLoad={() => setLoaded((l) => ({ ...l, [key]: true }))}
-                  className="h-full w-full border-0 bg-app" allow="clipboard-read; clipboard-write; camera; microphone; fullscreen; geolocation" />
+                {(wsReady || !isProxied(a.src)) && (
+                  <iframe key={reload[key] ?? 0} src={a.src} title={a.name} onLoad={(e) => onFrameLoad(key, a.src, e.currentTarget)}
+                    className="h-full w-full border-0 bg-app" allow="clipboard-read; clipboard-write; camera; microphone; fullscreen; geolocation" />
+                )}
+                {broken[key] && (
+                  <div className="absolute inset-0 overflow-auto bg-app p-6">
+                    <div className="mx-auto mt-[8vh] max-w-lg text-center">
+                      <div className="mx-auto mb-4 w-fit"><RailIcon app={a} size={72} active /></div>
+                      <h2 className="text-xl font-semibold">{a.name} แสดงในหน้านี้ไม่ได้</h2>
+                      <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted">หน้าโหลดมาว่างเปล่า — ระบบนี้ยังไม่รองรับการเปิดผ่าน DocHUB (ต้องเรียกไฟล์แบบ path สัมพัทธ์) เปิดในหน้าต่างแยกแทนได้</p>
+                      <div className="mt-4 flex flex-wrap justify-center gap-2">
+                        <Button icon={<ExternalLink className="h-4 w-4" />} onClick={() => openWindow({ ...a, src: a.link })}>เปิดในหน้าต่างแยก</Button>
+                        <Button variant="secondary" icon={<RotateCw className="h-4 w-4" />} onClick={() => reloadApp(key)}>ลองอีกครั้ง</Button>
+                      </div>
+                      <p className="mt-6 text-xs text-muted">Admin: ตั้ง "เปิดใน Workspace" ของแอปนี้เป็น หน้าต่างแยก ได้ที่หน้า Application › ⓘ › ตั้งค่าแอป</p>
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}
@@ -217,7 +262,7 @@ export default function WorkspacePage() {
                 <h2 className="text-xl font-semibold">{cur.name} เปิดในหน้าต่างแยก</h2>
                 <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted">เว็บนี้ไม่อนุญาตให้แสดงซ้อนอยู่ในเว็บอื่น จึงเปิดเป็นหน้าต่างของตัวเอง (ไม่ใช่แท็บใหม่) — กดไอคอนนี้อีกครั้งจะกลับไปหน้าต่างเดิม</p>
                 <Button className="mt-4" icon={<ExternalLink className="h-4 w-4" />} onClick={() => openWindow(cur)}>เปิด {cur.name}</Button>
-                <p className="mt-6 text-xs text-muted">{cur.src}</p>
+                <p className="mt-6 text-xs text-muted">{cur.link}</p>
               </div>
             </div>
           )}

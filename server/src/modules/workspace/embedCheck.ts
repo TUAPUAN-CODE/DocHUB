@@ -1,4 +1,5 @@
 import { env } from '../../config/env';
+import { slugOfHost } from './proxy';
 
 export interface EmbedCheck { embeddable: boolean | null; reason: string }
 
@@ -19,11 +20,20 @@ export function frameAncestorsAllows(csp: string, ourOrigin: string): boolean | 
  */
 export async function checkEmbeddable(raw: string): Promise<EmbedCheck> {
   const url = raw.trim();
-  if (url.startsWith('/x/')) return { embeddable: true, reason: 'ระบบภายในที่ DocHUB ส่งต่อให้ (WORKSPACE_APPS)' };
+  if (url.startsWith('/x/')) return { embeddable: true, reason: 'ระบบภายในที่ DocHUB ส่งต่อให้' };
   if (url.startsWith('/')) return { embeddable: true, reason: 'หน้าใน DocHUB' };
   let u: URL;
   try { u = new URL(url); } catch { return { embeddable: null, reason: 'ลิงก์ไม่ถูกต้อง' }; }
-  if (u.protocol === 'http:') return { embeddable: false, reason: 'เป็น http — หน้า https ของ DocHUB แสดงหน้า http ข้างในไม่ได้ ให้ตั้งเป็นระบบภายใน (/x/…) หรือเปิดหน้าต่างแยก' };
+  if (u.protocol === 'http:') {
+    // หน้า https แสดงหน้า http ข้างในไม่ได้ → DocHUB ส่งต่อให้ทาง /x/<host-port>/ : ตรวจแค่ว่าเครื่อง DocHUB ติดต่อได้
+    try {
+      const r = await fetch(u, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(8000) });
+      void r.body?.cancel().catch(() => undefined);
+      return { embeddable: true, reason: `ลิงก์ http ในวง LAN — DocHUB ส่งต่อให้ทาง /x/${slugOfHost(new URL(u.origin))}/ (เครื่อง DocHUB ติดต่อได้, ตอบ ${r.status}) · ถ้าหน้าว่าง แปลว่าระบบนั้นยังไม่รองรับการเปิดใต้ path ย่อย ให้ตั้งเป็นหน้าต่างแยก` };
+    } catch (e) {
+      return { embeddable: false, reason: `เครื่อง DocHUB ติดต่อ ${u.host} ไม่ได้ (${(e as Error).message}) — แสดงตรงกลางไม่ได้ ให้ตั้งเป็นหน้าต่างแยก (เปิดได้เฉพาะในวง LAN)` };
+    }
+  }
   if (u.protocol !== 'https:') return { embeddable: null, reason: 'รองรับเฉพาะลิงก์ https' };
   try {
     const r = await fetch(u, { method: 'GET', redirect: 'follow', signal: AbortSignal.timeout(8000), headers: { 'user-agent': 'Mozilla/5.0 DocHUB-embed-check' } });

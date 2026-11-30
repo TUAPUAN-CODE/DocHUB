@@ -182,7 +182,7 @@ function OpenModeField({ url, value, onChange }: { url: string; value: 'auto' | 
     catch (e) { setCheck({}); toast.error(e, 'ตรวจลิงก์ไม่สำเร็จ'); }
   };
   return (
-    <Field group label="เปิดใน Workspace" hint="อัตโนมัติ = ลิงก์ที่ขึ้นต้นด้วย / (หน้าใน DocHUB, ระบบภายใน /x/…) แสดงตรงกลาง · ลิงก์ https อื่นเปิดหน้าต่างแยก">
+    <Field group label="เปิดใน Workspace" hint="อัตโนมัติ = หน้าใน DocHUB และลิงก์ http:// ในวง LAN (DocHUB ส่งต่อให้ทาง /x/…) แสดงตรงกลาง · ลิงก์ https อื่นเปิดหน้าต่างแยก · ถ้าแสดงตรงกลางแล้วหน้าว่าง ให้เลือก หน้าต่างแยก">
       <div className="flex flex-wrap items-center gap-2">
         <Segmented size="sm" value={value} onChange={onChange} options={[{ value: 'auto', label: 'อัตโนมัติ' }, { value: 'embed', label: 'แสดงตรงกลาง' }, { value: 'window', label: 'หน้าต่างแยก' }]} />
         <Button size="sm" variant="secondary" icon={<ShieldCheck className="h-4 w-4" />} loading={check.busy} disabled={!/^(https?:\/\/|\/)/i.test(url.trim())} onClick={() => void run()}>ตรวจว่าฝังได้ไหม</Button>

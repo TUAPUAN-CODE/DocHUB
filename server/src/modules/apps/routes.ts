@@ -7,6 +7,7 @@ import { ah, badRequest, forbidden, notFound, ok, parse, zId } from '../../share
 import { LV, PermCtx } from '../../shared/permissions';
 import { emitToAll } from '../../socket';
 import { pagesFor, requirePage } from '../pageAccess/service';
+import { proxiedPath, setAppTargets } from '../workspace/proxy';
 
 /**
  * "Application": icons that open things.
@@ -36,6 +37,8 @@ export interface AppOut {
   to: string | null; external: string | null; hidden: boolean; roles: string[]; tagIds: string[]; source: string; sortOrder: number | null; custom: boolean; type: string | null;
   /** Workspace: ลิงก์เว็บแสดงตรงกลาง (embed) หรือหน้าต่างแยก (window); auto = ลิงก์ใน DocHUB / ระบบภายใน (/…) แสดงตรงกลาง ที่เหลือหน้าต่างแยก */
   openMode: 'auto' | 'embed' | 'window';
+  /** ลิงก์ http:// → ที่อยู่ที่ DocHUB ส่งต่อให้ (/x/<host-port>/…) ให้แสดงตรงกลาง Workspace ในหน้า https ได้; null = ไม่ใช่ลิงก์ http */
+  proxied: string | null;
 }
 
 async function myTags(u: AuthUser): Promise<Set<string>> {
@@ -48,9 +51,10 @@ export async function listApps(u: AuthUser): Promise<AppOut[]> {
   const admin = isAdminRole(u.role);
   const rows = (await q(`SELECT * FROM Apps`)) as AppRow[];
   const byKey = new Map(rows.map((r) => [lower(r.app_key), r]));
+  setAppTargets(rows);                                                 // ลิงก์ http ของแอป = ปลายทางที่ /x/<host-port>/ ส่งต่อได้
   const tags = admin ? new Set<string>() : await myTags(u);
   const pages = await pagesFor(u.role);
-  const base: (Omit<AppOut, 'name' | 'iconUrl' | 'color' | 'description' | 'hidden' | 'roles' | 'tagIds' | 'sortOrder' | 'type' | 'openMode'> & { color: string; description: string | null })[] = [];
+  const base: (Omit<AppOut, 'name' | 'iconUrl' | 'color' | 'description' | 'hidden' | 'roles' | 'tagIds' | 'sortOrder' | 'type' | 'openMode' | 'proxied'> & { color: string; description: string | null })[] = [];
 
   // dashboards
   for (const d of await q(`SELECT d.dashboard_id, d.dashboard_name, d.file_id, f.file_name, f.folder_id, f.created_by, f.color
@@ -87,7 +91,8 @@ export async function listApps(u: AuthUser): Promise<AppOut[]> {
     }
     out.push({ ...b, name: o?.app_name || b.defaultName, iconUrl: o?.icon_url ?? null, color: o?.color || b.color, description: o?.description ?? b.description,
       hidden, roles, tagIds, sortOrder: o?.sort_order ?? null, type: o?.app_type?.trim() || null,
-      openMode: o?.open_mode === 'embed' || o?.open_mode === 'window' ? o.open_mode : 'auto' });
+      openMode: o?.open_mode === 'embed' || o?.open_mode === 'window' ? o.open_mode : 'auto',
+      proxied: b.kind === 'url' ? proxiedPath(b.external) : null });
   }
   return out.sort((a, b) => (a.sortOrder ?? 1e9) - (b.sortOrder ?? 1e9) || a.name.localeCompare(b.name, 'th'));
 }

@@ -4,6 +4,7 @@ import type { Duplex } from 'stream';
 import jwt from 'jsonwebtoken';
 import { RequestHandler } from 'express';
 import { env } from '../../config/env';
+import { q } from '../../config/db';
 import { loadAuthUser } from '../../middleware/auth';
 import { logger } from '../../shared/logger';
 
@@ -11,7 +12,8 @@ import { logger } from '../../shared/logger';
  * Workspace: ส่งต่อระบบภายใน (http ในวง LAN) ให้เปิดผ่าน DocHUB เป็น https ใต้ /x/<slug>/
  *   - หน้า https ฝังหน้า http ไม่ได้ (mixed content) และเบราว์เซอร์ข้างนอกเข้าวง LAN ไม่ได้ → DocHUB เป็นตัวกลางให้
  *   - เปิดได้เฉพาะคนที่เข้าสู่ระบบ DocHUB: Workspace ขอ cookie `dh_ws` (path /x) จาก POST /api/workspace/proxy-session
- *   - ปลายทางกำหนดใน .env เท่านั้น (WORKSPACE_APPS) — ผู้ใช้ส่งต่อไปที่อื่นไม่ได้
+ *   - ปลายทาง = WORKSPACE_APPS ใน .env + ลิงก์ http:// ที่ Admin เพิ่มเป็นแอปในหน้า Application (slug = host-port เช่น 172-48-0-116-3000)
+ *     ผู้ใช้ทั่วไปส่งต่อไปที่อื่นไม่ได้ · ระบบที่ส่งต่อทำงานบนโดเมนเดียวกับ DocHUB — ใส่เฉพาะระบบของบริษัทที่ไว้ใจ
  *   - ระบบปลายทางต้องเรียกไฟล์/API แบบ path สัมพัทธ์ (ไม่ขึ้นต้นด้วย /) จึงจะทำงานใต้ /x/<slug>/ ได้ (docs/WORKSPACE.md)
  */
 export const PROXY_COOKIE = 'dh_ws';
@@ -19,9 +21,56 @@ export const PROXY_TTL_S = 12 * 3600;
 
 export interface ProxyTarget { slug: string; name: string; url: URL }
 let cached: { raw: string; list: ProxyTarget[] } | null = null;
+/** ลิงก์ http:// ของแอปที่ Admin เพิ่ม (ตาราง Apps) — อัปเดตทุกครั้งที่อ่านรายการแอป และทุก 60 วินาที */
+let appTargets: ProxyTarget[] = [];
+
+/** ปลายทางทั้งหมด: WORKSPACE_APPS ก่อน แล้วตามด้วยแอปลิงก์ http (host:port เดียวกันใช้ slug ของ .env) */
+export function proxyTargets(): ProxyTarget[] {
+  const own = envTargets();
+  const origins = new Set(own.map((t) => t.url.origin));
+  return [...own, ...appTargets.filter((t) => !origins.has(t.url.origin))];
+}
+
+/** 172.48.0.116:3000 → 172-48-0-116-3000 */
+export const slugOfHost = (u: URL) => u.host.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+
+/** แอปลิงก์เว็บ (url) ที่ขึ้นต้นด้วย http:// → ปลายทางที่ส่งต่อได้ (ต่อ host:port หนึ่งตัว) */
+export function setAppTargets(rows: { kind: string; url: string | null; app_name?: string | null }[]) {
+  const seen = new Map<string, ProxyTarget>();
+  for (const r of rows) {
+    if (r.kind !== 'url' || !/^http:\/\//i.test(r.url ?? '')) continue;
+    let u: URL; try { u = new URL(r.url!); } catch { continue; }
+    const origin = new URL(u.origin);
+    if (!seen.has(origin.origin)) seen.set(origin.origin, { slug: slugOfHost(origin), name: r.app_name?.trim() || origin.host, url: origin });
+  }
+  appTargets = [...seen.values()];
+}
+
+/** อ่านลิงก์ของแอปจากฐานข้อมูลใหม่ (ตัวส่งต่อของ worker อื่นใน PM2 / แอปที่เพิ่งเพิ่ม) */
+export const proxyDeps = {
+  userActive: async (id: string) => !!(await loadAuthUser(id)),
+  loadAppRows: async () => (await q(`SELECT kind, url, app_name FROM Apps WHERE kind = N'url' AND url LIKE N'http://%'`)) as { kind: string; url: string | null; app_name: string | null }[],
+};
+let lastLoad = 0;
+export async function refreshAppTargets(force = false) {
+  if (!force && Date.now() - lastLoad < 5_000) return;            // ลิงก์ที่ไม่มีอยู่จริงถูกเรียกรัวๆ ไม่ต้องอ่านฐานข้อมูลทุกครั้ง
+  lastLoad = Date.now();
+  try { setAppTargets(await proxyDeps.loadAppRows()); } catch (e) { logger.warn(`workspace proxy: อ่านแอปลิงก์เว็บไม่ได้ ${(e as Error).message}`); }
+}
+setInterval(() => void refreshAppTargets(true), 60_000).unref();
+
+/** ลิงก์ http ของแอป → ที่อยู่ใต้ /x/<slug>/ (null = ไม่ได้ส่งต่อ) */
+export function proxiedPath(raw: string | null | undefined): string | null {
+  if (!raw || !/^http:\/\//i.test(raw)) return null;
+  let u: URL; try { u = new URL(raw); } catch { return null; }
+  const t = proxyTargets().find((x) => x.url.origin === u.origin && u.pathname.startsWith(x.url.pathname.replace(/\/?$/, '/')));
+  if (!t) return null;
+  const base = t.url.pathname.replace(/\/$/, '');
+  return `/x/${t.slug}${u.pathname.slice(base.length) || '/'}${u.search}${u.hash}`;
+}
 
 /** WORKSPACE_APPS="autoweight=http://172.48.0.116:3000|AutoWeight;pfcm=http://172.48.0.116:5175|PFCM" */
-export function proxyTargets(): ProxyTarget[] {
+function envTargets(): ProxyTarget[] {
   const raw = env.workspaceApps;
   if (cached && cached.raw === raw) return cached.list;
   const list: ProxyTarget[] = [];
@@ -48,8 +97,6 @@ function stripOwnCookies(header: string | undefined): string | undefined {
   return kept.length ? kept.join('; ') : undefined;
 }
 
-/** แยกไว้ให้เทสต์แทนได้ (ไม่ต้องมีฐานข้อมูล) */
-export const proxyDeps = { userActive: async (id: string) => !!(await loadAuthUser(id)) };
 
 async function authorized(req: http.IncomingMessage): Promise<boolean> {
   const tok = readCookie(req.headers.cookie, PROXY_COOKIE);
@@ -104,18 +151,19 @@ function forwardHeaders(req: http.IncomingMessage, t: ProxyTarget, proto: string
 }
 
 /** วางก่อน express.json(): ต้องส่งต่อ body ดิบ (ไฟล์อัปโหลด / JSON) */
-export const workspaceProxy: RequestHandler = (req, res, next) => {
-  const m = match(req.url);
+export const workspaceProxy: RequestHandler = async (req, res, next) => {
+  let m = match(req.url);
   if (!m) return next();
-  if (!m.target) { res.status(404).type('html').send(page('ไม่พบระบบนี้', `ยังไม่ได้ตั้งค่าระบบ "${m.slug}" ใน WORKSPACE_APPS ของเครื่อง DocHUB`)); return; }
-  const t = m.target;
-  if (m.rest === null) { res.redirect(302, `/x/${t.slug}/${req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''}`); return; }
+  if (!m.target) { await refreshAppTargets(); m = match(req.url)!; }   // แอปที่เพิ่งเพิ่ม (หรือเพิ่มจาก worker อื่น)
+  if (!m.target) { res.status(404).type('html').send(page('ไม่พบระบบนี้', `ไม่มีแอปลิงก์ http ของ "${m.slug}" ในหน้า Application และไม่ได้ตั้งใน WORKSPACE_APPS ของเครื่อง DocHUB`)); return; }
+  const t = m.target, rest = m.rest;
+  if (rest === null) { res.redirect(302, `/x/${t.slug}/${req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''}`); return; }
   void authorized(req).then((ok) => {
     if (!ok) { res.status(401).type('html').send(page('ต้องเข้าสู่ระบบ DocHUB ก่อน', `เปิด ${t.name} จาก Workspace ของ DocHUB (เมนู Application → Workspace) ระบบจะให้สิทธิ์เข้าให้เอง`)); return; }
     const mod = t.url.protocol === 'https:' ? https : http;
     const preq = mod.request({
       protocol: t.url.protocol, hostname: t.url.hostname, port: t.url.port || undefined, method: req.method,
-      path: t.url.pathname.replace(/\/$/, '') + m.rest, headers: forwardHeaders(req, t, req.protocol), timeout: 120_000,
+      path: t.url.pathname.replace(/\/$/, '') + rest, headers: forwardHeaders(req, t, req.protocol), timeout: 120_000,
     }, (pres) => {
       const h = { ...pres.headers };
       if (h.location) h.location = rewriteLocation(String(h.location), t);
@@ -125,7 +173,7 @@ export const workspaceProxy: RequestHandler = (req, res, next) => {
     });
     preq.on('timeout', () => preq.destroy(new Error('หมดเวลารอ')));
     preq.on('error', (e) => {
-      logger.warn(`workspace proxy ${t.slug}${m.rest}: ${e.message}`);
+      logger.warn(`workspace proxy ${t.slug}${rest}: ${e.message}`);
       if (!res.headersSent) res.status(502).type('html').send(page(`ติดต่อ ${t.name} ไม่ได้`, `${t.url.host} ไม่ตอบ (${e.message}) — ตรวจว่าเครื่องนั้นเปิดอยู่ และเครื่อง DocHUB มองเห็นในวง LAN`));
       else res.destroy();
     });
@@ -136,10 +184,12 @@ export const workspaceProxy: RequestHandler = (req, res, next) => {
 /** WebSocket (เช่น Socket.IO ของระบบปลายทาง) ใต้ /x/<slug>/ */
 export function attachWorkspaceProxyUpgrade(server: http.Server) {
   server.on('upgrade', (req: http.IncomingMessage, socket: Duplex, head: Buffer) => {
-    const m = match(req.url);
-    if (!m) return;                                                    // ไม่ใช่ของเรา (socket.io / AI live จัดการเอง)
+    if (!match(req.url)) return;                                       // ไม่ใช่ของเรา (socket.io / AI live จัดการเอง)
     socket.on('error', () => socket.destroy());
-    void authorized(req).then((ok) => {
+    void (async () => {
+      let m = match(req.url)!;
+      if (!m.target) { await refreshAppTargets(); m = match(req.url)!; }
+      const ok = await authorized(req);
       const t = m.target;
       if (!ok || !t || m.rest === null) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
       const mod = t.url.protocol === 'https:' ? https : http;
@@ -158,6 +208,6 @@ export function attachWorkspaceProxyUpgrade(server: http.Server) {
       preq.on('response', (pres) => { socket.write(`HTTP/1.1 ${pres.statusCode} ${pres.statusMessage}\r\n\r\n`); socket.destroy(); pres.resume(); });
       preq.on('error', () => socket.destroy());
       preq.end();
-    }).catch(() => socket.destroy());
+    })().catch(() => socket.destroy());
   });
 }

@@ -28,31 +28,30 @@
 ## เพิ่มแอปลงแถบ
 แอปทั้งหมดมาจากหน้า **Application** (`docs/APPS.md`) — ซ่อน / จำกัด role / Tag / ลำดับ / ประเภท ใช้ค่าเดียวกัน
 ลิงก์เว็บมีช่อง **เปิดใน Workspace** (ⓘ › ตั้งค่าแอป หรือ ตอนเพิ่ม App; `Apps.open_mode`):
-* **อัตโนมัติ** — ลิงก์ที่ขึ้นต้นด้วย `/` (หน้าใน DocHUB, ระบบภายใน `/x/…`) แสดงตรงกลาง · ลิงก์ `https://…` อื่นเปิดหน้าต่างแยก
+* **อัตโนมัติ** — หน้าใน DocHUB (ลิงก์ขึ้นต้นด้วย `/`) และลิงก์ `http://` ในวง LAN (DocHUB ส่งต่อให้ ดูด้านล่าง) แสดงตรงกลาง · ลิงก์ `https://…` อื่นเปิดหน้าต่างแยก
 * **แสดงตรงกลาง** / **หน้าต่างแยก** — บังคับ
-* ปุ่ม **ตรวจว่าฝังได้ไหม** (Admin): เซิร์ฟเวอร์ลองเปิดลิงก์แล้วดู `X-Frame-Options` / `Content-Security-Policy: frame-ancestors` (`GET /api/workspace/embed-check?url=`)
-* ลิงก์ `http://` แสดงตรงกลางไม่ได้ (DocHUB เป็น https — เบราว์เซอร์บล็อก mixed content) → ใช้ตัวส่งต่อด้านล่าง หรือเปิดหน้าต่างแยก
+* ปุ่ม **ตรวจว่าฝังได้ไหม** (Admin): เซิร์ฟเวอร์ลองเปิดลิงก์แล้วดู `X-Frame-Options` / `Content-Security-Policy: frame-ancestors` — ลิงก์ http ดูว่าเครื่อง DocHUB ติดต่อได้ไหม (`GET /api/workspace/embed-check?url=`)
+* แสดงตรงกลางแล้วหน้าโหลดมาว่างเปล่า (ระบบนั้นยังไม่รองรับการเปิดใต้ path ย่อย) → Workspace ขึ้นการ์ด "แสดงในหน้านี้ไม่ได้" พร้อมปุ่มเปิดในหน้าต่างแยก — Admin ตั้งแอปนั้นเป็น **หน้าต่างแยก** ถาวรได้
 
 ## ระบบภายในวง LAN (`/x/<slug>/`)
-DocHUB ส่งต่อระบบ http ในวง LAN ให้เปิดเป็น https ที่อยู่เดียวกัน เบราว์เซอร์ข้างนอก/มือถือก็เปิดได้ผ่าน DocHUB
+หน้า https ของ DocHUB แสดงหน้า `http://` ข้างในตรงๆ ไม่ได้ (เบราว์เซอร์บล็อก mixed content) และเบราว์เซอร์นอกวง LAN เข้าเครื่องนั้นไม่ได้
+→ DocHUB เป็นตัวกลางให้: ส่งต่อระบบ http ในวง LAN ให้เปิดเป็น https ที่อยู่เดียวกัน
 
-1. ใน `server/.env` ของเครื่อง DocHUB:
-   ```
-   WORKSPACE_APPS=autoweight=http://172.48.0.116:3000|AutoWeight
-   ```
-   หลายระบบคั่นด้วย `;` — รูปแบบ `slug=http://host:port|ชื่อ` (slug = a-z 0-9 -)
-2. `pm2 restart dochub` (ค่าใน .env อ่านตอนเริ่ม)
-3. หน้า Application › เพิ่ม App › ลิงก์เว็บ: `/x/autoweight/history.html` (หรือ `/x/autoweight/dashboard.html?scale=1` …) · ตั้งประเภท เช่น Program
+* **ไม่ต้องตั้งอะไรเพิ่ม**: Admin เพิ่มแอปลิงก์เว็บ `http://172.48.0.116:3000` (หรือ `…/history.html`) ในหน้า Application ตามปกติ
+  → Workspace เปิดที่ `/x/172-48-0-116-3000/…` เอง (host:port เดียวกันใช้ที่อยู่เดียวกัน) · หน้า Application แบบเดิมยังเปิดลิงก์ http ตรงเหมือนเดิม
+* ตั้งชื่อสั้นเองได้ใน `server/.env` (ไม่บังคับ แล้ว `pm2 restart dochub`): `WORKSPACE_APPS=autoweight=http://172.48.0.116:3000|AutoWeight`
+  — หลายระบบคั่นด้วย `;` · host:port เดียวกับแอปจะใช้ `/x/autoweight/` แทน · ใส่ `/x/autoweight/history.html` เป็นลิงก์ของแอปตรงๆ ก็ได้
 
 ความปลอดภัย
 * เปิดได้เฉพาะคนที่เข้าสู่ระบบ DocHUB: Workspace ขอ cookie `dh_ws` (httpOnly, path `/x`, 12 ชม.) จาก `POST /api/workspace/proxy-session` และต่ออายุทุก 30 นาทีระหว่างเปิด · ไม่มี cookie = หน้า "ต้องเข้าสู่ระบบ DocHUB ก่อน" · บัญชีที่ถูกปิดใช้งานเปิดไม่ได้ภายใน 30 วินาที
-* ปลายทางมาจาก `.env` เท่านั้น — ผู้ใช้ส่งต่อไปที่อื่นไม่ได้ · cookie ของ DocHUB (`dh_ws`, `dsp_*`) และ `Authorization` ไม่ถูกส่งให้ปลายทาง
+* ปลายทาง = ลิงก์ `http://` ของแอปที่ Admin เพิ่ม + `WORKSPACE_APPS` เท่านั้น — ผู้ใช้ทั่วไปส่งต่อไปที่อื่นไม่ได้ · cookie ของ DocHUB (`dh_ws`, `dsp_*`) และ `Authorization` ไม่ถูกส่งให้ปลายทาง
+* ระบบที่ส่งต่อทำงานบนโดเมนเดียวกับ DocHUB — เพิ่มเป็นลิงก์ http เฉพาะระบบของบริษัทที่ไว้ใจ (ระบบอื่นตั้งเป็นหน้าต่างแยก)
 * ส่งต่อ body ดิบ (อัปโหลดไฟล์ได้), WebSocket / Socket.IO, redirect และ `Set-Cookie` ถูกแก้ให้อยู่ใต้ `/x/<slug>/` · ส่ง `X-Forwarded-Prefix: /x/<slug>` ให้ปลายทาง
 * โค้ด: `server/src/modules/workspace/` (`proxy.ts` วางก่อน `express.json()` ใน `index.ts`)
 
 **ระบบปลายทางต้องเรียกไฟล์/API แบบ path สัมพัทธ์** (ไม่ขึ้นต้นด้วย `/`) จึงจะทำงานใต้ `/x/<slug>/`
 * AutoWeight: `assets/app-header.js` เติม prefix ให้ `fetch('/api/…')` เองแล้ว
-* PFCM (DelayHUB): build ด้วย base `/` และอ่าน API จาก `config.js` — ต้องรองรับ base path ก่อน (ยังไม่ได้ทำ) ระหว่างนี้ใส่เป็นลิงก์ http แบบหน้าต่างแยก (ใช้ได้เฉพาะในวง LAN)
+* PFCM (DelayHUB): build ด้วย base `/` และอ่าน API จาก `config.js` — ต้องรองรับ base path ก่อน (ยังไม่ได้ทำ) ระหว่างนี้ตั้งแอป PFCM เป็น **หน้าต่างแยก** (เปิดได้เฉพาะในวง LAN)
 
 ## ติดตั้งเป็นแอปบนเครื่อง
 * Chrome / Edge / Android: ปุ่ม **ติดตั้งแอป** บนหัว Workspace (หรือไอคอน ⊕ ท้ายช่องที่อยู่เว็บ) · iPhone: ปุ่มแชร์ → เพิ่มไปยังหน้าจอโฮม
