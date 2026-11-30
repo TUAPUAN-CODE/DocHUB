@@ -21,8 +21,10 @@ function upstream() {
                 res.end();
                 return;
             }
-            res.writeHead(200, { 'content-type': 'application/json' });
-            res.end(JSON.stringify({ method: req.method, url: req.url, cookie: req.headers.cookie ?? null, auth: req.headers.authorization ?? null, prefix: req.headers['x-forwarded-prefix'] ?? null, body }));
+            res.writeHead(200, { 'content-type': 'application/json', 'x-frame-options': 'DENY', 'strict-transport-security': 'max-age=63072000; includeSubDomains; preload',
+                'content-security-policy': "default-src 'self'; frame-ancestors 'none'; connect-src 'self' ws:" });
+            res.end(JSON.stringify({ method: req.method, url: req.url, cookie: req.headers.cookie ?? null, auth: req.headers.authorization ?? null, prefix: req.headers['x-forwarded-prefix'] ?? null,
+                origin: req.headers.origin ?? null, referer: req.headers.referer ?? null, body }));
         });
     });
 }
@@ -70,6 +72,12 @@ function call(port, path, opts = {}) {
         strict_1.default.equal(gj.cookie, 'theme=dark', 'cookie ของ DocHUB (dh_ws, dsp_rt) ไม่ถูกส่งต่อ');
         strict_1.default.equal(gj.auth, null, 'token ของ DocHUB ไม่ถูกส่งต่อ');
         strict_1.default.equal(gj.prefix, '/x/demo');
+        strict_1.default.equal(g.headers['x-frame-options'], undefined, 'หัวห้ามฝังไม่ถูกส่งต่อ');
+        strict_1.default.equal(g.headers['strict-transport-security'], undefined, 'HSTS ของปลายทางไม่ผูกกับโดเมน DocHUB');
+        strict_1.default.equal(g.headers['content-security-policy'], "default-src 'self'; connect-src 'self' ws:");
+        const o = JSON.parse((await call(port, '/x/demo/api/save', { cookie, headers: { origin: 'https://dochub.example', referer: 'https://dochub.example/x/demo/history.html?a=1' } })).body);
+        strict_1.default.equal(o.origin, `http://127.0.0.1:${upPort}`, 'ปลายทางเห็น origin ของตัวเอง (CORS / Socket.IO)');
+        strict_1.default.equal(o.referer, `http://127.0.0.1:${upPort}/history.html?a=1`);
         const p = await call(port, '/x/demo/api/save', { cookie, method: 'POST', body: '{"w":73.2}', headers: { 'content-type': 'application/json' } });
         strict_1.default.deepEqual(JSON.parse(p.body).body, '{"w":73.2}', 'body ดิบถูกส่งต่อ (ก่อน express.json)');
         const r = await call(port, '/x/demo/redir', { cookie });
@@ -120,5 +128,26 @@ function call(port, path, opts = {}) {
         env_1.env.workspaceApps = '';
         (0, proxy_1.setAppTargets)([]);
     }
+});
+(0, node_test_1.default)('workspace proxy: ลิงก์ไหนส่งต่อผ่าน DocHUB', () => {
+    const L = (url, open_mode = null) => (0, proxy_1.isProxiedLink)({ kind: 'url', url, open_mode });
+    strict_1.default.equal(L('http://pfcm.example.local/'), true, 'http ทุกตัว');
+    strict_1.default.equal(L('https://172.48.9.15/'), true, 'https บน IP (ใบรับรองของตัวเอง)');
+    strict_1.default.equal(L('https://gmp.example.ts.net/retort.html'), false, 'https ชื่อโดเมน: ไม่ส่งต่อเอง');
+    strict_1.default.equal(L('https://gmp.example.ts.net/retort.html', 'proxy'), true, 'ตั้ง "ผ่าน DocHUB"');
+    strict_1.default.equal(L('https://172.48.9.15/', 'embed'), false, 'ตั้ง "แสดงตรงกลาง" = iframe ตรง');
+    strict_1.default.equal(L('http://10.0.0.1/', 'embed'), true, 'http ฝังตรงไม่ได้อยู่แล้ว');
+    strict_1.default.equal((0, proxy_1.isProxiedLink)({ kind: 'file', url: 'http://x/' }), false);
+    strict_1.default.equal((0, proxy_1.slugOfHost)(new URL('https://172.48.9.15/')), '172-48-9-15-https');
+    strict_1.default.equal((0, proxy_1.slugOfHost)(new URL('http://172.48.9.15/')), '172-48-9-15');
+    (0, proxy_1.setAppTargets)([{ kind: 'url', url: 'https://172.48.9.15/', app_name: 'Retort' }, { kind: 'url', url: 'https://gmp.example.ts.net/retort.html', open_mode: 'proxy' }, { kind: 'url', url: 'https://github.com/' }]);
+    const ts = (0, proxy_1.proxyTargets)();
+    strict_1.default.deepEqual(ts.map((t) => [t.slug, !!t.insecure]), [['172-48-9-15-https', true], ['gmp-example-ts-net-https', true]]);
+    strict_1.default.equal((0, proxy_1.proxiedPath)('https://gmp.example.ts.net/retort.html?l=2'), '/x/gmp-example-ts-net-https/retort.html?l=2');
+    strict_1.default.equal((0, proxy_1.proxiedPath)('https://github.com/'), null);
+    const h = (0, proxy_1.cleanResponseHeaders)({ 'x-frame-options': 'SAMEORIGIN', 'content-security-policy': "frame-ancestors 'self'", location: 'https://172.48.9.15/login' }, ts[0]);
+    strict_1.default.equal(h['content-security-policy'], undefined);
+    strict_1.default.equal(h.location, '/x/172-48-9-15-https/login');
+    (0, proxy_1.setAppTargets)([]);
 });
 //# sourceMappingURL=proxy.test.js.map

@@ -1,7 +1,10 @@
+import http from 'http';
+import https from 'https';
 import { env } from '../../config/env';
 import { slugOfHost } from './proxy';
 
-export interface EmbedCheck { embeddable: boolean | null; reason: string }
+/** suggest = ค่า "เปิดใน Workspace" ที่แนะนำ (หน้าตั้งค่าแอปเลือกให้เมื่อยังเป็น อัตโนมัติ) */
+export interface EmbedCheck { embeddable: boolean | null; reason: string; suggest?: 'auto' | 'embed' | 'proxy' | 'window' }
 
 /** ส่วน frame-ancestors ของ CSP อนุญาตให้หน้าของเราฝังไหม (null = ไม่ได้กำหนด) */
 export function frameAncestorsAllows(csp: string, ourOrigin: string): boolean | null {
@@ -14,37 +17,59 @@ export function frameAncestorsAllows(csp: string, ourOrigin: string): boolean | 
   return !!o && src.some((s) => s === o || (s.startsWith('https://*.') && o.endsWith(s.slice('https://*'.length))));
 }
 
+const isIpHost = (h: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(h) || h.startsWith('[');
+
+/** เปิดลิงก์จากเครื่อง DocHUB (ไม่ตามการเปลี่ยนทาง, ไม่อ่าน body) — insecure = ไม่ตรวจใบรับรอง (https ในวง LAN) */
+function probe(u: URL, insecure: boolean): Promise<{ status: number; headers: http.IncomingHttpHeaders }> {
+  return new Promise((resolve, reject) => {
+    const mod = u.protocol === 'https:' ? https : http;
+    const req = mod.request(u, { method: 'GET', timeout: 8000, headers: { 'user-agent': 'Mozilla/5.0 DocHUB-embed-check' }, ...(insecure ? { rejectUnauthorized: false } : {}) }, (res) => {
+      resolve({ status: res.statusCode ?? 0, headers: res.headers }); res.destroy();
+    });
+    req.on('timeout', () => req.destroy(new Error('หมดเวลารอ 8 วินาที')));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 /**
  * แอปลิงก์เว็บแสดงตรงกลาง Workspace ได้ไหม (แอดมินกดตรวจตอนเพิ่มแอป)
- * เว็บส่วนใหญ่ของ Microsoft / Google / GitHub / LINE ห้ามฝัง (X-Frame-Options / CSP frame-ancestors) → เปิดหน้าต่างแยก
+ *  - http:// และ https://<IP> (ใบรับรองของตัวเอง) → DocHUB ส่งต่อให้ทาง /x/… : ตรวจแค่ว่าเครื่อง DocHUB ติดต่อได้
+ *  - https อื่น: ดู X-Frame-Options / CSP frame-ancestors — เว็บของ Microsoft / Google / GitHub / LINE ห้ามฝัง → หน้าต่างแยก
  */
 export async function checkEmbeddable(raw: string): Promise<EmbedCheck> {
   const url = raw.trim();
-  if (url.startsWith('/x/')) return { embeddable: true, reason: 'ระบบภายในที่ DocHUB ส่งต่อให้' };
-  if (url.startsWith('/')) return { embeddable: true, reason: 'หน้าใน DocHUB' };
+  if (url.startsWith('/x/')) return { embeddable: true, reason: 'ระบบภายในที่ DocHUB ส่งต่อให้', suggest: 'auto' };
+  if (url.startsWith('/')) return { embeddable: true, reason: 'หน้าใน DocHUB', suggest: 'auto' };
   let u: URL;
   try { u = new URL(url); } catch { return { embeddable: null, reason: 'ลิงก์ไม่ถูกต้อง' }; }
-  if (u.protocol === 'http:') {
-    // หน้า https แสดงหน้า http ข้างในไม่ได้ → DocHUB ส่งต่อให้ทาง /x/<host-port>/ : ตรวจแค่ว่าเครื่อง DocHUB ติดต่อได้
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return { embeddable: null, reason: 'รองรับเฉพาะลิงก์ http:// หรือ https://' };
+  const via = `/x/${slugOfHost(new URL(u.origin))}/`;
+  const blankHint = 'ถ้าแสดงแล้วหน้าว่าง แปลว่าระบบนั้นยังไม่รองรับการเปิดใต้ path ย่อย ให้ตั้งเป็นหน้าต่างแยก';
+
+  // หน้า https แสดงหน้า http ข้างในไม่ได้ และใบรับรองของตัวเองบน IP ขึ้นคำเตือนที่กดผ่านในกรอบไม่ได้ → DocHUB ส่งต่อให้
+  if (u.protocol === 'http:' || isIpHost(u.hostname)) {
     try {
-      const r = await fetch(u, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(8000) });
-      void r.body?.cancel().catch(() => undefined);
-      return { embeddable: true, reason: `ลิงก์ http ในวง LAN — DocHUB ส่งต่อให้ทาง /x/${slugOfHost(new URL(u.origin))}/ (เครื่อง DocHUB ติดต่อได้, ตอบ ${r.status}) · ถ้าหน้าว่าง แปลว่าระบบนั้นยังไม่รองรับการเปิดใต้ path ย่อย ให้ตั้งเป็นหน้าต่างแยก` };
+      const r = await probe(u, true);
+      const what = u.protocol === 'http:' ? 'ลิงก์ http ในวง LAN' : 'https บน IP (ใบรับรองของเครื่องนั้นเอง)';
+      return { embeddable: true, suggest: 'auto', reason: `${what} — DocHUB ส่งต่อให้ทาง ${via} (เครื่อง DocHUB ติดต่อได้, ตอบ ${r.status}) · ${blankHint}` };
     } catch (e) {
-      return { embeddable: false, reason: `เครื่อง DocHUB ติดต่อ ${u.host} ไม่ได้ (${(e as Error).message}) — แสดงตรงกลางไม่ได้ ให้ตั้งเป็นหน้าต่างแยก (เปิดได้เฉพาะในวง LAN)` };
+      return { embeddable: false, suggest: 'window', reason: `เครื่อง DocHUB ติดต่อ ${u.host} ไม่ได้ (${(e as Error).message}) — แสดงตรงกลางไม่ได้ ให้ตั้งเป็นหน้าต่างแยก (เปิดได้เฉพาะเครื่องที่เข้าถึงระบบนั้นได้)` };
     }
   }
-  if (u.protocol !== 'https:') return { embeddable: null, reason: 'รองรับเฉพาะลิงก์ https' };
-  try {
-    const r = await fetch(u, { method: 'GET', redirect: 'follow', signal: AbortSignal.timeout(8000), headers: { 'user-agent': 'Mozilla/5.0 DocHUB-embed-check' } });
-    void r.body?.cancel().catch(() => undefined);
-    const xfo = (r.headers.get('x-frame-options') ?? '').toUpperCase();
-    const ours = (() => { try { return env.publicUrl ? new URL(env.publicUrl).origin : ''; } catch { return ''; } })();
-    const fa = frameAncestorsAllows(r.headers.get('content-security-policy') ?? '', ours);
-    if (fa === false) return { embeddable: false, reason: 'เว็บนี้ห้ามฝังในเว็บอื่น (CSP frame-ancestors) — เปิดหน้าต่างแยก' };
-    if (fa === null && (xfo.includes('DENY') || xfo.includes('SAMEORIGIN'))) return { embeddable: false, reason: `เว็บนี้ห้ามฝังในเว็บอื่น (X-Frame-Options: ${xfo}) — เปิดหน้าต่างแยก` };
-    return { embeddable: true, reason: fa ? 'เว็บนี้อนุญาตให้ DocHUB ฝัง' : 'ไม่พบคำสั่งห้ามฝัง — แสดงตรงกลางได้ (ถ้าต้องเข้าสู่ระบบของเว็บนั้น อาจยังต้องเปิดหน้าต่างแยก)' };
-  } catch (e) {
-    return { embeddable: null, reason: `ตรวจไม่ได้ (${(e as Error).message}) — เครื่อง DocHUB เข้าเว็บนี้ไม่ได้` };
+
+  let r: { status: number; headers: http.IncomingHttpHeaders };
+  try { r = await probe(u, false); } catch (e) {
+    const msg = (e as Error).message;
+    if (/certificate|self[- ]signed|CERT_|unable to verify/i.test(msg))
+      return { embeddable: null, suggest: 'proxy', reason: `ใบรับรองของเว็บนี้ไม่ผ่าน (${msg}) — ฝังตรงไม่ได้ เลือก "ผ่าน DocHUB" ให้ DocHUB ส่งต่อให้ทาง ${via}` };
+    return { embeddable: null, reason: `ตรวจไม่ได้ (${msg}) — เครื่อง DocHUB เข้าเว็บนี้ไม่ได้ (เช่น อยู่ใน Tailscale / วง LAN อื่น) ถ้าเครื่องผู้ใช้เปิดได้ ลองเลือก "แสดงตรงกลาง" แล้วเปิดดูใน Workspace` };
   }
+  const xfo = String(r.headers['x-frame-options'] ?? '').toUpperCase();
+  const ours = (() => { try { return env.publicUrl ? new URL(env.publicUrl).origin : ''; } catch { return ''; } })();
+  const fa = frameAncestorsAllows(String(r.headers['content-security-policy'] ?? ''), ours);
+  const proxyHint = `ถ้าเป็นระบบของบริษัทเอง เลือก "ผ่าน DocHUB" (${via}) ให้แสดงตรงกลางได้`;
+  if (fa === false) return { embeddable: false, suggest: 'window', reason: `เว็บนี้ห้ามฝังในเว็บอื่น (CSP frame-ancestors) — เปิดหน้าต่างแยก · ${proxyHint}` };
+  if (fa === null && (xfo.includes('DENY') || xfo.includes('SAMEORIGIN'))) return { embeddable: false, suggest: 'window', reason: `เว็บนี้ห้ามฝังในเว็บอื่น (X-Frame-Options: ${xfo}) — เปิดหน้าต่างแยก · ${proxyHint}` };
+  return { embeddable: true, suggest: 'embed', reason: fa ? 'เว็บนี้อนุญาตให้ DocHUB ฝัง' : 'ไม่พบคำสั่งห้ามฝัง — แสดงตรงกลางได้ (ถ้าต้องเข้าสู่ระบบของเว็บนั้น อาจยังต้องเปิดหน้าต่างแยก)' };
 }

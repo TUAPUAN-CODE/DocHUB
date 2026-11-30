@@ -90,7 +90,7 @@ async function listApps(u) {
         }
         out.push({ ...b, name: o?.app_name || b.defaultName, iconUrl: o?.icon_url ?? null, color: o?.color || b.color, description: o?.description ?? b.description,
             hidden, roles, tagIds, sortOrder: o?.sort_order ?? null, type: o?.app_type?.trim() || null,
-            openMode: o?.open_mode === 'embed' || o?.open_mode === 'window' ? o.open_mode : 'auto',
+            openMode: o?.open_mode === 'embed' || o?.open_mode === 'proxy' || o?.open_mode === 'window' ? o.open_mode : 'auto',
             proxied: b.kind === 'url' ? (0, proxy_1.proxiedPath)(b.external) : null });
     }
     return out.sort((a, b) => (a.sortOrder ?? 1e9) - (b.sortOrder ?? 1e9) || a.name.localeCompare(b.name, 'th'));
@@ -183,7 +183,7 @@ const editBody = zod_1.z.object({
     hidden: zod_1.z.boolean().default(false),
     sortOrder: zod_1.z.number().int().min(0).max(100000).nullish(),
     type: zod_1.z.string().trim().max(50).nullish(),
-    openMode: zod_1.z.enum(['auto', 'embed', 'window']).nullish(),
+    openMode: zod_1.z.enum(['auto', 'embed', 'proxy', 'window']).nullish(),
 });
 const keyOk = (k) => /^(dash:[0-9a-f-]{36}|page:[A-Za-z]{1,40}|custom:[0-9a-f-]{36})$/i.test(k);
 async function saveOverride(u, key, kind, refId, url, b) {

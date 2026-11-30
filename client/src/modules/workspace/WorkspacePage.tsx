@@ -29,10 +29,17 @@ const store = { get: (k: string) => { try { return localStorage.getItem(k); } ca
 
 function modeOf(a: AppItem): Mode {
   if (a.to) return 'embed';
-  if (a.openMode === 'embed') return 'embed';
+  if (a.openMode === 'embed' || a.openMode === 'proxy') return 'embed';
   if (a.openMode === 'window') return 'window';
-  if (a.proxied) return 'embed';                                   // ลิงก์ http ในวง LAN: DocHUB ส่งต่อให้ทาง /x/…
+  if (a.proxied) return 'embed';                                   // http:// / https://<IP> ในวง LAN: DocHUB ส่งต่อให้ทาง /x/…
   return (a.external ?? '').startsWith('/') ? 'embed' : 'window';  // หน้าใน DocHUB / ระบบภายใน (/x/…) แสดงตรงกลาง
+}
+/** ที่อยู่ที่กรอบตรงกลางเปิด: "แสดงตรงกลาง" ของลิงก์ https = iframe ตรง (ไม่ผ่าน DocHUB) */
+function embedSrc(a: AppItem): string {
+  if (a.to) return a.to;
+  const ext = a.external ?? '';
+  if (a.openMode === 'embed' && /^https:\/\//i.test(ext)) return ext;
+  return a.proxied ?? ext;
 }
 const isProxied = (src: string) => src.startsWith('/x/');
 /** หน้าที่ส่งต่อมาโหลดแล้วว่างเปล่า = ระบบนั้นยังเปิดใต้ path ย่อยไม่ได้ (เรียกไฟล์ด้วย path เต็ม /assets/…) */
@@ -111,7 +118,7 @@ export default function WorkspacePage() {
     const rest = (list ?? []).filter((a) => !a.hidden && (a.to || a.external)).map<WsApp>((a) => {
       const mode = modeOf(a), link = (a.to ?? a.external)!;
       return { key: a.key, name: a.name, sub: a.kind === 'url' ? hostOf(a.external ?? '') : a.source, group: a.type || 'แอป', color: a.color, iconUrl: a.iconUrl,
-        kind: a.kind, link, src: mode === 'embed' ? (a.to ?? a.proxied ?? a.external)! : link, mode };
+        kind: a.kind, link, src: mode === 'embed' ? embedSrc(a) : link, mode };
     });
     return [home, ...rest];
   }, [list, appName]);

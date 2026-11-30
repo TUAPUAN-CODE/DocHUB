@@ -2,7 +2,7 @@ import { get, post, put } from '@/api/client';
 import type { UiMode } from '@/lib/install';
 
 export interface ProxiedApp { slug: string; name: string; path: string }
-export interface EmbedCheck { embeddable: boolean | null; reason: string }
+export interface EmbedCheck { embeddable: boolean | null; reason: string; suggest?: 'auto' | 'embed' | 'proxy' | 'window' }
 
 export const workspaceApi = {
   /** หน้าที่เปิดหลังเข้าสู่ระบบ */

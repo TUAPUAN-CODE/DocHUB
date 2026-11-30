@@ -17,7 +17,7 @@ import { ROLE_LABEL } from '@/lib/format';
 import { useAuth } from '@/store/auth';
 import { confirmDialog, toast } from '@/store/ui';
 import { LV, type TagRef } from '@/types';
-import { AppDetails, AppEdit, AppItem, appsApi } from './api';
+import { AppDetails, AppEdit, AppItem, appsApi, type OpenMode } from './api';
 import { aiItemFromPath, setAiItem } from '@/modules/ai/dragItem';
 
 const KIND_ICON = { dashboard: LayoutDashboard, page: FileSpreadsheet, file: FileSpreadsheet, folder: Folder, url: Globe } as const;
@@ -173,18 +173,18 @@ function AppSettings({ value, onChange, tags, defaultName, types = [], url }: { 
 const editOf = (a: AppItem): AppEdit => ({ name: a.name === a.defaultName ? '' : a.name, iconUrl: a.iconUrl, color: a.color, description: a.description, roles: a.roles, tagIds: a.tagIds, hidden: a.hidden, sortOrder: a.sortOrder, type: a.type, openMode: a.openMode });
 
 /** Workspace: ลิงก์เว็บแสดงตรงกลาง หรือเปิดหน้าต่างแยก (เว็บนอกส่วนใหญ่ห้ามฝัง) — กดตรวจให้ระบบดูจากเว็บนั้นได้ */
-function OpenModeField({ url, value, onChange }: { url: string; value: 'auto' | 'embed' | 'window'; onChange: (m: 'auto' | 'embed' | 'window') => void }) {
+function OpenModeField({ url, value, onChange }: { url: string; value: OpenMode; onChange: (m: OpenMode) => void }) {
   const [check, setCheck] = useState<{ busy?: boolean; ok?: boolean | null; reason?: string }>({});
   useEffect(() => setCheck({}), [url]);
   const run = async () => {
     setCheck({ busy: true });
-    try { const r = await workspaceApi.embedCheck(url.trim()); setCheck({ ok: r.embeddable, reason: r.reason }); if (r.embeddable !== null && value === 'auto') onChange(r.embeddable ? 'embed' : 'window'); }
+    try { const r = await workspaceApi.embedCheck(url.trim()); setCheck({ ok: r.embeddable, reason: r.reason }); if (r.suggest && r.suggest !== 'auto' && value === 'auto') onChange(r.suggest); }
     catch (e) { setCheck({}); toast.error(e, 'ตรวจลิงก์ไม่สำเร็จ'); }
   };
   return (
-    <Field group label="เปิดใน Workspace" hint="อัตโนมัติ = หน้าใน DocHUB และลิงก์ http:// ในวง LAN (DocHUB ส่งต่อให้ทาง /x/…) แสดงตรงกลาง · ลิงก์ https อื่นเปิดหน้าต่างแยก · ถ้าแสดงตรงกลางแล้วหน้าว่าง ให้เลือก หน้าต่างแยก">
+    <Field group label="เปิดใน Workspace" hint="อัตโนมัติ = หน้าใน DocHUB, ลิงก์ http:// และ https://<IP> ในวง LAN แสดงตรงกลาง (DocHUB ส่งต่อให้ทาง /x/…) · https อื่นเปิดหน้าต่างแยก · ผ่าน DocHUB = ระบบของบริษัทที่ห้ามฝัง / ใบรับรองไม่ผ่าน · แสดงแล้วหน้าว่าง ให้เลือก หน้าต่างแยก">
       <div className="flex flex-wrap items-center gap-2">
-        <Segmented size="sm" value={value} onChange={onChange} options={[{ value: 'auto', label: 'อัตโนมัติ' }, { value: 'embed', label: 'แสดงตรงกลาง' }, { value: 'window', label: 'หน้าต่างแยก' }]} />
+        <Segmented size="sm" value={value} onChange={onChange} options={[{ value: 'auto', label: 'อัตโนมัติ' }, { value: 'embed', label: 'แสดงตรงกลาง' }, { value: 'proxy', label: 'ผ่าน DocHUB' }, { value: 'window', label: 'หน้าต่างแยก' }]} />
         <Button size="sm" variant="secondary" icon={<ShieldCheck className="h-4 w-4" />} loading={check.busy} disabled={!/^(https?:\/\/|\/)/i.test(url.trim())} onClick={() => void run()}>ตรวจว่าฝังได้ไหม</Button>
       </div>
       {check.reason && <p className={cn('mt-1.5 text-xs', check.ok ? 'text-success' : check.ok === false ? 'text-warning' : 'text-muted')}>{check.reason}</p>}

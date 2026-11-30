@@ -5,9 +5,11 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.workspaceProxy = exports.proxyDeps = exports.slugOfHost = exports.PROXY_TTL_S = exports.PROXY_COOKIE = void 0;
 exports.proxyTargets = proxyTargets;
+exports.isProxiedLink = isProxiedLink;
 exports.setAppTargets = setAppTargets;
 exports.refreshAppTargets = refreshAppTargets;
 exports.proxiedPath = proxiedPath;
+exports.cleanResponseHeaders = cleanResponseHeaders;
 exports.attachWorkspaceProxyUpgrade = attachWorkspaceProxyUpgrade;
 const http_1 = __importDefault(require("http"));
 const https_1 = __importDefault(require("https"));
@@ -20,7 +22,8 @@ const logger_1 = require("../../shared/logger");
  * Workspace: ส่งต่อระบบภายใน (http ในวง LAN) ให้เปิดผ่าน DocHUB เป็น https ใต้ /x/<slug>/
  *   - หน้า https ฝังหน้า http ไม่ได้ (mixed content) และเบราว์เซอร์ข้างนอกเข้าวง LAN ไม่ได้ → DocHUB เป็นตัวกลางให้
  *   - เปิดได้เฉพาะคนที่เข้าสู่ระบบ DocHUB: Workspace ขอ cookie `dh_ws` (path /x) จาก POST /api/workspace/proxy-session
- *   - ปลายทาง = WORKSPACE_APPS ใน .env + ลิงก์ http:// ที่ Admin เพิ่มเป็นแอปในหน้า Application (slug = host-port เช่น 172-48-0-116-3000)
+ *   - ปลายทาง = WORKSPACE_APPS ใน .env + แอปลิงก์เว็บที่ Admin เพิ่มในหน้า Application: ลิงก์ http://, https://<IP> (ใบรับรองของตัวเอง)
+ *     และลิงก์ที่ตั้ง "ผ่าน DocHUB" (open_mode = proxy) — slug = host-port เช่น 172-48-0-116-3000 (https ต่อท้าย -https)
  *     ผู้ใช้ทั่วไปส่งต่อไปที่อื่นไม่ได้ · ระบบที่ส่งต่อทำงานบนโดเมนเดียวกับ DocHUB — ใส่เฉพาะระบบของบริษัทที่ไว้ใจ
  *   - ระบบปลายทางต้องเรียกไฟล์/API แบบ path สัมพัทธ์ (ไม่ขึ้นต้นด้วย /) จึงจะทำงานใต้ /x/<slug>/ ได้ (docs/WORKSPACE.md)
  */
@@ -35,32 +38,43 @@ function proxyTargets() {
     const origins = new Set(own.map((t) => t.url.origin));
     return [...own, ...appTargets.filter((t) => !origins.has(t.url.origin))];
 }
-/** 172.48.0.116:3000 → 172-48-0-116-3000 */
-const slugOfHost = (u) => u.host.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+/** 172.48.0.116:3000 → 172-48-0-116-3000 · https://172.48.9.15 → 172-48-9-15-https */
+const slugOfHost = (u) => (u.host.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 52) + (u.protocol === 'https:' ? '-https' : ''));
 exports.slugOfHost = slugOfHost;
-/** แอปลิงก์เว็บ (url) ที่ขึ้นต้นด้วย http:// → ปลายทางที่ส่งต่อได้ (ต่อ host:port หนึ่งตัว) */
+const isIpHost = (h) => /^\d{1,3}(\.\d{1,3}){3}$/.test(h) || h.startsWith('[');
+/** แอปลิงก์นี้ DocHUB ส่งต่อให้ไหม: http:// ทุกตัว · https://<IP> (ใบรับรองของตัวเอง) · ลิงก์ที่ตั้ง "ผ่าน DocHUB" — ยกเว้นตั้ง "แสดงตรงกลาง" (iframe ตรง) */
+function isProxiedLink(r) {
+    if (r.kind !== 'url' || !r.url)
+        return false;
+    let u;
+    try {
+        u = new URL(r.url);
+    }
+    catch {
+        return false;
+    }
+    if (r.open_mode === 'proxy')
+        return u.protocol === 'http:' || u.protocol === 'https:';
+    if (r.open_mode === 'embed')
+        return u.protocol === 'http:';
+    return u.protocol === 'http:' || (u.protocol === 'https:' && isIpHost(u.hostname));
+}
+/** แอปลิงก์เว็บที่ส่งต่อได้ → ปลายทาง (ต่อ scheme+host:port หนึ่งตัว) */
 function setAppTargets(rows) {
     const seen = new Map();
     for (const r of rows) {
-        if (r.kind !== 'url' || !/^http:\/\//i.test(r.url ?? ''))
+        if (!isProxiedLink(r))
             continue;
-        let u;
-        try {
-            u = new URL(r.url);
-        }
-        catch {
-            continue;
-        }
-        const origin = new URL(u.origin);
+        const origin = new URL(new URL(r.url).origin);
         if (!seen.has(origin.origin))
-            seen.set(origin.origin, { slug: (0, exports.slugOfHost)(origin), name: r.app_name?.trim() || origin.host, url: origin });
+            seen.set(origin.origin, { slug: (0, exports.slugOfHost)(origin), name: r.app_name?.trim() || origin.host, url: origin, insecure: origin.protocol === 'https:' });
     }
     appTargets = [...seen.values()];
 }
 /** อ่านลิงก์ของแอปจากฐานข้อมูลใหม่ (ตัวส่งต่อของ worker อื่นใน PM2 / แอปที่เพิ่งเพิ่ม) */
 exports.proxyDeps = {
     userActive: async (id) => !!(await (0, auth_1.loadAuthUser)(id)),
-    loadAppRows: async () => (await (0, db_1.q)(`SELECT kind, url, app_name FROM Apps WHERE kind = N'url' AND url LIKE N'http://%'`)),
+    loadAppRows: async () => (await (0, db_1.q)(`SELECT kind, url, app_name, open_mode FROM Apps WHERE kind = N'url' AND (url LIKE N'http://%' OR url LIKE N'https://%')`)),
 };
 let lastLoad = 0;
 async function refreshAppTargets(force = false) {
@@ -75,9 +89,9 @@ async function refreshAppTargets(force = false) {
     }
 }
 setInterval(() => void refreshAppTargets(true), 60_000).unref();
-/** ลิงก์ http ของแอป → ที่อยู่ใต้ /x/<slug>/ (null = ไม่ได้ส่งต่อ) */
+/** ลิงก์ของแอป → ที่อยู่ใต้ /x/<slug>/ (null = ไม่ได้ส่งต่อ) */
 function proxiedPath(raw) {
-    if (!raw || !/^http:\/\//i.test(raw))
+    if (!raw || !/^https?:\/\//i.test(raw))
         return null;
     let u;
     try {
@@ -180,8 +194,44 @@ function rewriteLocation(loc, t) {
         return loc;
     }
 }
+function rewriteReferer(ref, t) {
+    try {
+        const u = new URL(ref), prefix = `/x/${t.slug}`;
+        if (!u.pathname.startsWith(prefix + '/'))
+            return t.url.origin + '/';
+        return t.url.origin + t.url.pathname.replace(/\/$/, '') + u.pathname.slice(prefix.length) + u.search;
+    }
+    catch {
+        return t.url.origin + '/';
+    }
+}
+/** หัวตอบกลับที่ห้ามฝัง / ผูกกับโดเมนของปลายทาง ไม่ส่งต่อ (DocHUB ฝังระบบที่ Admin เพิ่มเอง และตั้ง HSTS ของตัวเอง) */
+function cleanResponseHeaders(src, t) {
+    const h = { ...src };
+    delete h['x-frame-options'];
+    delete h['strict-transport-security'];
+    for (const k of ['content-security-policy', 'content-security-policy-report-only']) {
+        if (!h[k])
+            continue;
+        const v = String(h[k]).split(';').map((s) => s.trim()).filter((s) => s && !/^frame-ancestors\b/i.test(s)).join('; ');
+        if (v)
+            h[k] = v;
+        else
+            delete h[k];
+    }
+    if (h.location)
+        h.location = rewriteLocation(String(h.location), t);
+    if (h['set-cookie'])
+        h['set-cookie'] = h['set-cookie'].map((c) => c.replace(/;\s*domain=[^;]*/i, '').replace(/;\s*path=\/?/i, `; Path=/x/${t.slug}/`));
+    return h;
+}
 function forwardHeaders(req, t, proto) {
     const h = { ...req.headers, host: t.url.host };
+    // ปลายทางเห็นเหมือนเปิดจากตัวเอง (ตรวจ CORS / CSRF / Socket.IO origin ผ่าน)
+    if (req.headers.origin)
+        h.origin = t.url.origin;
+    if (req.headers.referer)
+        h.referer = rewriteReferer(String(req.headers.referer), t);
     const ck = stripOwnCookies(req.headers.cookie);
     if (ck)
         h.cookie = ck;
@@ -222,13 +272,9 @@ const workspaceProxy = async (req, res, next) => {
         const preq = mod.request({
             protocol: t.url.protocol, hostname: t.url.hostname, port: t.url.port || undefined, method: req.method,
             path: t.url.pathname.replace(/\/$/, '') + rest, headers: forwardHeaders(req, t, req.protocol), timeout: 120_000,
+            ...(t.insecure ? { rejectUnauthorized: false } : {}),
         }, (pres) => {
-            const h = { ...pres.headers };
-            if (h.location)
-                h.location = rewriteLocation(String(h.location), t);
-            if (h['set-cookie'])
-                h['set-cookie'] = h['set-cookie'].map((c) => c.replace(/;\s*domain=[^;]*/i, '').replace(/;\s*path=\/?/i, `; Path=/x/${t.slug}/`));
-            res.writeHead(pres.statusCode ?? 502, pres.statusMessage, h);
+            res.writeHead(pres.statusCode ?? 502, pres.statusMessage, cleanResponseHeaders(pres.headers, t));
             pres.pipe(res);
         });
         preq.on('timeout', () => preq.destroy(new Error('หมดเวลารอ')));
@@ -264,7 +310,7 @@ function attachWorkspaceProxyUpgrade(server) {
             }
             const mod = t.url.protocol === 'https:' ? https_1.default : http_1.default;
             const proto = String(req.headers['x-forwarded-proto'] ?? 'http').split(',')[0].trim();
-            const preq = mod.request({ hostname: t.url.hostname, port: t.url.port || undefined, method: req.method, path: t.url.pathname.replace(/\/$/, '') + m.rest, headers: forwardHeaders(req, t, proto) });
+            const preq = mod.request({ hostname: t.url.hostname, port: t.url.port || undefined, method: req.method, path: t.url.pathname.replace(/\/$/, '') + m.rest, headers: forwardHeaders(req, t, proto), ...(t.insecure ? { rejectUnauthorized: false } : {}) });
             preq.on('upgrade', (pres, psock, phead) => {
                 let out = `HTTP/1.1 ${pres.statusCode ?? 101} ${pres.statusMessage ?? 'Switching Protocols'}\r\n`;
                 for (let i = 0; i < pres.rawHeaders.length; i += 2)

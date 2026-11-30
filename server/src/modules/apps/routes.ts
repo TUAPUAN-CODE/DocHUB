@@ -35,9 +35,10 @@ const lower = (s: unknown) => String(s ?? '').toLowerCase();
 export interface AppOut {
   key: string; kind: string; name: string; defaultName: string; iconUrl: string | null; color: string; description: string | null;
   to: string | null; external: string | null; hidden: boolean; roles: string[]; tagIds: string[]; source: string; sortOrder: number | null; custom: boolean; type: string | null;
-  /** Workspace: ลิงก์เว็บแสดงตรงกลาง (embed) หรือหน้าต่างแยก (window); auto = ลิงก์ใน DocHUB / ระบบภายใน (/…) แสดงตรงกลาง ที่เหลือหน้าต่างแยก */
-  openMode: 'auto' | 'embed' | 'window';
-  /** ลิงก์ http:// → ที่อยู่ที่ DocHUB ส่งต่อให้ (/x/<host-port>/…) ให้แสดงตรงกลาง Workspace ในหน้า https ได้; null = ไม่ใช่ลิงก์ http */
+  /** Workspace: embed = iframe ตรง, proxy = แสดงตรงกลางผ่าน DocHUB (/x/…), window = หน้าต่างแยก;
+   *  auto = หน้าใน DocHUB / http:// / https://<IP> แสดงตรงกลาง (สองแบบหลังผ่าน DocHUB) ที่เหลือหน้าต่างแยก */
+  openMode: 'auto' | 'embed' | 'proxy' | 'window';
+  /** ลิงก์ที่ DocHUB ส่งต่อให้ → ที่อยู่ /x/<host-port>/… ให้แสดงตรงกลาง Workspace ในหน้า https ได้; null = ไม่ได้ส่งต่อ */
   proxied: string | null;
 }
 
@@ -91,7 +92,7 @@ export async function listApps(u: AuthUser): Promise<AppOut[]> {
     }
     out.push({ ...b, name: o?.app_name || b.defaultName, iconUrl: o?.icon_url ?? null, color: o?.color || b.color, description: o?.description ?? b.description,
       hidden, roles, tagIds, sortOrder: o?.sort_order ?? null, type: o?.app_type?.trim() || null,
-      openMode: o?.open_mode === 'embed' || o?.open_mode === 'window' ? o.open_mode : 'auto',
+      openMode: o?.open_mode === 'embed' || o?.open_mode === 'proxy' || o?.open_mode === 'window' ? o.open_mode : 'auto',
       proxied: b.kind === 'url' ? proxiedPath(b.external) : null });
   }
   return out.sort((a, b) => (a.sortOrder ?? 1e9) - (b.sortOrder ?? 1e9) || a.name.localeCompare(b.name, 'th'));
@@ -173,7 +174,7 @@ const editBody = z.object({
   hidden: z.boolean().default(false),
   sortOrder: z.number().int().min(0).max(100000).nullish(),
   type: z.string().trim().max(50).nullish(),
-  openMode: z.enum(['auto', 'embed', 'window']).nullish(),
+  openMode: z.enum(['auto', 'embed', 'proxy', 'window']).nullish(),
 });
 const keyOk = (k: string) => /^(dash:[0-9a-f-]{36}|page:[A-Za-z]{1,40}|custom:[0-9a-f-]{36})$/i.test(k);
 
