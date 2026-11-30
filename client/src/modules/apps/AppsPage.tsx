@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AppWindow, ExternalLink, EyeOff, FileSpreadsheet, Folder, Globe, ImagePlus, Info, LayoutDashboard, Plus, Search, Trash2, X } from 'lucide-react';
+import { AppWindow, ExternalLink, EyeOff, FileSpreadsheet, Folder, Globe, ImagePlus, Info, LayoutDashboard, PanelLeft, Plus, Search, ShieldCheck, Trash2, X } from 'lucide-react';
+import { workspaceApi } from '@/modules/workspace/api';
 import { dashboardsApi, DashboardListItem, tagsApi, uploadsApi } from '@/api/endpoints';
 import { Page } from '@/components/layout/AppShell';
 import { FilePicker, PickedFile } from '@/components/files/FilePicker';
@@ -72,7 +73,10 @@ export default function AppsPage() {
   return (
     <Page>
       <PageHeader icon={<AppWindow />} title={title} subtitle={apps ? `${apps.filter((a) => !a.hidden).length} แอปที่คุณเปิดได้` : 'กำลังโหลด…'}
-        actions={admin ? <Button icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)} className="accent-orange">เพิ่ม App</Button> : undefined} />
+        actions={<div className="flex flex-wrap gap-2">
+          <Button variant="secondary" icon={<PanelLeft className="h-4 w-4" />} onClick={() => nav('/w')} title="ทุกแอปในหน้าต่างเดียว แถบไอคอนด้านซ้าย">เปิด Workspace</Button>
+          {admin && <Button icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)} className="accent-orange">เพิ่ม App</Button>}
+        </div>} />
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <TextInput icon={<Search />} value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาแอป…" className="!h-11 min-w-[220px] flex-1" />
         <Segmented size="sm" value={String(size)} onChange={setSize} options={[{ value: '48', label: 'เล็ก' }, { value: '64', label: 'กลาง' }, { value: '88', label: 'ใหญ่' }, { value: '120', label: 'ใหญ่มาก' }]} />
@@ -119,7 +123,7 @@ export default function AppsPage() {
 }
 
 /** Settings an admin gives an app (also used when adding one) */
-function AppSettings({ value, onChange, tags, defaultName, types = [] }: { value: AppEdit; onChange: (v: AppEdit) => void; tags: TagRef[]; defaultName: string; types?: string[] }) {
+function AppSettings({ value, onChange, tags, defaultName, types = [], url }: { value: AppEdit; onChange: (v: AppEdit) => void; tags: TagRef[]; defaultName: string; types?: string[]; url?: string | null }) {
   const [uploading, setUploading] = useState(false);
   const upload = async (f?: File) => {
     if (!f) return;
@@ -160,12 +164,33 @@ function AppSettings({ value, onChange, tags, defaultName, types = [] }: { value
         <Field label="ลำดับ (น้อย = ก่อน)"><TextInput type="number" min={0} value={value.sortOrder ?? ''} onChange={(e) => onChange({ ...value, sortOrder: e.target.value === '' ? null : Number(e.target.value) })} placeholder="ตามชื่อ" /></Field>
         <div className="flex items-end pb-2"><Toggle checked={value.hidden} onChange={(h) => onChange({ ...value, hidden: h })} label="ซ่อนแอปนี้" /></div>
       </div>
+      {url != null && <OpenModeField url={url} value={value.openMode ?? 'auto'} onChange={(m) => onChange({ ...value, openMode: m })} />}
       <p className="text-xs text-muted">Admin / Root เห็นทุกแอปเสมอ · การจำกัดนี้ไม่เปลี่ยนสิทธิ์ของไฟล์ (คนที่มีสิทธิ์ยังเปิดไฟล์จากเมนูไฟล์ได้)</p>
     </div>
   );
 }
 
-const editOf = (a: AppItem): AppEdit => ({ name: a.name === a.defaultName ? '' : a.name, iconUrl: a.iconUrl, color: a.color, description: a.description, roles: a.roles, tagIds: a.tagIds, hidden: a.hidden, sortOrder: a.sortOrder, type: a.type });
+const editOf = (a: AppItem): AppEdit => ({ name: a.name === a.defaultName ? '' : a.name, iconUrl: a.iconUrl, color: a.color, description: a.description, roles: a.roles, tagIds: a.tagIds, hidden: a.hidden, sortOrder: a.sortOrder, type: a.type, openMode: a.openMode });
+
+/** Workspace: ลิงก์เว็บแสดงตรงกลาง หรือเปิดหน้าต่างแยก (เว็บนอกส่วนใหญ่ห้ามฝัง) — กดตรวจให้ระบบดูจากเว็บนั้นได้ */
+function OpenModeField({ url, value, onChange }: { url: string; value: 'auto' | 'embed' | 'window'; onChange: (m: 'auto' | 'embed' | 'window') => void }) {
+  const [check, setCheck] = useState<{ busy?: boolean; ok?: boolean | null; reason?: string }>({});
+  useEffect(() => setCheck({}), [url]);
+  const run = async () => {
+    setCheck({ busy: true });
+    try { const r = await workspaceApi.embedCheck(url.trim()); setCheck({ ok: r.embeddable, reason: r.reason }); if (r.embeddable !== null && value === 'auto') onChange(r.embeddable ? 'embed' : 'window'); }
+    catch (e) { setCheck({}); toast.error(e, 'ตรวจลิงก์ไม่สำเร็จ'); }
+  };
+  return (
+    <Field group label="เปิดใน Workspace" hint="อัตโนมัติ = ลิงก์ที่ขึ้นต้นด้วย / (หน้าใน DocHUB, ระบบภายใน /x/…) แสดงตรงกลาง · ลิงก์ https อื่นเปิดหน้าต่างแยก">
+      <div className="flex flex-wrap items-center gap-2">
+        <Segmented size="sm" value={value} onChange={onChange} options={[{ value: 'auto', label: 'อัตโนมัติ' }, { value: 'embed', label: 'แสดงตรงกลาง' }, { value: 'window', label: 'หน้าต่างแยก' }]} />
+        <Button size="sm" variant="secondary" icon={<ShieldCheck className="h-4 w-4" />} loading={check.busy} disabled={!/^(https?:\/\/|\/)/i.test(url.trim())} onClick={() => void run()}>ตรวจว่าฝังได้ไหม</Button>
+      </div>
+      {check.reason && <p className={cn('mt-1.5 text-xs', check.ok ? 'text-success' : check.ok === false ? 'text-warning' : 'text-muted')}>{check.reason}</p>}
+    </Field>
+  );
+}
 
 function useTags(on: boolean) {
   const [tags, setTags] = useState<TagRef[]>([]);
@@ -205,7 +230,7 @@ function AppInfoDialog({ app, admin, onClose, onChanged, onOpen, types }: { app:
         {tab === 'edit' ? <Button onClick={() => void save()} loading={busy}>บันทึก</Button> : <Button icon={app.external ? <ExternalLink className="h-4 w-4" /> : undefined} onClick={() => { onClose(); onOpen(app); }}>เปิดแอป</Button>}
       </>}>
       {admin && <div className="mb-4"><Segmented value={tab} onChange={setTab} options={[{ value: 'info', label: 'รายละเอียด' }, { value: 'edit', label: 'ตั้งค่าแอป' }]} /></div>}
-      {tab === 'edit' && edit ? <AppSettings value={edit} onChange={setEdit} tags={tags} defaultName={app.defaultName} types={types} /> : !d ? <Skeleton className="h-40 rounded-xl" /> : (
+      {tab === 'edit' && edit ? <AppSettings value={edit} onChange={setEdit} tags={tags} defaultName={app.defaultName} types={types} url={app.kind === 'url' ? app.external ?? '' : null} /> : !d ? <Skeleton className="h-40 rounded-xl" /> : (
         <div className="space-y-4 text-sm">
           <section>
             <p className="mb-1 text-xs font-semibold text-muted">ดึงข้อมูลจาก</p>
@@ -271,7 +296,7 @@ function AddAppDialog({ open, onClose, onDone, types }: { types: string[]; open:
           </Field>
         )}
         {kind === 'url' && <Field label="ลิงก์" hint="https://… หรือหน้าในระบบ เช่น /traceback?mode=ink"><TextInput value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" /></Field>}
-        <AppSettings types={types} value={edit} onChange={setEdit} tags={tags} defaultName={kind === 'file' ? file?.name ?? '' : kind === 'dashboard' ? dashes.find((x) => x.id === dash)?.name ?? '' : ''} />
+        <AppSettings types={types} value={edit} onChange={setEdit} tags={tags} url={kind === 'url' ? url : null} defaultName={kind === 'file' ? file?.name ?? '' : kind === 'dashboard' ? dashes.find((x) => x.id === dash)?.name ?? '' : ''} />
       </div>
     </Modal>
   );

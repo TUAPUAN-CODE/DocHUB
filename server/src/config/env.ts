@@ -52,6 +52,8 @@ export const env = {
   maxUploadMb: num(process.env.MAX_UPLOAD_MB, 15),
   trashRetentionDays: num(process.env.TRASH_RETENTION_DAYS, 30),
   serveClientDir: process.env.SERVE_CLIENT_DIR || '',
+  /** Workspace: ระบบภายในที่ DocHUB ส่งต่อให้ใต้ /x/<slug>/ — "autoweight=http://172.48.0.116:3000|AutoWeight;pfcm=http://…|PFCM" (docs/WORKSPACE.md) */
+  workspaceApps: process.env.WORKSPACE_APPS ?? '',
   /** Public base URL of the app (used for OAuth redirect URIs). Falls back to the request host. */
   publicUrl: (process.env.PUBLIC_URL ?? '').replace(/\/+$/, ''),
   /** optional, admin Monitor page: Cloudflare's own request counts (API token with "Zone Analytics: Read") */

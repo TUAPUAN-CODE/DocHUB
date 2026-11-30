@@ -4,6 +4,8 @@ export interface AppItem {
   key: string; kind: 'dashboard' | 'page' | 'file' | 'folder' | 'url'; name: string; defaultName: string; iconUrl: string | null; color: string;
   description: string | null; to: string | null; external: string | null; hidden: boolean; roles: string[]; tagIds: string[]; source: string;
   sortOrder: number | null; custom: boolean; type: string | null;
+  /** Workspace: ลิงก์เว็บแสดงตรงกลาง (embed) / หน้าต่างแยก (window) / auto = ลิงก์ที่ขึ้นต้นด้วย / แสดงตรงกลาง */
+  openMode: 'auto' | 'embed' | 'window';
 }
 export interface AppDetails {
   app: AppItem;
@@ -15,7 +17,7 @@ export interface AppDetails {
     limitRoles: string[]; limitTags: { name: string; color: string }[];
   };
 }
-export interface AppEdit { name?: string | null; iconUrl?: string | null; color?: string | null; description?: string | null; roles: string[]; tagIds: string[]; hidden: boolean; sortOrder?: number | null; type?: string | null }
+export interface AppEdit { name?: string | null; iconUrl?: string | null; color?: string | null; description?: string | null; roles: string[]; tagIds: string[]; hidden: boolean; sortOrder?: number | null; type?: string | null; openMode?: 'auto' | 'embed' | 'window' }
 
 export const appsApi = {
   list: () => get<AppItem[]>('/apps'),

@@ -6,6 +6,7 @@ import { Spinner } from '@/components/ui/misc';
 import { useAuth } from '@/store/auth';
 import { useAppInfo } from '@/store/appInfo';
 import { canSee, firstPage } from '@/lib/pages';
+import { isEmbedded, wantsWorkspace } from '@/lib/install';
 import LoginPage, { nextPath } from '@/pages/LoginPage';
 import HomePage from '@/pages/HomePage';
 import FolderPage from '@/pages/FolderPage';
@@ -35,6 +36,7 @@ const RequestsHubPage = lazy(() => import('@/pages/RequestsHubPage'));
 const NewsPage = lazy(() => import('@/modules/news/NewsPage'));
 const PermissionsPage = lazy(() => import('@/modules/pageAccess/PermissionsPage'));
 const AppsPage = lazy(() => import('@/modules/apps/AppsPage'));
+const WorkspacePage = lazy(() => import('@/modules/workspace/WorkspacePage'));
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const status = useAuth((s) => s.status);
@@ -49,6 +51,8 @@ function RequireAuth({ children }: { children: ReactNode }) {
 /** "/" = the home page, or the first page of the left bar when an admin turned the home page off for the role */
 function HomeOrFirst() {
   const user = useAuth((s) => s.user);
+  // Workspace (/w): ตามที่ผู้ใช้เลือกไว้ — auto = เปิดจากแอปที่ติดตั้งบนเครื่อง (ไม่ใช่ตอนอยู่ใน Workspace เอง)
+  if (!isEmbedded() && canSee(user, 'apps') && wantsWorkspace(user?.uiMode)) return <Navigate to="/w" replace />;
   return canSee(user, 'home') ? <HomePage /> : <Navigate to={firstPage(user)} replace />;
 }
 function RequireRole({ roles, children }: { roles: string[]; children: ReactNode }) {
@@ -87,6 +91,7 @@ export default function App() {
         <Route path="/login" element={status === 'authed' ? <Navigate to={nextPath(window.location.search)} replace /> : <LoginPage />} />
         <Route path="/signup" element={status === 'authed' ? <Navigate to="/" replace /> : <Suspense fallback={<div className="grid h-full place-items-center"><Spinner /></div>}><SignupPage /></Suspense>} />
         <Route path="/s/:token" element={<Suspense fallback={<div className="grid h-full place-items-center"><Spinner /></div>}><PublicSharePage /></Suspense>} />
+        <Route path="/w" element={<RequireAuth><RequirePage page="apps"><Suspense fallback={<div className="grid h-full place-items-center"><Spinner /></div>}><WorkspacePage /></Suspense></RequirePage></RequireAuth>} />
         <Route element={<RequireAuth><AppShell /></RequireAuth>}>
           <Route index element={<HomeOrFirst />} />
           <Route path="browse" element={<RequirePage page="browse"><FolderPage /></RequirePage>} />

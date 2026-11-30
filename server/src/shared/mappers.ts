@@ -11,6 +11,8 @@ export const mapUser = (r: any) => ({
   isActive: r.is_active === undefined ? undefined : !!r.is_active,
   lastLoginAt: r.last_login_at ?? null,
   createdAt: r.created_at ?? null,
+  /** หน้าที่เปิดหลังเข้าสู่ระบบ (Workspace): auto | workspace | classic — มีเฉพาะผู้ใช้ที่ล็อกอิน (/auth/me อ่าน u.*) */
+  uiMode: r.ui_mode === undefined ? undefined : (r.ui_mode ?? 'auto'),
 });
 
 export const mapFolderNode = (f: FolderNode) => ({

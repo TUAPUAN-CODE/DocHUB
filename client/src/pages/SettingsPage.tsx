@@ -15,6 +15,9 @@ import { useAppInfo } from '@/store/appInfo';
 import { useAuth } from '@/store/auth';
 import { isAdminRole } from '@/types';
 import { toast } from '@/store/ui';
+import { UiModeOptions } from '@/modules/workspace/WorkspacePage';
+import { workspaceApi } from '@/modules/workspace/api';
+import type { UiMode } from '@/lib/install';
 
 function Profile() {
   const user = useAuth((s) => s.user)!;
@@ -182,6 +185,24 @@ function SystemIcon() {
   );
 }
 
+/** หน้าที่เปิดหลังเข้าสู่ระบบ: Workspace (แถบไอคอนซ้าย ทุกโปรแกรมในหน้าเดียว) หรือหน้าแรกแบบเดิม */
+function StartPage() {
+  const user = useAuth((s) => s.user)!;
+  const setUser = useAuth((s) => s.setUser);
+  const [busy, setBusy] = useState(false);
+  const pick = async (m: UiMode) => {
+    setBusy(true);
+    try { await workspaceApi.setUiMode(m); setUser({ ...user, uiMode: m }); toast.success('บันทึกแล้ว — มีผลตอนเข้าสู่ระบบครั้งถัดไป'); } catch (e) { toast.error(e); } finally { setBusy(false); }
+  };
+  return (
+    <div className={cn('ds-card mt-6 max-w-2xl p-5', busy && 'pointer-events-none opacity-60')}>
+      <h3 className="mb-1 font-semibold">หน้าที่เปิดหลังเข้าสู่ระบบ</h3>
+      <p className="mb-3 text-sm text-muted">Workspace = ทุกโปรแกรมอยู่หน้าต่างเดียว มีแถบไอคอนด้านซ้าย (เปิดได้จากหน้า Application ด้วย)</p>
+      <UiModeOptions value={user.uiMode ?? 'auto'} onChange={(m) => void pick(m)} />
+    </div>
+  );
+}
+
 export default function SettingsPage() {
   const [sp, setSp] = useSearchParams();
   const admin = useAuth((s) => isAdminRole(s.user?.role));
@@ -193,7 +214,7 @@ export default function SettingsPage() {
         <Segmented value={tab} onChange={(v) => setSp({ tab: v })} options={[{ value: 'appearance', label: 'ธีมและรูปแบบ', icon: <Palette /> }, { value: 'profile', label: 'โปรไฟล์', icon: <UserCircle /> }, { value: 'password', label: 'รหัสผ่าน', icon: <KeyRound /> },
           ...(admin ? [{ value: 'system' as const, label: 'ชื่อและไอคอนระบบ', icon: <Type /> }] : [])]} />
       } />
-      {tab === 'profile' ? <><Profile /><MyTagsCard /></> : tab === 'password' ? <Password /> : tab === 'system' ? <><SystemName /><SystemIcon /></> : <ThemeCustomizer />}
+      {tab === 'profile' ? <><Profile /><MyTagsCard /></> : tab === 'password' ? <Password /> : tab === 'system' ? <><SystemName /><SystemIcon /></> : <><ThemeCustomizer /><StartPage /></>}
     </Page>
   );
 }

@@ -10,17 +10,20 @@ import { CatAssistant } from '@/modules/ai/CatAssistant';
 import { OpenFileOverlay } from './OpenFileOverlay';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
+import { isEmbedded } from '@/lib/install';
 
 export function AppShell() {
   const outlet = useOutlet();
   const { pathname } = useLocation();
   const focus = useUi((s) => s.focusMode);
-  const aiAllowed = useAuth((s) => canSee(s.user, 'ai'));
+  // อยู่ใน Workspace (iframe ของ DocHUB เอง): ไม่มีแถบเมนูซ้าย/บนซ้อนกับแถบไอคอนของ Workspace
+  const embedded = isEmbedded();
+  const aiAllowed = useAuth((s) => canSee(s.user, 'ai')) && !embedded;
   return (
     <div className="shell-root flex h-full" style={{ background: 'var(--sidebar-bg)' }}>
-      <Sidebar />
+      {!embedded && <Sidebar />}
       <main id="main-panel" className="main-panel flex min-w-0 flex-1 flex-col overflow-hidden">
-        {!focus && <TopBar />}
+        {!focus && !embedded && <TopBar />}
         <div id="page-scroll" className="relative min-h-0 flex-1 overflow-y-auto">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={pathname} className="min-h-full" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}

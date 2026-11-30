@@ -7,6 +7,7 @@ import '@fontsource/prompt/thai-300.css'; import '@fontsource/prompt/thai-400.cs
 import '@fontsource/prompt/latin-300.css'; import '@fontsource/prompt/latin-400.css'; import '@fontsource/prompt/latin-500.css'; import '@fontsource/prompt/latin-600.css'; import '@fontsource/prompt/latin-700.css';
 import './index.css';
 import '@/store/theme';
+import '@/lib/install'; // เก็บ beforeinstallprompt ตั้งแต่เปิดหน้า (ปุ่มติดตั้งแอปใน Workspace)
 import App from './App';
 
 import { isStaleBuildError, reloadForNewBuild } from './lib/staleBuild';

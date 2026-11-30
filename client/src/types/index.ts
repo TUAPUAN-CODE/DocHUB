@@ -15,6 +15,8 @@ export interface User {
   pageLabels?: Record<string, string>;
   /** order of left-bar items set by an admin (keys) */
   pageOrder?: string[];
+  /** หน้าที่เปิดหลังเข้าสู่ระบบ: auto (แอปที่ติดตั้ง = Workspace) | workspace | classic */
+  uiMode?: 'auto' | 'workspace' | 'classic';
 }
 export interface TagRef { id: string; name: string; color: string }
 export interface Tag extends TagRef { description: string | null; memberCount: number; grantCount?: number; createdAt: string; isSystem?: boolean }

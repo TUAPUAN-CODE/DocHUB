@@ -417,3 +417,8 @@ html[data-shell='glass'] .cat-chat { background: linear-gradient(145deg, rgb(255
 @media (prefers-reduced-motion: reduce) { .dash-presenting [data-wid] > * { transition: none; } }
 /* immersive presentation: the glass full-screen background must not turn the fixed page back into a relative one */
 html[data-shell='glass'] .dash-full.fixed { position: fixed; }
+
+/* Workspace (/w): the icon rail keeps its own colours in every theme / shell (the glass shell makes --sidebar-bg transparent,
+   and the expanded rail lies over the app, so it must be solid) */
+.ws-rail { --ws-bg: #151B2B; --ws-text: #E7ECF6; background: var(--ws-bg); color: var(--ws-text); }
+html.dark .ws-rail { --ws-bg: #0E1320; }

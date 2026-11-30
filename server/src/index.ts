@@ -49,6 +49,7 @@ import appInfoModule from './modules/appInfo/module';
 import newsModule from './modules/news/module';
 import appsModule from './modules/apps/module';
 import dashAcksModule from './modules/dashAcks/module';
+import workspaceModule, { attachWorkspaceProxyUpgrade, workspaceProxy } from './modules/workspace/module';
 import { ensureRootAccount } from './scripts/rootAccount';
 import exportArchiveModule from './modules/exportArchive/module';
 import approvalsModule from './modules/approvals/module';
@@ -72,6 +73,8 @@ app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(monitorModule.trafficMeter); // counts every request (admin Monitor page)
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' }, contentSecurityPolicy: false }));
+// Workspace: ระบบภายในใต้ /x/<slug>/ — ก่อน express.json เพื่อส่งต่อ body ดิบ (modules/workspace/proxy.ts)
+app.use(workspaceProxy);
 app.use(cors({ origin: env.corsOrigins, credentials: true }));
 // the LINE webhook signature is checked against the exact bytes LINE sent
 app.use(express.json({ limit: '5mb', verify: (req, _res, buf) => { if (req.url?.startsWith('/api/line/webhook')) (req as any).rawBody = buf; } }));
@@ -98,7 +101,7 @@ app.use('/api', devicesModule.ingest);
 app.use('/api', authenticate);
 for (const r of [
   userRoutes, folderRoutes, fileRoutes, sheetRoutes, columnRoutes, rowRoutes, cellRoutes, accessRoutes, auditRoutes,
-  favoriteRoutes, activityRoutes, searchRoutes, notificationRoutes, themeRoutes, dashboardRoutes, uploadRoutes, trashRoutes, shareManageRouter, unionRoutes, pdfRoutes, formulaModule.router, exportArchiveModule.router, approvalsModule.router, connectorsModule.router, delayReportModule.router, aiModule.router, inkcodeModule.router, lineAlertsModule.router, scanModule.router, mixModule.router, linesModule.router, traceModule.router, formLayoutModule.router, devicesModule.router, revisionsModule.router, tagsModule.router, accountRequestsModule.router, dataSearchModule.router, monitorModule.router, pageAccessModule.router, newsModule.router, appInfoModule.router, appsModule.router, dashAcksModule.router,
+  favoriteRoutes, activityRoutes, searchRoutes, notificationRoutes, themeRoutes, dashboardRoutes, uploadRoutes, trashRoutes, shareManageRouter, unionRoutes, pdfRoutes, formulaModule.router, exportArchiveModule.router, approvalsModule.router, connectorsModule.router, delayReportModule.router, aiModule.router, inkcodeModule.router, lineAlertsModule.router, scanModule.router, mixModule.router, linesModule.router, traceModule.router, formLayoutModule.router, devicesModule.router, revisionsModule.router, tagsModule.router, accountRequestsModule.router, dataSearchModule.router, monitorModule.router, pageAccessModule.router, newsModule.router, appInfoModule.router, appsModule.router, dashAcksModule.router, workspaceModule.router,
 ]) app.use('/api', r);
 app.use('/api', (_req, res) => {
   res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'ไม่พบ API ที่เรียก' } });
@@ -118,6 +121,7 @@ if (env.serveClientDir) {
 const server = http.createServer(app);
 initSocket(server);
 attachLive(server);
+attachWorkspaceProxyUpgrade(server);
 
 getPool()
   .then(() => applyMigrations())
