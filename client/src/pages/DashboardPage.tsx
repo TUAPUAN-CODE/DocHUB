@@ -14,6 +14,7 @@ import { Button, IconButton } from '@/components/ui/Button';
 import { Field, Segmented, TextInput, Toggle } from '@/components/ui/Inputs';
 import { ColorInput, EmptyState, Skeleton } from '@/components/ui/misc';
 import { Popover } from '@/components/ui/Popover';
+import { NoAccessView } from '@/components/files/Dialogs';
 import { AI_DASH_EVENT } from '@/modules/ai/useAiPanel';
 import { isTyping, useLoad } from '@/hooks';
 import { cn } from '@/lib/cn';
@@ -274,6 +275,7 @@ export default function DashboardPage() {
     add(type, (e.clientX - rect.left) / zoom - 100, (e.clientY - rect.top) / zoom - 60);
   };
 
+  if (error?.code === 'NO_ACCESS') return <NoAccessView info={error} onRetry={() => void reload()} />;
   if (error) return <div className="p-6"><div className="ds-card"><EmptyState title="เปิดแดชบอร์ดไม่ได้" description={error.message} action={<Button onClick={() => nav(`/files/${fileId}`)}>กลับไปที่ไฟล์</Button>} /></div></div>;
   if (loading || !meta || !data) return <div className="space-y-4 p-6"><Skeleton className="h-10 w-80" /><Skeleton className="h-[70vh] w-full rounded-theme" /></div>;
   const sel = widgets.find((w) => w.id === selected) ?? null;

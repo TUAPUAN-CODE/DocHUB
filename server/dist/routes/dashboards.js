@@ -86,7 +86,19 @@ router.post('/files/:fileId/dashboards', (0, http_1.ah)(async (req, res) => {
 }));
 router.get('/dashboards/:id', (0, http_1.ah)(async (req, res) => {
     const d = await getDashboard((0, http_1.pid)(req));
-    const { file, level } = await (0, permissions_1.requireFile)(req.user, d.file_id, permissions_1.LV.read);
+    let granted;
+    try {
+        granted = await (0, permissions_1.requireFile)(req.user, d.file_id, permissions_1.LV.read);
+    }
+    catch (e) {
+        if (e instanceof http_1.AppError && e.code === 'NO_ACCESS') {
+            const pending = await (0, db_1.q1)(`SELECT TOP 1 request_id, permission, created_at FROM AccessRequests
+           WHERE file_id = @f AND requester_id = @u AND status = 'pending' ORDER BY created_at DESC`, { f: db_1.T.uuid(d.file_id), u: db_1.T.uuid(req.user.id) });
+            e.details = { ...e.details, pending: pending ? { id: pending.request_id, permission: pending.permission, createdAt: pending.created_at } : null };
+        }
+        throw e;
+    }
+    const { file, level } = granted;
     const widgets = await (0, db_1.q)(`SELECT * FROM DashboardWidgets WHERE dashboard_id = @id ORDER BY z_index`, { id: db_1.T.uuid(d.dashboard_id) });
     const sheets = await (0, db_1.q)(`SELECT * FROM Sheets WHERE file_id = @f AND is_deleted = 0 ORDER BY sort_order`, { f: db_1.T.uuid(d.file_id) });
     (0, http_1.ok)(res, {

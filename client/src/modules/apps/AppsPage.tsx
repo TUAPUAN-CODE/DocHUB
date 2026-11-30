@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AppWindow, ExternalLink, EyeOff, FileSpreadsheet, Folder, Globe, ImagePlus, Info, LayoutDashboard, PanelLeft, Plus, Search, ShieldCheck, Trash2, X } from 'lucide-react';
+import { AppWindow, ExternalLink, EyeOff, FileSpreadsheet, Folder, Globe, ImagePlus, Info, LayoutDashboard, Lock, PanelLeft, Plus, Search, ShieldCheck, Trash2, X } from 'lucide-react';
 import { workspaceApi } from '@/modules/workspace/api';
 import { dashboardsApi, DashboardListItem, tagsApi, uploadsApi } from '@/api/endpoints';
 import { Page } from '@/components/layout/AppShell';
@@ -50,7 +50,8 @@ export default function AppsPage() {
   // type filter (e.g. QC): starts on the type an admin set as the default; '' = all
   const [type, setType] = useState<string | null>(null);
   const [defaultType, setDefaultTypeState] = useState('');
-  useEffect(() => { appsApi.settings().then((s) => { setDefaultTypeState(s.defaultType); setType((t) => t ?? s.defaultType); }).catch(() => setType((t) => t ?? '')); }, []);
+  const [showAll, setShowAllState] = useState(true);
+  useEffect(() => { appsApi.settings().then((s) => { setDefaultTypeState(s.defaultType); setShowAllState(s.showAll); setType((t) => t ?? s.defaultType); }).catch(() => setType((t) => t ?? '')); }, []);
   // icon size: each viewer's own choice, kept in this browser
   const [size, setSizeState] = useState<number>(() => { try { return Number(localStorage.getItem('apps.iconSize')) || 64; } catch { return 64; } });
   const setSize = (v: string) => { const n = Number(v); setSizeState(n); try { localStorage.setItem('apps.iconSize', String(n)); } catch { /* private mode */ } };
@@ -67,12 +68,16 @@ export default function AppsPage() {
     const s = q.trim().toLowerCase();
     return (apps ?? []).filter((a) => (s || !activeType || (activeType === '-' ? !a.type : a.type === activeType)) && (showHidden || !a.hidden) && (!s || a.name.toLowerCase().includes(s) || a.source.toLowerCase().includes(s) || a.defaultName.toLowerCase().includes(s)));
   }, [apps, q, showHidden, activeType]);
-  const open = (a: AppItem) => { if (a.external) window.open(a.external, '_blank', 'noopener'); else if (a.to) nav(a.to, { state: { from: '/apps' } }); };
+  const open = (a: AppItem) => {
+    // a built-in page the role cannot open: say so (the page itself would only send the user back to the home page)
+    if (a.locked && a.kind === 'page') { toast.info('หน้านี้ role ของคุณยังเปิดไม่ได้ — ติดต่อผู้ดูแลระบบเพื่อขอสิทธิ์'); return; }
+    if (a.external) window.open(a.external, '_blank', 'noopener'); else if (a.to) nav(a.to, { state: { from: '/apps' } });
+  };
   const hiddenCount = (apps ?? []).filter((a) => a.hidden).length;
 
   return (
     <Page>
-      <PageHeader icon={<AppWindow />} title={title} subtitle={apps ? `${apps.filter((a) => !a.hidden).length} แอปที่คุณเปิดได้` : 'กำลังโหลด…'}
+      <PageHeader icon={<AppWindow />} title={title} subtitle={apps ? `${apps.filter((a) => !a.hidden).length} แอป${apps.some((a) => a.locked) ? ` · เปิดได้ ${apps.filter((a) => !a.hidden && !a.locked).length} (ที่เหลือกด 🔒 เพื่อขอสิทธิ์)` : ''}` : 'กำลังโหลด…'}
         actions={<div className="flex flex-wrap gap-2">
           <Button variant="secondary" icon={<PanelLeft className="h-4 w-4" />} onClick={() => nav('/w')} title="ทุกแอปในหน้าต่างเดียว แถบไอคอนด้านซ้าย">เปิด Workspace</Button>
           {admin && <Button icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)} className="accent-orange">เพิ่ม App</Button>}
@@ -81,6 +86,7 @@ export default function AppsPage() {
         <TextInput icon={<Search />} value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาแอป…" className="!h-11 min-w-[220px] flex-1" />
         <Segmented size="sm" value={String(size)} onChange={setSize} options={[{ value: '48', label: 'เล็ก' }, { value: '64', label: 'กลาง' }, { value: '88', label: 'ใหญ่' }, { value: '120', label: 'ใหญ่มาก' }]} />
         {admin && hiddenCount > 0 && <Toggle checked={showHidden} onChange={setShowHidden} label={`แสดงแอปที่ซ่อน (${hiddenCount})`} />}
+        {admin && <Toggle checked={showAll} onChange={(v) => { setShowAllState(v); void appsApi.setShowAll(v).then(() => { toast.success(v ? 'ทุกบัญชีเห็นทุกแอปแล้ว' : 'กลับไปเห็นตามสิทธิ์ไฟล์ / role / Tag ของแต่ละแอป'); void load(); }).catch((e) => { setShowAllState(!v); toast.error(e); }); }} label="ทุกบัญชีเห็นทุกแอป" />}
       </div>
       {(types.length > 0) && (
         <div className="-mt-3 mb-5 flex flex-wrap items-center gap-1.5">
@@ -101,7 +107,7 @@ export default function AppsPage() {
         : (
           <div className="grid gap-3 sm:gap-4" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(${size + 70}px, calc(50% - 8px)), 1fr))` }}>
             {list.map((a) => (
-              <div key={a.key} className={cn('group relative flex flex-col items-center', a.hidden && 'opacity-50')}>
+              <div key={a.key} className={cn('group relative flex flex-col items-center', a.hidden && 'opacity-50', a.locked && 'opacity-80')}>
                 <button type="button" onClick={() => open(a)} draggable onDragStart={(e) => { const it = aiItemFromPath(a.to, a.name); if (it) setAiItem(e, it); }} className="app-tile flex w-full flex-col items-center gap-2.5 rounded-3xl px-2 pb-4 pt-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" title={a.description ?? a.source}>
                   <AppIcon app={a} size={size} />
                   <span className="line-clamp-2 w-full break-words text-center font-medium leading-tight" style={{ fontSize: size >= 88 ? 15 : size <= 48 ? 12 : 13 }}>{a.name}</span>
@@ -111,6 +117,7 @@ export default function AppsPage() {
                   <Info className="h-4 w-4" />
                 </button>
                 {a.hidden && <span className="absolute left-2 top-1 rounded-full bg-ink/70 p-1 text-white" title="ซ่อนอยู่"><EyeOff className="h-3 w-3" /></span>}
+                {a.locked && <span className="pointer-events-none absolute left-2 top-1 grid h-6 w-6 place-items-center rounded-full bg-warning text-white shadow ring-2 ring-white" title="ยังไม่มีสิทธิ์เปิด — กดเพื่อขอสิทธิ์"><Lock className="h-3 w-3" /></span>}
                 {admin && (a.roles.length > 0 || a.tagIds.length > 0) && <span className="mt-0.5 text-[10px] text-muted">จำกัดผู้เห็น</span>}
               </div>
             ))}

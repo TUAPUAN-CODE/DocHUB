@@ -36,7 +36,7 @@ export const PAGES: PageDef[] = [
   { key: 'trash', label: 'ถังขยะ', kind: 'page', defaults: ALL },
   { key: 'devices', label: 'อุปกรณ์ (RFID/IoT)', kind: 'page', defaults: BUILDERS, floor: 'master' },
   { key: 'connectors', label: 'ดึงข้อมูลจากลิงก์/API', kind: 'page', defaults: BUILDERS, floor: 'master' },
-  { key: 'apps', label: 'Application', kind: 'page', defaults: ALL, hint: 'ไอคอนแอป: แดชบอร์ดทุกอัน · แผนผลิต · แอปที่ Admin เพิ่ม' },
+  { key: 'apps', label: 'Application', kind: 'page', defaults: ALL, always: true, hint: 'ไอคอนแอป: แดชบอร์ดทุกอัน · แผนผลิต · แอปที่ Admin เพิ่ม — ทุก role เห็นเสมอ' },
   { key: 'inkcodePlan', label: 'นำเข้าแผนผลิต (InkCode)', kind: 'page', defaults: BUILDERS, floor: 'master', notInNav: true, hint: 'เปิดจากแอป แผนผลิต ในหน้า Application' },
   { key: 'search', label: 'Search', kind: 'page', defaults: ALL },
   { key: 'dashboards', label: 'แดชบอร์ด', kind: 'page', defaults: ALL, notInNav: true, hint: 'แดชบอร์ดแต่ละอันเป็นแอปในหน้า Application' },

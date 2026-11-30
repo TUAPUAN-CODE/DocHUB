@@ -11,6 +11,8 @@ export interface AppItem {
   openMode: OpenMode;
   /** ลิงก์ http:// → ที่อยู่ที่ DocHUB ส่งต่อให้ (/x/<host-port>/…) */
   proxied?: string | null;
+  /** ทุกบัญชีเห็นทุกแอป — แอปนี้บัญชีนี้ยังเปิดไม่ได้ (ไม่มีสิทธิ์อ่านไฟล์ / หน้าของ role) กดเปิดแล้วส่งคำขอสิทธิ์ได้ */
+  locked?: boolean;
 }
 export interface AppDetails {
   app: AppItem;
@@ -29,7 +31,9 @@ export const appsApi = {
   details: (key: string) => get<AppDetails>('/apps/details', { key }),
   update: (key: string, b: AppEdit) => put<AppItem>(`/apps/item?key=${encodeURIComponent(key)}`, b),
   add: (b: AppEdit & { kind: 'file' | 'folder' | 'dashboard' | 'url'; refId?: string | null; url?: string | null }) => post<{ key: string }>('/apps', b),
-  settings: () => get<{ defaultType: string }>('/apps/settings'),
-  setDefaultType: (defaultType: string) => put<{ defaultType: string }>('/apps/settings', { defaultType }),
+  settings: () => get<{ defaultType: string; showAll: boolean }>('/apps/settings'),
+  setDefaultType: (defaultType: string) => put<{ defaultType: string; showAll: boolean }>('/apps/settings', { defaultType }),
+  /** Admin: ทุกบัญชีเห็นทุกแอป (ปิด = กลับไปเห็นตามสิทธิ์ไฟล์ / role / Tag ของแต่ละแอป) */
+  setShowAll: (showAll: boolean) => put<{ defaultType: string; showAll: boolean }>('/apps/settings', { showAll }),
   remove: (key: string) => del(`/apps/item?key=${encodeURIComponent(key)}`),
 };

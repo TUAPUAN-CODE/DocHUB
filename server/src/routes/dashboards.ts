@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { q, q1, T, withTx } from '../config/db';
 import { audit } from '../shared/audit';
-import { ah, isGuid, notFound, ok, parse, pid } from '../shared/http';
+import { AppError, ah, isGuid, notFound, ok, parse, pid } from '../shared/http';
 import { mapDashboard, mapSheet, mapWidget } from '../shared/mappers';
 import { LV, PermCtx, requireFile } from '../shared/permissions';
 import { filterSchema } from '../shared/schemas';
@@ -113,7 +113,21 @@ router.get(
   '/dashboards/:id',
   ah(async (req, res) => {
     const d = await getDashboard(pid(req));
-    const { file, level } = await requireFile(req.user!, d.file_id, LV.read);
+    let granted: Awaited<ReturnType<typeof requireFile>>;
+    try {
+      granted = await requireFile(req.user!, d.file_id, LV.read);
+    } catch (e) {
+      if (e instanceof AppError && e.code === 'NO_ACCESS') {
+        const pending = await q1(
+          `SELECT TOP 1 request_id, permission, created_at FROM AccessRequests
+           WHERE file_id = @f AND requester_id = @u AND status = 'pending' ORDER BY created_at DESC`,
+          { f: T.uuid(d.file_id), u: T.uuid(req.user!.id) },
+        );
+        e.details = { ...(e.details as object), pending: pending ? { id: pending.request_id, permission: pending.permission, createdAt: pending.created_at } : null };
+      }
+      throw e;
+    }
+    const { file, level } = granted;
     const widgets = await q(`SELECT * FROM DashboardWidgets WHERE dashboard_id = @id ORDER BY z_index`, { id: T.uuid(d.dashboard_id) });
     const sheets = await q(`SELECT * FROM Sheets WHERE file_id = @f AND is_deleted = 0 ORDER BY sort_order`, { f: T.uuid(d.file_id) });
     ok(res, {

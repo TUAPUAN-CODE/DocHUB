@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AppWindow, ArrowLeftRight, Download, ExternalLink, FileSpreadsheet, Folder, Globe, Home, LayoutDashboard, Menu, RotateCw, Search, Settings2 } from 'lucide-react';
+import { AppWindow, ArrowLeftRight, Download, ExternalLink, FileSpreadsheet, Folder, Globe, Home, LayoutDashboard, Lock, Menu, RotateCw, Search, Settings2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Spinner } from '@/components/ui/misc';
@@ -21,7 +21,7 @@ import { workspaceApi } from './api';
  */
 type Mode = 'embed' | 'window';
 /** src = ที่อยู่ที่เปิดจริง (ลิงก์ http ในวง LAN → /x/<host-port>/… ที่ DocHUB ส่งต่อให้), link = ลิงก์ตามที่ตั้งไว้ */
-interface WsApp { key: string; name: string; sub: string; group: string; color: string; iconUrl: string | null; kind: AppItem['kind'] | 'home'; src: string; link: string; mode: Mode }
+interface WsApp { key: string; name: string; sub: string; group: string; color: string; iconUrl: string | null; kind: AppItem['kind'] | 'home'; src: string; link: string; mode: Mode; locked?: boolean }
 
 const KEEP_ALIVE = 8; // แอปที่ค้างไว้พร้อมกันมากสุด (เกินนี้ ตัวที่ไม่ได้เปิดนานสุดจะถูกปิด)
 const KIND_ICON = { home: Home, dashboard: LayoutDashboard, page: FileSpreadsheet, file: FileSpreadsheet, folder: Folder, url: Globe } as const;
@@ -57,6 +57,11 @@ function RailIcon({ app, size = 48, active }: { app: WsApp; size?: number; activ
       style={{ width: size, height: size, background: app.iconUrl ? 'transparent' : app.color }}>
       {app.iconUrl ? <img src={app.iconUrl} alt="" className={cn('h-full w-full object-cover transition-[border-radius] duration-200', active ? 'rounded-2xl' : 'rounded-[50%] group-hover:rounded-2xl')} />
         : <Glyph style={{ width: size * 0.46, height: size * 0.46 }} strokeWidth={1.9} />}
+      {app.locked && (
+        <span className="absolute -bottom-1 -right-1 grid h-[18px] w-[18px] place-items-center rounded-full bg-warning text-white ring-2" style={{ ['--tw-ring-color' as string]: 'var(--ws-bg, rgb(var(--c-surface)))' }} title="ยังไม่มีสิทธิ์เปิด — กดเพื่อขอสิทธิ์">
+          <Lock className="h-2.5 w-2.5" strokeWidth={3} />
+        </span>
+      )}
       {app.mode === 'window' && (
         <span className="absolute -right-1 -top-1 grid h-[18px] w-[18px] place-items-center rounded-full bg-surface text-muted ring-2" style={{ ['--tw-ring-color' as string]: 'var(--ws-bg, rgb(var(--c-surface)))' }} title="เปิดในหน้าต่างแยก">
           <ExternalLink className="h-2.5 w-2.5" strokeWidth={3} />
@@ -118,7 +123,7 @@ export default function WorkspacePage() {
     const rest = (list ?? []).filter((a) => !a.hidden && (a.to || a.external)).map<WsApp>((a) => {
       const mode = modeOf(a), link = (a.to ?? a.external)!;
       return { key: a.key, name: a.name, sub: a.kind === 'url' ? hostOf(a.external ?? '') : a.source, group: a.type || 'แอป', color: a.color, iconUrl: a.iconUrl,
-        kind: a.kind, link, src: mode === 'embed' ? embedSrc(a) : link, mode };
+        kind: a.kind, link, src: mode === 'embed' ? embedSrc(a) : link, mode, locked: !!a.locked };
     });
     return [home, ...rest];
   }, [list, appName]);
@@ -138,6 +143,8 @@ export default function WorkspacePage() {
   };
   const select = useCallback((key: string, fromClick = true) => {
     const a = byKey.get(key); if (!a) return;
+    // a built-in page the role cannot open: say so instead of showing the home page inside the frame
+    if (a.locked && a.kind === 'page') { toast.info('หน้านี้ role ของคุณยังเปิดไม่ได้ — ติดต่อผู้ดูแลระบบเพื่อขอสิทธิ์'); return; }
     setCurrent(key); store.set('ws.current', key);
     if (a.mode === 'embed') setAlive((l) => [...l.filter((k) => k !== key), key].slice(-KEEP_ALIVE));
     else if (fromClick) openWindow(a);

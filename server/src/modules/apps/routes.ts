@@ -38,6 +38,8 @@ export interface AppOut {
   /** Workspace: embed = iframe ตรง, proxy = แสดงตรงกลางผ่าน DocHUB (/x/…), window = หน้าต่างแยก;
    *  auto = หน้าใน DocHUB / http:// / https://<IP> แสดงตรงกลาง (สองแบบหลังผ่าน DocHUB) ที่เหลือหน้าต่างแยก */
   openMode: 'auto' | 'embed' | 'proxy' | 'window';
+  /** shown to everyone, but this account cannot open it yet (no read access to the file / the page of its role) — opening shows "ขอสิทธิ์" */
+  locked: boolean;
   /** ลิงก์ที่ DocHUB ส่งต่อให้ → ที่อยู่ /x/<host-port>/… ให้แสดงตรงกลาง Workspace ในหน้า https ได้; null = ไม่ได้ส่งต่อ */
   proxied: string | null;
 }
@@ -46,10 +48,17 @@ async function myTags(u: AuthUser): Promise<Set<string>> {
   return new Set((await q(`SELECT tag_id FROM UserTagsAll WHERE user_id = @u`, { u: T.uuid(u.id) })).map((r: any) => lower(r.tag_id)));
 }
 
+/** Every account sees every app (SystemSettings apps.showAll, on unless an admin turns it off): who can OPEN one is still decided by the file / page itself */
+export async function appsShowAll(): Promise<boolean> {
+  const r = await q1(`SELECT setting_value FROM SystemSettings WHERE setting_key = N'apps.showAll'`);
+  return String(r?.setting_value ?? 'true').toLowerCase() !== 'false';
+}
+
 /** Every app the user may see (admins: all, hidden ones marked) */
 export async function listApps(u: AuthUser): Promise<AppOut[]> {
   const ctx = await PermCtx.load(u);
   const admin = isAdminRole(u.role);
+  const all = admin || await appsShowAll();           // admins always see everything; everyone else too unless an admin switched "show all" off
   const rows = (await q(`SELECT * FROM Apps`)) as AppRow[];
   const byKey = new Map(rows.map((r) => [lower(r.app_key), r]));
   setAppTargets(rows);                                                 // ลิงก์ http ของแอป = ปลายทางที่ /x/<host-port>/ ส่งต่อได้
@@ -60,23 +69,26 @@ export async function listApps(u: AuthUser): Promise<AppOut[]> {
   // dashboards
   for (const d of await q(`SELECT d.dashboard_id, d.dashboard_name, d.file_id, f.file_name, f.folder_id, f.created_by, f.color
                            FROM Dashboards d JOIN Files f ON f.file_id = d.file_id AND f.is_deleted = 0 ORDER BY d.dashboard_name`)) {
-    if (ctx.fileLevel(d) < LV.read) continue;
+    const readable = ctx.fileLevel(d) >= LV.read;
+    if (!readable && !all) continue;
     base.push({ key: `dash:${lower(d.dashboard_id)}`, kind: 'dashboard', defaultName: d.dashboard_name, color: d.color || '#1552F0', description: null,
-      to: `/files/${d.file_id}/dashboards/${d.dashboard_id}`, external: null, source: [ctx.pathText(d.folder_id), d.file_name].filter(Boolean).join(' / '), custom: false });
+      to: `/files/${d.file_id}/dashboards/${d.dashboard_id}`, external: null, source: readable ? [ctx.pathText(d.folder_id), d.file_name].filter(Boolean).join(' / ') : 'ต้องขอสิทธิ์เข้าถึง', custom: false, locked: !readable });
   }
   // built-in pages
-  for (const p of PAGE_APPS) if (pages.includes(p.key)) base.push({ key: `page:${p.key}`, kind: 'page', defaultName: p.name, color: p.color, description: p.description, to: p.to, external: null, source: 'หน้าในระบบ', custom: false });
+  for (const p of PAGE_APPS) if (all || pages.includes(p.key)) base.push({ key: `page:${p.key}`, kind: 'page', defaultName: p.name, color: p.color, description: p.description, to: p.to, external: null, source: 'หน้าในระบบ', custom: false, locked: !pages.includes(p.key) });
   // added by an admin
   for (const r of rows.filter((x) => x.app_key.startsWith('custom:'))) {
-    if (r.kind === 'url' && r.url) { base.push({ key: r.app_key, kind: 'url', defaultName: r.url, color: '#0EA5E9', description: null, to: null, external: r.url, source: r.url, custom: true }); continue; }
+    if (r.kind === 'url' && r.url) { base.push({ key: r.app_key, kind: 'url', defaultName: r.url, color: '#0EA5E9', description: null, to: null, external: r.url, source: r.url, custom: true, locked: false }); continue; }
     if (r.kind === 'file' && r.ref_id) {
       const f = await q1(`SELECT file_id, file_name, folder_id, created_by, color FROM Files WHERE file_id = TRY_CAST(@id AS UNIQUEIDENTIFIER) AND is_deleted = 0`, { id: r.ref_id });
-      if (f && ctx.fileLevel(f) >= LV.read) base.push({ key: r.app_key, kind: 'file', defaultName: f.file_name, color: f.color || '#1552F0', description: null, to: `/files/${f.file_id}`, external: null, source: [ctx.pathText(f.folder_id), f.file_name].filter(Boolean).join(' / '), custom: true });
+      const readable = !!f && ctx.fileLevel(f) >= LV.read;
+      if (f && (readable || all)) base.push({ key: r.app_key, kind: 'file', defaultName: f.file_name, color: f.color || '#1552F0', description: null, to: `/files/${f.file_id}`, external: null, source: readable ? [ctx.pathText(f.folder_id), f.file_name].filter(Boolean).join(' / ') : 'ต้องขอสิทธิ์เข้าถึง', custom: true, locked: !readable });
       continue;
     }
     if (r.kind === 'folder' && r.ref_id) {
       const node = [...ctx.index.map.values()].find((x) => lower(x.id) === lower(r.ref_id));
-      if (node && ctx.folderLevel(node.id) >= LV.read) base.push({ key: r.app_key, kind: 'folder', defaultName: node.name, color: '#F59E0B', description: null, to: `/folders/${node.id}`, external: null, source: ctx.pathText(node.id), custom: true });
+      const readable = !!node && ctx.folderLevel(node.id) >= LV.read;
+      if (node && (readable || all)) base.push({ key: r.app_key, kind: 'folder', defaultName: node.name, color: '#F59E0B', description: null, to: `/folders/${node.id}`, external: null, source: readable ? ctx.pathText(node.id) : 'ต้องขอสิทธิ์เข้าถึง', custom: true, locked: !readable });
     }
   }
 
@@ -86,9 +98,11 @@ export async function listApps(u: AuthUser): Promise<AppOut[]> {
     const roles = arr(o?.roles_json ?? null), tagIds = arr(o?.tags_json ?? null).map(lower);
     const hidden = !!o?.is_hidden;
     if (!admin) {
-      if (hidden) continue;
-      if (roles.length && !roles.includes(u.role)) continue;
-      if (tagIds.length && !tagIds.some((t) => tags.has(t))) continue;
+      if (hidden) continue;                                           // "ซ่อน" is an explicit choice of an admin: kept
+      if (!all) {
+        if (roles.length && !roles.includes(u.role)) continue;
+        if (tagIds.length && !tagIds.some((t) => tags.has(t))) continue;
+      }
     }
     out.push({ ...b, name: o?.app_name || b.defaultName, iconUrl: o?.icon_url ?? null, color: o?.color || b.color, description: o?.description ?? b.description,
       hidden, roles, tagIds, sortOrder: o?.sort_order ?? null, type: o?.app_type?.trim() || null,
@@ -103,16 +117,20 @@ router.get('/apps', ah(async (req, res) => ok(res, await listApps(req.user!))));
 /** The type the page opens with (e.g. QC); '' = all apps */
 router.get('/apps/settings', ah(async (_req, res) => {
   const r = await q1(`SELECT setting_value FROM SystemSettings WHERE setting_key = N'apps.defaultType'`);
-  ok(res, { defaultType: r?.setting_value ?? '' });
+  ok(res, { defaultType: r?.setting_value ?? '', showAll: await appsShowAll() });
 }));
+const saveSetting = (key: string, value: string, by: string) => q(
+  `MERGE SystemSettings AS t USING (SELECT @k AS setting_key) s ON t.setting_key = s.setting_key
+   WHEN MATCHED THEN UPDATE SET setting_value = @v, updated_by = @u, updated_at = SYSUTCDATETIME()
+   WHEN NOT MATCHED THEN INSERT (setting_key, setting_value, updated_by) VALUES (@k, @v, @u);`, { k: key, v: value, u: T.uuid(by) });
 router.put('/apps/settings', ah(async (req, res) => {
   const u = req.user!; adminOnly(u);
-  const { defaultType } = parse(z.object({ defaultType: z.string().trim().max(50) }), req.body);
-  await q(`MERGE SystemSettings AS t USING (SELECT N'apps.defaultType' AS setting_key) s ON t.setting_key = s.setting_key
-           WHEN MATCHED THEN UPDATE SET setting_value = @v, updated_by = @u, updated_at = SYSUTCDATETIME()
-           WHEN NOT MATCHED THEN INSERT (setting_key, setting_value, updated_by) VALUES (N'apps.defaultType', @v, @u);`, { v: defaultType, u: T.uuid(u.id) });
+  const b = parse(z.object({ defaultType: z.string().trim().max(50).optional(), showAll: z.boolean().optional() }), req.body);
+  if (b.defaultType !== undefined) await saveSetting('apps.defaultType', b.defaultType, u.id);
+  if (b.showAll !== undefined) await saveSetting('apps.showAll', b.showAll ? 'true' : 'false', u.id);
   emitToAll('apps:changed', {});
-  ok(res, { defaultType });
+  const r = await q1(`SELECT setting_value FROM SystemSettings WHERE setting_key = N'apps.defaultType'`);
+  ok(res, { defaultType: r?.setting_value ?? '', showAll: await appsShowAll() });
 }));
 
 /** Where an app takes its data from and who can open it */
@@ -120,6 +138,11 @@ router.get('/apps/details', ah(async (req, res) => {
   const key = String(req.query.key ?? '');
   const app = (await listApps(req.user!)).find((a) => lower(a.key) === lower(key));
   if (!app) throw notFound('ไม่พบแอป หรือคุณไม่มีสิทธิ์เห็นแอปนี้');
+  if (app.locked) {
+    ok(res, { app, source: { kind: app.kind, path: '', link: app.to ?? app.external, fileId: null, folderId: null },
+      access: { note: app.kind === 'page' ? 'แอปนี้คือหน้าในระบบ ที่ role ของคุณยังเปิดไม่ได้ — ติดต่อผู้ดูแลระบบ' : 'คุณยังไม่มีสิทธิ์เปิดแอปนี้ — กดเปิดแอปแล้วส่งคำขอสิทธิ์ได้', users: [], tags: [], limitRoles: [], limitTags: [] } });
+    return;
+  }
   const ctx = await PermCtx.load(req.user!);
   // the file (or folder) behind the app
   let fileId: string | null = null, folderId: string | null = null;
