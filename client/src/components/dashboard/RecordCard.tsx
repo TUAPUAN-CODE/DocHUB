@@ -170,11 +170,11 @@ export function RecordDetail({ m, r, onClose, dashId, widgetId, ack }: { m: Card
 
 const todayTh = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
 const bkkClock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-/** กะของการกดรับทราบ ตามเวลาไทย: 06:00–17:59 = DS · นอกนั้น = NS */
+/** กะของการกดรับทราบ ตามเวลาไทย: 07:00–17:29 = DS · 17:30–06:59 = NS */
 export const ackShift = (at: string): 'DS' | 'NS' => {
   const [h, m] = bkkClock.format(new Date(at)).split(':').map(Number);
   const t = h * 60 + m;
-  return t >= 6 * 60 && t < 18 * 60 ? 'DS' : 'NS';
+  return t >= 7 * 60 && t < 17 * 60 + 30 ? 'DS' : 'NS';
 };
 type ShiftFilter = '' | 'DS' | 'NS';
 
@@ -226,7 +226,7 @@ export function AckSummary({ dashId, widgetId, onClose }: { dashId: string; widg
           </div>
           <div className="flex overflow-hidden rounded-xl border border-line" role="group" aria-label="กะ">
             {(['', 'DS', 'NS'] as ShiftFilter[]).map((s) => (
-              <button key={s || 'all'} type="button" onClick={() => setShift(s)} title={s === 'DS' ? 'กะเช้า 06:00–17:59' : s === 'NS' ? 'กะดึก 18:00–05:59' : undefined}
+              <button key={s || 'all'} type="button" onClick={() => setShift(s)} title={s === 'DS' ? 'กะเช้า 07:00–17:29' : s === 'NS' ? 'กะดึก 17:30–06:59' : undefined}
                 className={cn('h-10 px-3 text-sm font-medium transition-colors', shift === s ? 'bg-primary text-white' : 'bg-surface text-muted hover:bg-ink/5')}>
                 {s || 'ทุกกะ'}<span className="ml-1 text-xs opacity-75">({shiftCount(s)})</span>
               </button>
