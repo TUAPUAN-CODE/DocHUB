@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, CheckCheck, ClipboardList, Eye, FileText, Hash, UserRound, Users } from 'lucide-react';
+import { CalendarDays, CheckCheck, ClipboardList, Eye, FileText, Hash, Search, UserRound, Users } from 'lucide-react';
 import { get, post } from '@/api/client';
 import { Button } from '@/components/ui/Button';
 import { TextInput } from '@/components/ui/Inputs';
@@ -169,15 +169,34 @@ export function RecordDetail({ m, r, onClose, dashId, widgetId, ack }: { m: Card
 }
 
 const todayTh = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+const bkkClock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+/** กะของการกดรับทราบ ตามเวลาไทย: 06:00–17:59 = DS · นอกนั้น = NS */
+export const ackShift = (at: string): 'DS' | 'NS' => {
+  const [h, m] = bkkClock.format(new Date(at)).split(':').map(Number);
+  const t = h * 60 + m;
+  return t >= 6 * 60 && t < 18 * 60 ? 'DS' : 'NS';
+};
+type ShiftFilter = '' | 'DS' | 'NS';
 
-/** สรุปการรับทราบรายวัน: how many employees read that day, who, and which items */
+/** สรุปการรับทราบรายวัน: how many employees read that day, who, and which items (search Sub Doc No / name, filter DS / NS) */
 export function AckSummary({ dashId, widgetId, onClose }: { dashId: string; widgetId: string; onClose: () => void }) {
   const [date, setDate] = useState(todayTh());
   const [list, setList] = useState<Ack[] | null>(null);
+  const [q, setQ] = useState('');
+  const [shift, setShift] = useState<ShiftFilter>('');
   useEffect(() => { setList(null); acksApi.ofDay(dashId, widgetId, date).then(setList).catch((e) => { toast.error(e); setList([]); }); }, [dashId, widgetId, date]);
+  const shown = useMemo(() => {
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return (list ?? []).filter((a) => {
+      if (shift && ackShift(a.at) !== shift) return false;
+      if (!words.length) return true;
+      const hay = `${a.employeeName} ${a.rowLabel ?? ''}`.toLowerCase();
+      return words.every((w) => hay.includes(w));
+    });
+  }, [list, q, shift]);
   const people = useMemo(() => {
     const m = new Map<string, { name: string; items: Map<string, string>; count: number }>();
-    for (const a of list ?? []) {
+    for (const a of shown) {
       const k = a.employeeId ?? a.employeeName;
       const p = m.get(k) ?? { name: a.employeeName, items: new Map(), count: 0 };
       p.count++;
@@ -186,8 +205,10 @@ export function AckSummary({ dashId, widgetId, onClose }: { dashId: string; widg
       m.set(k, p);
     }
     return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, 'th'));
-  }, [list]);
-  const items = new Set((list ?? []).map((a) => a.rowLabel || a.rowId)).size;
+  }, [shown]);
+  const items = new Set(shown.map((a) => a.rowLabel || a.rowId)).size;
+  const filtered = !!q.trim() || !!shift;
+  const shiftCount = (s: ShiftFilter) => (s ? (list ?? []).filter((a) => ackShift(a.at) === s).length : list?.length ?? 0);
   return (
     <Modal open onClose={onClose} size="lg" icon={<Users className="h-5 w-5" />} title="สรุปการรับทราบรายวัน" footer={<Button variant="secondary" onClick={onClose}>ปิด</Button>}>
       <div className="space-y-3">
@@ -196,10 +217,23 @@ export function AckSummary({ dashId, widgetId, onClose }: { dashId: string; widg
           <div className="flex gap-2">
             <div className="rounded-xl bg-emerald-50 px-4 py-2 text-center dark:bg-emerald-500/10"><p className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">{people.length}</p><p className="text-xs text-muted">คนที่อ่าน</p></div>
             <div className="rounded-xl bg-sky-50 px-4 py-2 text-center dark:bg-sky-500/10"><p className="text-2xl font-bold text-sky-700 dark:text-sky-300">{items}</p><p className="text-xs text-muted">รายการ</p></div>
-            <div className="rounded-xl bg-ink/5 px-4 py-2 text-center"><p className="text-2xl font-bold">{list?.length ?? 0}</p><p className="text-xs text-muted">ครั้งที่กด</p></div>
+            <div className="rounded-xl bg-ink/5 px-4 py-2 text-center"><p className="text-2xl font-bold">{shown.length}</p><p className="text-xs text-muted">ครั้งที่กด</p></div>
           </div>
         </div>
-        {list === null ? <p className="py-6 text-center text-sm text-muted">กำลังโหลด…</p> : !people.length ? <p className="py-6 text-center text-sm text-muted">ยังไม่มีใครรับทราบในวันนี้</p> : (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-[220px] flex-1">
+            <TextInput icon={<Search className="h-4 w-4" />} value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหา Sub Doc No หรือชื่อพนักงาน" className="!h-10" />
+          </div>
+          <div className="flex overflow-hidden rounded-xl border border-line" role="group" aria-label="กะ">
+            {(['', 'DS', 'NS'] as ShiftFilter[]).map((s) => (
+              <button key={s || 'all'} type="button" onClick={() => setShift(s)} title={s === 'DS' ? 'กะเช้า 06:00–17:59' : s === 'NS' ? 'กะดึก 18:00–05:59' : undefined}
+                className={cn('h-10 px-3 text-sm font-medium transition-colors', shift === s ? 'bg-primary text-white' : 'bg-surface text-muted hover:bg-ink/5')}>
+                {s || 'ทุกกะ'}<span className="ml-1 text-xs opacity-75">({shiftCount(s)})</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        {list === null ? <p className="py-6 text-center text-sm text-muted">กำลังโหลด…</p> : !people.length ? <p className="py-6 text-center text-sm text-muted">{filtered && list.length ? 'ไม่พบรายการที่ตรงกับการค้นหา' : 'ยังไม่มีใครรับทราบในวันนี้'}</p> : (
           <div className="overflow-x-auto rounded-xl border border-line">
             <table className="w-full min-w-[520px] text-sm">
               <thead className="bg-ink/[.03] text-xs text-muted"><tr><th className="px-3 py-2 text-left font-medium">พนักงาน</th><th className="px-3 py-2 text-left font-medium">รายการที่อ่าน (Sub Doc No · Short Code)</th></tr></thead>
@@ -207,7 +241,14 @@ export function AckSummary({ dashId, widgetId, onClose }: { dashId: string; widg
                 {people.map((p) => (
                   <tr key={p.name} className="align-top">
                     <td className="whitespace-nowrap px-3 py-2 font-medium">{p.name}<span className="ml-1 text-xs text-muted">({p.items.size})</span></td>
-                    <td className="px-3 py-2"><div className="flex flex-wrap gap-1">{[...p.items.entries()].map(([l, at]) => <span key={l} title={fmtDateTime(at)} className="rounded-md bg-sky-50 px-2 py-0.5 text-xs text-sky-800 dark:bg-sky-500/10 dark:text-sky-200">{l}</span>)}</div></td>
+                    <td className="px-3 py-2"><div className="flex flex-wrap gap-1">{[...p.items.entries()].map(([l, at]) => {
+                      const sh = ackShift(at);
+                      return (
+                        <span key={l} title={fmtDateTime(at)} className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-2 py-0.5 text-xs text-sky-800 dark:bg-sky-500/10 dark:text-sky-200">
+                          <span className={cn('rounded px-1 text-[10px] font-semibold', sh === 'DS' ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200' : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200')}>{sh}</span>{l}
+                        </span>
+                      );
+                    })}</div></td>
                   </tr>
                 ))}
               </tbody>
