@@ -36,7 +36,7 @@ Bone/                                         (โฟลเดอร์ใหม
 | ช่อง | ได้จาก |
 |---|---|
 | **Batch** | ช่อง 2 ของ QR (ถ้าเป็น `-` ใช้ค่า batch ของ DelayHUB) |
-| **Code** | DocHUB ถาม DelayHUB ด้วยเลขช่อง 4 (mapping_id, เช่น 853237) → `GET /api/export/mapping/:id` → โค้ดสินค้าของแผน (`DELAYHUB_URL` + `DELAYHUB_EXPORT_KEY` ใน `server/.env` ตัวเดียวกับรายงาน Delay) |
+| **Code** | **รหัสย่อของแผนการผลิต** เช่น `M244` (สลีปพิมพ์ "แผนการผลิต : M244 (Cup 14)") — DocHUB ถาม DelayHUB ด้วยเลขช่อง 4 (mapping_id, เช่น 853237) → `GET /api/export/mapping/:id` ฟิลด์ `doc_no` (= `Production.doc_no`; ไม่ใช่ `code` ซึ่งเป็นโค้ดสินค้ายาวของแผน) · `DELAYHUB_URL` + `DELAYHUB_EXPORT_KEY` ใน `server/.env` ตัวเดียวกับรายงาน Delay · **DelayHUB ต้องส่ง `doc_no` มาด้วย** (แก้ 1 บรรทัดใน `ExportRoutes.js`) — ถ้ายังไม่ส่ง ช่อง Code จะว่างหลังสแกน (ไม่เติมค่าผิด) · seed `zz_bone_f3qcpf51_scan_slip_doc_no.sql` |
 | **วันที่ / เวลา / กะ** | เวลา ณ ตอนสแกน (นาฬิกาเซิร์ฟเวอร์ เวลาไทย `APP_TZ_OFFSET_MINUTES`) — เวลาเขียนแบบ `13.50` · **DS** 06:00–17:59 · **NS** 18:00–05:59 |
 | พื้นที่ · ลูกค้า | ค่าตั้งต้นของคอลัมน์ (Tomra · ทั่วไป) — ไม่เปลี่ยนตอนสแกน |
 | ช่องที่เหลือ (รอบอบ, จำนวน, ก้างแต่ละส่วน …) | เว้นให้พนักงานกรอก |
@@ -44,7 +44,7 @@ Bone/                                         (โฟลเดอร์ใหม
 - สแกนหลัง 00:00 ถึง 05:59 (กะ NS) วันที่ = **วันที่กะเริ่ม** (เมื่อวาน) ตรงกับที่ข้อมูล Excel เดิมลงไว้ (NS 00.00 / 02.35 อยู่ในวันเดียวกับ NS 18.15) —
   กราฟรายวันแยกกะจึงไม่แยกกะดึกเป็นสองวัน · ปิดได้ที่ `now.nightKeepsStartDate` ใน `scanProfiles` ของชีต
 - ไม่พบ mapping_id ใน DelayHUB หรือติดต่อ DelayHUB ไม่ได้ → แจ้งเตือน ไม่เติมช่องใดเลย (กรอกเองได้เหมือนเดิม)
-- ตั้งค่าด้วย seed `database/seed/zz_bone_f3qcpf51_scan_slip.sql` (`scanProfiles[].external` + `scanProfiles[].now` — ส่วน `now` ใช้กับชีตอื่นได้: วัน / เวลา / กะ ของตอนสแกน) · ผู้จัดการดู/แก้รูปแบบที่ปุ่ม ตั้งค่าสแกน/ผสม
+- ตั้งค่าด้วย seed `database/seed/zz_bone_f3qcpf51_scan_slip.sql` (+ `..._doc_no.sql` เปลี่ยน Code เป็นรหัสย่อแผน) (`scanProfiles[].external` + `scanProfiles[].now` — ส่วน `now` ใช้กับชีตอื่นได้: วัน / เวลา / กะ ของตอนสแกน) · ผู้จัดการดู/แก้รูปแบบที่ปุ่ม ตั้งค่าสแกน/ผสม
 
 ## แดชบอร์ด Anatomy-Manual
 
