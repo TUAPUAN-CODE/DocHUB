@@ -2,10 +2,10 @@ import { badRequest } from '../../shared/http';
 import { delayHubConfigured, delayHubUrl } from '../delayReport/bootstrap';
 import { assertAllowedUrl } from '../connectors/safeFetch';
 import { logger } from '../../shared/logger';
-import { ScanProfile, splitScan } from './parse';
+import { ScanProfile, splitScan, timeOfDateTime } from './parse';
 
 /** One mapping of DelayHUB (read-only API with the shared export key) */
-export interface DelayMapping { mapping_id: number; code: string | null; /** short code of the plan (M244) — only from a DelayHUB that sends it */ doc_no?: string | null; mat: string | null; mat_name: string | null; mat_2x: string | null; batch: string | null; batch_2x: string | null }
+export interface DelayMapping { mapping_id: number; code: string | null; /** short code of the plan (M244) — only from a DelayHUB that sends it */ doc_no?: string | null; /** "2026-12-02 13:08" — prep finished (slip: วันที่/เวลา ที่เตรียมเสร็จ); only from a DelayHUB that sends it */ rmit_date?: string | null; mat: string | null; mat_name: string | null; mat_2x: string | null; batch: string | null; batch_2x: string | null }
 
 /** null = DelayHUB does not know the number; throws when DelayHUB cannot be reached */
 export async function fetchDelayMapping(id: number): Promise<DelayMapping | null> {
@@ -34,7 +34,7 @@ export async function externalValues(profile: ScanProfile, text: string, scanned
   if (!m) return miss(`ไม่พบ mapping_id ${id} ใน DelayHUB`);
   const out: Record<string, string> = {};
   for (const f of ex.fill) {
-    const v = m[f.field];
+    const v = f.field === 'rmit_time' ? timeOfDateTime(m.rmit_date) : m[f.field];
     if (v !== null && v !== undefined && String(v).trim() !== '' && !(f.toColumnId in scanned)) out[f.toColumnId] = String(v).trim();
   }
   return out;

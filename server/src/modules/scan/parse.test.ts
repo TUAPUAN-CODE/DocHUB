@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detectProfile, firstEmptyStamp, mergeFill, nowValues, parseScan, ScanNow, ScanProfile, splitScan } from './parse';
+import { detectProfile, firstEmptyStamp, mergeFill, nowValues, timeOfDateTime, parseScan, ScanNow, ScanProfile, splitScan } from './parse';
 
 const A: ScanProfile = { id: 'a', name: 'ถาด', delimiter: '|', fields: [{ index: 1, columnId: 'code' }, { index: 2, columnId: 'batch' }, { index: 3, columnId: 'map' }, { index: 4, columnId: 'qty' }, { index: 5, columnId: 'unit' }], action: 'create' };
 const B: ScanProfile = { id: 'b', name: 'สลีป', delimiter: ' | ', match: { prefix: '14M', fieldCount: 7 }, fields: [{ index: 4, columnId: 'map' }], action: 'update', keyColumnId: 'map' };
@@ -66,4 +66,13 @@ test('night shift after midnight keeps the date the shift started (as the Excel 
   assert.equal(nowValues({ ...NOW, shift: null }, at('2026-12-02T18:05:00Z'), 420).d, '2026-12-03');
   assert.equal(nowValues({ ...NOW, timeFormat: 'HH:mm' }, at('2026-12-02T06:50:00Z'), 420).t, '13:50');
   assert.deepEqual(nowValues({ shift: NOW.shift }, at('2026-12-02T06:50:00Z'), 420), { s: 'DS' }); // only what the profile asks for
+});
+
+test('time of the slip\'s "เตรียมเสร็จ" (DelayHUB rmit_date) for the Bone รอบอบ', () => {
+  assert.equal(timeOfDateTime('2026-12-02 13:08'), '13:08');
+  assert.equal(timeOfDateTime('2026-12-02 13:08:00'), '13:08');
+  assert.equal(timeOfDateTime('2026-12-02T01:05:00.000Z'), '01:05');
+  assert.equal(timeOfDateTime('2026-12-02'), null);
+  assert.equal(timeOfDateTime(null), null);
+  assert.equal(timeOfDateTime('ไม่มีข้อมูล'), null);
 });

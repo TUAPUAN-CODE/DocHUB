@@ -64,4 +64,12 @@ const at = (iso) => new Date(iso); // UTC instants; the app zone is UTC+7 (420 m
     strict_1.default.equal((0, parse_1.nowValues)({ ...NOW, timeFormat: 'HH:mm' }, at('2026-12-02T06:50:00Z'), 420).t, '13:50');
     strict_1.default.deepEqual((0, parse_1.nowValues)({ shift: NOW.shift }, at('2026-12-02T06:50:00Z'), 420), { s: 'DS' }); // only what the profile asks for
 });
+(0, node_test_1.default)('time of the slip\'s "เตรียมเสร็จ" (DelayHUB rmit_date) for the Bone รอบอบ', () => {
+    strict_1.default.equal((0, parse_1.timeOfDateTime)('2026-12-02 13:08'), '13:08');
+    strict_1.default.equal((0, parse_1.timeOfDateTime)('2026-12-02 13:08:00'), '13:08');
+    strict_1.default.equal((0, parse_1.timeOfDateTime)('2026-12-02T01:05:00.000Z'), '01:05');
+    strict_1.default.equal((0, parse_1.timeOfDateTime)('2026-12-02'), null);
+    strict_1.default.equal((0, parse_1.timeOfDateTime)(null), null);
+    strict_1.default.equal((0, parse_1.timeOfDateTime)('ไม่มีข้อมูล'), null);
+});
 //# sourceMappingURL=parse.test.js.map

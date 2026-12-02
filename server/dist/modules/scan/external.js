@@ -43,7 +43,7 @@ async function externalValues(profile, text, scanned) {
         return miss(`ไม่พบ mapping_id ${id} ใน DelayHUB`);
     const out = {};
     for (const f of ex.fill) {
-        const v = m[f.field];
+        const v = f.field === 'rmit_time' ? (0, parse_1.timeOfDateTime)(m.rmit_date) : m[f.field];
         if (v !== null && v !== undefined && String(v).trim() !== '' && !(f.toColumnId in scanned))
             out[f.toColumnId] = String(v).trim();
     }

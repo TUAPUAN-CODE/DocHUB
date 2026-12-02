@@ -18,7 +18,9 @@ export interface ScanVerify {
  * Fill columns from another SYSTEM by a number in the scanned text: DelayHUB's slip QR ("14L… | MAT | MAT | 826982 | 180 | kg | PFCM") carries the
  * mapping_id (piece 4); DelayHUB answers (GET /api/export/mapping/:id) with its code / mat / mat 2X / batch / batch 2X. Needs DELAYHUB_URL + DELAYHUB_EXPORT_KEY.
  */
-export const EXTERNAL_FIELDS = ['code', 'doc_no', 'mat', 'mat_name', 'mat_2x', 'batch', 'batch_2x'] as const;
+export const EXTERNAL_FIELDS = ['code', 'doc_no', 'rmit_time', 'mat', 'mat_name', 'mat_2x', 'batch', 'batch_2x'] as const;
+/** `rmit_time` = the time of day of the slip's "วันที่/เวลา ที่เตรียมเสร็จ" ("2026-12-02 13:08" → "13:08"), from DelayHUB's `rmit_date` */
+export const timeOfDateTime = (v: string | null | undefined): string | null => /(?:^|[ T])([01]\d|2[0-3]):([0-5]\d)/.exec(String(v ?? ''))?.slice(1, 3).join(':') ?? null;
 /** `code` = the plan's product code (Production.code); `doc_no` = the plan's short code printed on the slip ("แผนการผลิต : M244 (Cup 14)" → M244) */
 export interface ScanExternal {
   source: 'delayhub_mapping';
