@@ -291,7 +291,17 @@ function AddAppDialog({ open, onClose, onDone, types }: { types: string[]; open:
     <Modal open={open} onClose={onClose} size="lg" icon={<Plus className="h-5 w-5" />} title="เพิ่ม App" description="ไอคอนลัดไปยังไฟล์ โฟลเดอร์ แดชบอร์ด หรือลิงก์เว็บ — ผู้ใช้เห็นเมื่อมีสิทธิ์เปิดสิ่งนั้น"
       footer={<><Button variant="secondary" onClick={onClose}>ยกเลิก</Button><Button onClick={() => void submit()} loading={busy} disabled={!ready}>เพิ่ม</Button></>}>
       <div className="space-y-4">
-        <Segmented value={kind} onChange={setKind} options={[{ value: 'file', label: 'ไฟล์' }, { value: 'folder', label: 'โฟลเดอร์' }, { value: 'dashboard', label: 'แดชบอร์ด' }, { value: 'url', label: 'ลิงก์เว็บ' }]} />
+        <Field group label="แอปนี้เปิดอะไร">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {([['file', 'ไฟล์', <FileSpreadsheet key="i" />], ['folder', 'โฟลเดอร์', <Folder key="i" />], ['dashboard', 'แดชบอร์ด', <LayoutDashboard key="i" />], ['url', 'ลิงก์เว็บ (http://…)', <Globe key="i" />]] as const).map(([k, label, icon]) => (
+              <button key={k} type="button" onClick={() => setKind(k)} aria-pressed={kind === k}
+                className={cn('flex items-center gap-2 rounded-xl border-2 px-3 py-2.5 text-left text-sm font-medium transition-colors [&>svg]:h-5 [&>svg]:w-5 [&>svg]:shrink-0',
+                  kind === k ? 'border-primary bg-primary/10 text-primary' : 'border-line bg-surface hover:border-primary/50')}>
+                {icon}{label}
+              </button>
+            ))}
+          </div>
+        </Field>
         {kind === 'file' && <Field group label="ไฟล์"><FilePicker value={file} onChange={setFile} /></Field>}
         {kind === 'folder' && <Field group label="โฟลเดอร์"><FolderPicker value={folder} onChange={setFolder} minLevel={LV.read} /></Field>}
         {kind === 'dashboard' && (
@@ -302,7 +312,7 @@ function AddAppDialog({ open, onClose, onDone, types }: { types: string[]; open:
             </Select>
           </Field>
         )}
-        {kind === 'url' && <Field label="ลิงก์" hint="https://… หรือหน้าในระบบ เช่น /traceback?mode=ink"><TextInput value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" /></Field>}
+        {kind === 'url' && <Field label="ลิงก์" hint="http://… หรือ https://… หรือหน้าในระบบ เช่น /traceback?mode=ink"><TextInput value={url} onChange={(e) => setUrl(e.target.value)} placeholder="เช่น http://172.16.0.10:8080/" autoFocus /></Field>}
         <AppSettings types={types} value={edit} onChange={setEdit} tags={tags} url={kind === 'url' ? url : null} defaultName={kind === 'file' ? file?.name ?? '' : kind === 'dashboard' ? dashes.find((x) => x.id === dash)?.name ?? '' : ''} />
       </div>
     </Modal>
