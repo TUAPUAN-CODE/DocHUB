@@ -28,6 +28,21 @@ export interface ScanExternal {
   onMiss: 'reject' | 'allow';
 }
 
+/**
+ * Values taken from the clock at the moment of the scan (server clock, app time zone): the date, the time and the shift. Nothing is read from the QR.
+ * Example (Bone log F3QCPF51): date = today, time "13.50", shift DS 06:00–17:59 / NS 18:00–05:59.
+ */
+export interface ScanNow {
+  dateColumnId?: string | null;
+  timeColumnId?: string | null;
+  /** how the time is written: "13.50" (default, as typed in the logs) or "13:50" */
+  timeFormat?: 'HH.mm' | 'HH:mm' | null;
+  /** shift by the time of the scan: [dayFrom, nightFrom) = day, the rest of the 24 h = night */
+  shift?: { columnId: string; dayFrom: string; nightFrom: string; dayValue: string; nightValue: string } | null;
+  /** a night-shift scan after midnight (before dayFrom) is dated the day the shift started, as the logs have always been kept */
+  nightKeepsStartDate?: boolean | null;
+}
+
 export interface ScanProfile {
   id: string; name: string;
   /** separator between the pieces, e.g. "|" — "\t" means a tab; empty = the whole text is one piece */
@@ -47,6 +62,8 @@ export interface ScanProfile {
   stamps?: string[] | null;
   verify?: ScanVerify | null;
   external?: ScanExternal | null;
+  /** date / time / shift of the moment of the scan (e.g. the Bone log) */
+  now?: ScanNow | null;
   /** every stamp column is already filled: do nothing / refuse / start a new row (a new round of the same card) */
   onFull?: 'ignore' | 'reject' | 'new_row' | null;
 }
@@ -86,13 +103,16 @@ export function detectProfile(text: string, profiles: ScanProfile[]): ScanProfil
   return best;
 }
 
-/** column id → text of the piece (empty pieces are skipped) */
+/** DelayHUB prints "-" in the slip QR for a value it does not have: that is no value */
+const isBlankPiece = (v: string | undefined) => v === undefined || v === '' || v === '-';
+
+/** column id → text of the piece (empty pieces and the "-" placeholder are skipped) */
 export function parseScan(text: string, p: ScanProfile): { pieces: string[]; values: Record<string, string> } {
   const pieces = splitScan(text, p.delimiter);
   const values: Record<string, string> = {};
   for (const f of p.fields) {
     const v = pieces[f.index - 1];
-    if (v !== undefined && v !== '') values[f.columnId] = v;
+    if (!isBlankPiece(v)) values[f.columnId] = v!;
   }
   return { pieces, values };
 }
@@ -105,5 +125,32 @@ export function mergeFill<T>(scanned: Record<string, T>, fill: { fromColumnId: s
     const have = out[f.toColumnId];
     if (v !== null && v !== undefined && (have === undefined || have === null || (have as unknown) === '')) out[f.toColumnId] = v;
   }
+  return out;
+}
+
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const hhmmToMinutes = (t: string) => { const [h, m] = t.split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+
+/** The moment as (date, minutes since midnight) in the app's time zone */
+function localParts(at: Date, tzOffsetMinutes: number): { date: Date; minutes: number } {
+  const d = new Date(at.getTime() + tzOffsetMinutes * 60_000);
+  return { date: new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())), minutes: d.getUTCHours() * 60 + d.getUTCMinutes() };
+}
+
+/** column id → text for the date / time / shift of the moment `at` (nothing for a part the profile does not ask for) */
+export function nowValues(cfg: ScanNow, at: Date, tzOffsetMinutes: number): Record<string, string> {
+  const { date, minutes } = localParts(at, tzOffsetMinutes);
+  const out: Record<string, string> = {};
+  let day = date;
+  if (cfg.shift) {
+    const from = hhmmToMinutes(cfg.shift.dayFrom);
+    const to = hhmmToMinutes(cfg.shift.nightFrom);
+    const isDay = from <= to ? minutes >= from && minutes < to : minutes >= from || minutes < to;
+    out[cfg.shift.columnId] = isDay ? cfg.shift.dayValue : cfg.shift.nightValue;
+    if (!isDay && cfg.nightKeepsStartDate && minutes < from) day = new Date(date.getTime() - 86_400_000);
+  }
+  if (cfg.dateColumnId) out[cfg.dateColumnId] = `${day.getUTCFullYear()}-${pad2(day.getUTCMonth() + 1)}-${pad2(day.getUTCDate())}`;
+  if (cfg.timeColumnId) out[cfg.timeColumnId] = `${pad2(Math.floor(minutes / 60))}${cfg.timeFormat === 'HH:mm' ? ':' : '.'}${pad2(minutes % 60)}`;
   return out;
 }

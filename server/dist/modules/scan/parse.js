@@ -5,6 +5,7 @@ exports.matchScore = matchScore;
 exports.detectProfile = detectProfile;
 exports.parseScan = parseScan;
 exports.mergeFill = mergeFill;
+exports.nowValues = nowValues;
 /**
  * Fill columns from another SYSTEM by a number in the scanned text: DelayHUB's slip QR ("14L… | MAT | MAT | 826982 | 180 | kg | PFCM") carries the
  * mapping_id (piece 4); DelayHUB answers (GET /api/export/mapping/:id) with its code / mat / mat 2X / batch / batch 2X. Needs DELAYHUB_URL + DELAYHUB_EXPORT_KEY.
@@ -61,13 +62,15 @@ function detectProfile(text, profiles) {
     }
     return best;
 }
-/** column id → text of the piece (empty pieces are skipped) */
+/** DelayHUB prints "-" in the slip QR for a value it does not have: that is no value */
+const isBlankPiece = (v) => v === undefined || v === '' || v === '-';
+/** column id → text of the piece (empty pieces and the "-" placeholder are skipped) */
 function parseScan(text, p) {
     const pieces = (0, exports.splitScan)(text, p.delimiter);
     const values = {};
     for (const f of p.fields) {
         const v = pieces[f.index - 1];
-        if (v !== undefined && v !== '')
+        if (!isBlankPiece(v))
             values[f.columnId] = v;
     }
     return { pieces, values };
@@ -81,6 +84,32 @@ function mergeFill(scanned, fill, ref) {
         if (v !== null && v !== undefined && (have === undefined || have === null || have === ''))
             out[f.toColumnId] = v;
     }
+    return out;
+}
+const pad2 = (n) => String(n).padStart(2, '0');
+const hhmmToMinutes = (t) => { const [h, m] = t.split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+/** The moment as (date, minutes since midnight) in the app's time zone */
+function localParts(at, tzOffsetMinutes) {
+    const d = new Date(at.getTime() + tzOffsetMinutes * 60_000);
+    return { date: new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())), minutes: d.getUTCHours() * 60 + d.getUTCMinutes() };
+}
+/** column id → text for the date / time / shift of the moment `at` (nothing for a part the profile does not ask for) */
+function nowValues(cfg, at, tzOffsetMinutes) {
+    const { date, minutes } = localParts(at, tzOffsetMinutes);
+    const out = {};
+    let day = date;
+    if (cfg.shift) {
+        const from = hhmmToMinutes(cfg.shift.dayFrom);
+        const to = hhmmToMinutes(cfg.shift.nightFrom);
+        const isDay = from <= to ? minutes >= from && minutes < to : minutes >= from || minutes < to;
+        out[cfg.shift.columnId] = isDay ? cfg.shift.dayValue : cfg.shift.nightValue;
+        if (!isDay && cfg.nightKeepsStartDate && minutes < from)
+            day = new Date(date.getTime() - 86_400_000);
+    }
+    if (cfg.dateColumnId)
+        out[cfg.dateColumnId] = `${day.getUTCFullYear()}-${pad2(day.getUTCMonth() + 1)}-${pad2(day.getUTCDate())}`;
+    if (cfg.timeColumnId)
+        out[cfg.timeColumnId] = `${pad2(Math.floor(minutes / 60))}${cfg.timeFormat === 'HH:mm' ? ':' : '.'}${pad2(minutes % 60)}`;
     return out;
 }
 //# sourceMappingURL=parse.js.map

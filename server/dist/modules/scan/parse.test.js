@@ -36,4 +36,32 @@ const B = { id: 'b', name: 'สลีป', delimiter: ' | ', match: { prefix: '1
     strict_1.default.deepEqual((0, parse_1.mergeFill)({ epc: 'E1' }, fill, { r_tro: '1234', r_mat: null }), { epc: 'E1', tro: '1234' });
     strict_1.default.deepEqual((0, parse_1.mergeFill)({ epc: 'E1', tro: '9' }, fill, { r_tro: '1234', r_mat: 'ไก่' }), { epc: 'E1', tro: '9', mat: 'ไก่' });
 });
+(0, node_test_1.default)('the "-" DelayHUB prints for a missing value is no value', () => {
+    strict_1.default.deepEqual((0, parse_1.parseScan)('14L110000042 | - | NTB9KS29L5 | 853237 | 250 | kg | PFCM', { ...A, fields: [{ index: 2, columnId: 'batch' }, { index: 3, columnId: 'b2' }] }).values, { b2: 'NTB9KS29L5' });
+});
+(0, node_test_1.default)('Bone slip: piece 2 is the batch, piece 4 the mapping_id', () => {
+    const slip = '14L110000042 | NTB9KS29L5 | ntb9ks29l5 | 853237 | 250 | kg | pfcm';
+    const bone = { id: 'slip', name: 'สลีป DelayHUB', delimiter: '|', match: { fieldCount: 7 }, fields: [{ index: 2, columnId: 'batch' }], action: 'create', external: { source: 'delayhub_mapping', pieceIndex: 4, fill: [], onMiss: 'reject' } };
+    strict_1.default.equal((0, parse_1.detectProfile)(slip, [bone])?.id, 'slip');
+    strict_1.default.deepEqual((0, parse_1.parseScan)(slip, bone).values, { batch: 'NTB9KS29L5' });
+    strict_1.default.equal((0, parse_1.splitScan)(slip, bone.delimiter)[3], '853237');
+});
+const NOW = { dateColumnId: 'd', timeColumnId: 't', shift: { columnId: 's', dayFrom: '06:00', nightFrom: '18:00', dayValue: 'DS', nightValue: 'NS' }, nightKeepsStartDate: true };
+const at = (iso) => new Date(iso); // UTC instants; the app zone is UTC+7 (420 min)
+(0, node_test_1.default)('scan time → date / time / shift in the app time zone (DS 06:00–17:59, NS 18:00–05:59)', () => {
+    strict_1.default.deepEqual((0, parse_1.nowValues)(NOW, at('2026-12-02T06:50:00Z'), 420), { s: 'DS', d: '2026-12-02', t: '13.50' }); // 13:50 Thai time
+    strict_1.default.deepEqual((0, parse_1.nowValues)(NOW, at('2026-12-01T23:00:00Z'), 420), { s: 'DS', d: '2026-12-02', t: '06.00' }); // 06:00 sharp = day
+    strict_1.default.equal((0, parse_1.nowValues)(NOW, at('2026-12-02T10:59:00Z'), 420).s, 'DS'); // 17:59
+    strict_1.default.equal((0, parse_1.nowValues)(NOW, at('2026-12-02T11:00:00Z'), 420).s, 'NS'); // 18:00 sharp = night
+    strict_1.default.deepEqual((0, parse_1.nowValues)(NOW, at('2026-12-02T16:30:00Z'), 420), { s: 'NS', d: '2026-12-02', t: '23.30' });
+});
+(0, node_test_1.default)('night shift after midnight keeps the date the shift started (as the Excel log was kept) — unless switched off', () => {
+    strict_1.default.deepEqual((0, parse_1.nowValues)(NOW, at('2026-12-02T18:05:00Z'), 420), { s: 'NS', d: '2026-12-02', t: '01.05' }); // 01:05 on 3 Dec → 2 Dec
+    strict_1.default.deepEqual((0, parse_1.nowValues)(NOW, at('2026-12-02T22:59:00Z'), 420), { s: 'NS', d: '2026-12-02', t: '05.59' }); // 05:59 on 3 Dec
+    strict_1.default.equal((0, parse_1.nowValues)(NOW, at('2026-12-02T23:00:00Z'), 420).d, '2026-12-03'); // 06:00 → new day shift
+    strict_1.default.equal((0, parse_1.nowValues)({ ...NOW, nightKeepsStartDate: false }, at('2026-12-02T18:05:00Z'), 420).d, '2026-12-03');
+    strict_1.default.equal((0, parse_1.nowValues)({ ...NOW, shift: null }, at('2026-12-02T18:05:00Z'), 420).d, '2026-12-03');
+    strict_1.default.equal((0, parse_1.nowValues)({ ...NOW, timeFormat: 'HH:mm' }, at('2026-12-02T06:50:00Z'), 420).t, '13:50');
+    strict_1.default.deepEqual((0, parse_1.nowValues)({ shift: NOW.shift }, at('2026-12-02T06:50:00Z'), 420), { s: 'DS' }); // only what the profile asks for
+});
 //# sourceMappingURL=parse.test.js.map

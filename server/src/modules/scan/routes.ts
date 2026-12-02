@@ -10,11 +10,14 @@ import { readSettings, writeSettingsKey } from '../../services/sheetSettings';
 import { emitToSheet } from '../../socket';
 import { ah, badRequest, ok, parse, pid, reqMeta, zId } from '../../shared/http';
 import { LV, requireSheet } from '../../shared/permissions';
-import { detectProfile, EXTERNAL_FIELDS, firstEmptyStamp, mergeFill, parseScan, ScanProfile } from './parse';
+import { detectProfile, EXTERNAL_FIELDS, firstEmptyStamp, mergeFill, nowValues, parseScan, ScanProfile } from './parse';
 import { externalValues } from './external';
 import { fromStorage } from '../../shared/cellValue';
+import { env } from '../../config/env';
 
 const router = Router();
+
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'เวลาต้องเป็น HH:mm');
 
 const profileSchema = z.object({
   id: z.string().trim().min(1).max(40),
@@ -30,6 +33,11 @@ const profileSchema = z.object({
   external: z.object({
     source: z.literal('delayhub_mapping'), pieceIndex: z.number().int().min(1).max(50),
     fill: z.array(z.object({ field: z.enum(EXTERNAL_FIELDS), toColumnId: zId })).min(1).max(10), onMiss: z.enum(['reject', 'allow']),
+  }).nullish(),
+  now: z.object({
+    dateColumnId: zId.nullish(), timeColumnId: zId.nullish(), timeFormat: z.enum(['HH.mm', 'HH:mm']).nullish(),
+    shift: z.object({ columnId: zId, dayFrom: hhmm, nightFrom: hhmm, dayValue: z.string().trim().min(1).max(40), nightValue: z.string().trim().min(1).max(40) }).nullish(),
+    nightKeepsStartDate: z.boolean().nullish(),
   }).nullish(),
   verify: z.object({
     sheetId: zId, refKeyColumnId: zId, checkColumnId: zId.nullish(),
@@ -61,6 +69,7 @@ router.put('/sheets/:id/scan/profiles', ah(async (req, res) => {
       for (const f of v.fill ?? []) if (!refCols.has(f.fromColumnId) || !cols.has(f.toColumnId)) throw badRequest(`รูปแบบ “${p.name}”: ไม่พบคอลัมน์ที่เลือกเติมค่า`);
     }
     for (const f of p.external?.fill ?? []) if (!cols.has(f.toColumnId)) throw badRequest(`รูปแบบ “${p.name}”: ไม่พบคอลัมน์ที่เลือกเติมค่าจาก DelayHUB`);
+    if (p.now) for (const id of [p.now.dateColumnId, p.now.timeColumnId, p.now.shift?.columnId]) if (id && !cols.has(id)) throw badRequest(`รูปแบบ “${p.name}”: ไม่พบคอลัมน์วันที่ / เวลา / กะ ที่เลือก (อาจถูกลบแล้ว)`);
     for (const sc of p.stamps ?? []) if (!cols.has(sc)) throw badRequest(`รูปแบบ “${p.name}”: ไม่พบคอลัมน์เวลาที่เลือก (อาจถูกลบแล้ว)`);
     if (p.stamps?.length && p.action !== 'update') throw badRequest(`รูปแบบ “${p.name}”: การลงเวลาตามลำดับใช้กับโหมด “อัปเดตแถวที่มีอยู่” เท่านั้น`);
     if (p.match?.regex) { try { new RegExp(p.match.regex); } catch { throw badRequest(`รูปแบบ “${p.name}”: เงื่อนไข regex ไม่ถูกต้อง`); } }
@@ -90,6 +99,7 @@ export async function resolveScan(sheetId: string, text: string, profileId?: str
   const values: Record<string, string> = { ...scanned };
   if (profile.verify) Object.assign(values, await verifyAgainst(profile, scanned, await loadColumns(sheetId)));
   if (profile.external) Object.assign(values, await externalValues(profile, text, scanned));
+  if (profile.now) Object.assign(values, nowValues(profile.now, new Date(), env.tzOffsetMinutes));
   return { profile, values };
 }
 
@@ -147,6 +157,7 @@ export async function runScan(u: AuthUser, sheet: { file_id: string }, sheetId: 
   const values: Record<string, string> = { ...scanned };
   if (profile.verify) Object.assign(values, await verifyAgainst(profile, scanned, cols));
   if (profile.external) Object.assign(values, await externalValues(profile, text, scanned));
+  if (profile.now) Object.assign(values, nowValues(profile.now, new Date(), env.tzOffsetMinutes));
   const colName = (id: string) => cols.find((c) => c.column_id === id)?.column_name ?? '';
   const stamps = profile.stamps ?? [];
   const now = new Date().toISOString();

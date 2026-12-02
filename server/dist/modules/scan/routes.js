@@ -16,7 +16,9 @@ const permissions_1 = require("../../shared/permissions");
 const parse_1 = require("./parse");
 const external_1 = require("./external");
 const cellValue_1 = require("../../shared/cellValue");
+const env_1 = require("../../config/env");
 const router = (0, express_1.Router)();
+const hhmm = zod_1.z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'เวลาต้องเป็น HH:mm');
 const profileSchema = zod_1.z.object({
     id: zod_1.z.string().trim().min(1).max(40),
     name: zod_1.z.string().trim().min(1).max(80),
@@ -31,6 +33,11 @@ const profileSchema = zod_1.z.object({
     external: zod_1.z.object({
         source: zod_1.z.literal('delayhub_mapping'), pieceIndex: zod_1.z.number().int().min(1).max(50),
         fill: zod_1.z.array(zod_1.z.object({ field: zod_1.z.enum(parse_1.EXTERNAL_FIELDS), toColumnId: http_1.zId })).min(1).max(10), onMiss: zod_1.z.enum(['reject', 'allow']),
+    }).nullish(),
+    now: zod_1.z.object({
+        dateColumnId: http_1.zId.nullish(), timeColumnId: http_1.zId.nullish(), timeFormat: zod_1.z.enum(['HH.mm', 'HH:mm']).nullish(),
+        shift: zod_1.z.object({ columnId: http_1.zId, dayFrom: hhmm, nightFrom: hhmm, dayValue: zod_1.z.string().trim().min(1).max(40), nightValue: zod_1.z.string().trim().min(1).max(40) }).nullish(),
+        nightKeepsStartDate: zod_1.z.boolean().nullish(),
     }).nullish(),
     verify: zod_1.z.object({
         sheetId: http_1.zId, refKeyColumnId: http_1.zId, checkColumnId: http_1.zId.nullish(),
@@ -71,6 +78,10 @@ router.put('/sheets/:id/scan/profiles', (0, http_1.ah)(async (req, res) => {
         for (const f of p.external?.fill ?? [])
             if (!cols.has(f.toColumnId))
                 throw (0, http_1.badRequest)(`รูปแบบ “${p.name}”: ไม่พบคอลัมน์ที่เลือกเติมค่าจาก DelayHUB`);
+        if (p.now)
+            for (const id of [p.now.dateColumnId, p.now.timeColumnId, p.now.shift?.columnId])
+                if (id && !cols.has(id))
+                    throw (0, http_1.badRequest)(`รูปแบบ “${p.name}”: ไม่พบคอลัมน์วันที่ / เวลา / กะ ที่เลือก (อาจถูกลบแล้ว)`);
         for (const sc of p.stamps ?? [])
             if (!cols.has(sc))
                 throw (0, http_1.badRequest)(`รูปแบบ “${p.name}”: ไม่พบคอลัมน์เวลาที่เลือก (อาจถูกลบแล้ว)`);
@@ -114,6 +125,8 @@ async function resolveScan(sheetId, text, profileId) {
         Object.assign(values, await verifyAgainst(profile, scanned, await (0, cellWriter_1.loadColumns)(sheetId)));
     if (profile.external)
         Object.assign(values, await (0, external_1.externalValues)(profile, text, scanned));
+    if (profile.now)
+        Object.assign(values, (0, parse_1.nowValues)(profile.now, new Date(), env_1.env.tzOffsetMinutes));
     return { profile, values };
 }
 /** The other sheet: is the scanned value in it? Copies the wanted columns (as text; the normal checks of the column still apply when written) */
@@ -169,6 +182,8 @@ async function runScan(u, sheet, sheetId, text, profileId, req) {
         Object.assign(values, await verifyAgainst(profile, scanned, cols));
     if (profile.external)
         Object.assign(values, await (0, external_1.externalValues)(profile, text, scanned));
+    if (profile.now)
+        Object.assign(values, (0, parse_1.nowValues)(profile.now, new Date(), env_1.env.tzOffsetMinutes));
     const colName = (id) => cols.find((c) => c.column_id === id)?.column_name ?? '';
     const stamps = profile.stamps ?? [];
     const now = new Date().toISOString();

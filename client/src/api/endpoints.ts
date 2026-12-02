@@ -55,6 +55,9 @@ export interface ScanProfile {
   verify?: ScanVerify | null;
   /** fill columns from DelayHUB by the mapping_id in the text (server: modules/scan/external.ts) */
   external?: { source: 'delayhub_mapping'; pieceIndex: number; fill: { field: string; toColumnId: string }[]; onMiss: 'reject' | 'allow' } | null;
+  /** date / time / shift of the moment of the scan, taken from the server clock (set by a seed, not editable in the form) */
+  now?: { dateColumnId?: string | null; timeColumnId?: string | null; timeFormat?: 'HH.mm' | 'HH:mm' | null;
+    shift?: { columnId: string; dayFrom: string; nightFrom: string; dayValue: string; nightValue: string } | null; nightKeepsStartDate?: boolean | null } | null;
 }
 export interface ScanVerify { sheetId: string; refKeyColumnId: string; checkColumnId?: string | null; fill?: { fromColumnId: string; toColumnId: string }[] | null; onMiss: 'reject' | 'allow' }
 export interface MixCfg { deductColumnId: string; keyColumnId?: string | null; inheritColumnIds?: string[] | null; sameColumnIds?: string[] | null }
