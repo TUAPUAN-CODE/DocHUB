@@ -93,6 +93,7 @@ export default function CatScene({ emotion, theme }: { emotion: CatEmotion; /** 
     const earLMat = furMat(th.earL), earRMat = furMat(th.earR), tipMat = furMat(th.tip);
     const lavenderMat = new THREE.MeshPhysicalMaterial({ color: srgb(th.accent), roughness: 0.4, metalness: 0.0, clearcoat: 0.4, clearcoatRoughness: 0.25, envMapIntensity: 0.3 }); // accent: collar, ear rings, antenna stem
     const feature = th.feature ? srgb(th.feature) : null;
+    const idleHex = th.idle ? parseInt(th.idle.slice(1), 16) : 0xfbbf24; // emotion colours are used as they are (not sRGB-converted), like the original
     const collarMat = th.collar ? new THREE.MeshPhysicalMaterial({ color: srgb(th.collar), roughness: 0.35, clearcoat: 0.5, clearcoatRoughness: 0.2, envMapIntensity: 0.3 }) : lavenderMat;
     // black outline around the head, ears, body, arms and tail (inverted hull), so the cat stands out from any background
     const outlineMat = new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.BackSide });
@@ -101,8 +102,8 @@ export default function CatScene({ emotion, theme }: { emotion: CatEmotion; /** 
     antennaMat = new THREE.MeshPhysicalMaterial({ color: 0xff7eb3, emissive: 0xff7eb3, emissiveIntensity: 0.28, roughness: 0.2, metalness: 0.05, clearcoat: 0.6 });
     const screenMat = new THREE.MeshPhysicalMaterial({ color: srgb(th.face),
       roughness: 0.12, metalness: 0.15, clearcoat: 0.7, clearcoatRoughness: 0.08, envMapIntensity: 0.45 });
-    eyeMat = new THREE.MeshBasicMaterial({ color: feature ?? 0xfbbf24 });
-    mouthMat = new THREE.MeshBasicMaterial({ color: feature ?? 0xfbbf24 });
+    eyeMat = new THREE.MeshBasicMaterial({ color: feature ?? idleHex });
+    mouthMat = new THREE.MeshBasicMaterial({ color: feature ?? idleHex });
     const noseMat = new THREE.MeshBasicMaterial({ color: 0xf472b6 });
     const blushMat = new THREE.MeshBasicMaterial({ color: 0xf472b6, transparent: true, opacity: 0.6 });
 
@@ -224,7 +225,7 @@ export default function CatScene({ emotion, theme }: { emotion: CatEmotion; /** 
     // soft glow behind the face in the face colour (fake bloom)
     const mk = (draw: (c: CanvasRenderingContext2D, n: number) => void, n = 64) => { const cv = document.createElement('canvas'); cv.width = cv.height = n; draw(cv.getContext('2d')!, n); const t = new THREE.CanvasTexture(cv); return t; };
     const glowTex = mk((c, n) => { const g = c.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(.35, 'rgba(255,255,255,.28)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, n, n); }, 128);
-    const glowMat = new THREE.SpriteMaterial({ map: glowTex, color: 0xfbbf24, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending });
+    const glowMat = new THREE.SpriteMaterial({ map: glowTex, color: idleHex, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending });
     const glow = new THREE.Sprite(glowMat); glow.scale.set(3.6, 2.5, 1); glow.position.set(0, 0.0, -0.7); headGroup.add(glow);
 
     // floating symbols: hearts, sparkles, Zz, ?, !, anger marks …
@@ -272,7 +273,7 @@ export default function CatScene({ emotion, theme }: { emotion: CatEmotion; /** 
       let eyeScaleX = 1, eyeScaleY = 1, eyeRotZ = 0, eyePosY = 0.08, browScale = 0.01, browAngle = 0, browPosY = 0.25;
       let mouthArcScaleX = 1, mouthArcScaleY = 1, mouthArcRotZ = Math.PI, mouthArcPosY = -0.14, mouthOpenScaleX = 0.01, mouthOpenScaleY = 0.01, blushOpacity = 0.6;
       let rightArmZ = -0.85 + Math.sin(elapsed * 5) * 0.28, rightArmX = -0.2, leftArmZ = Math.sin(elapsed * 2) * 0.08, leftArmX = 0;
-      let faceHex = 0xfbbf24, antennaHex = 0xff7eb3;
+      let faceHex = idleHex, antennaHex = 0xff7eb3;
       const emotion = emotionRef.current;
 
       switch (emotion) {
