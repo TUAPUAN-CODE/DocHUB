@@ -5,7 +5,7 @@ import * as THREE from 'three';
 export type CatEmotion = 'happy' | 'talking' | 'thinking' | 'excited' | 'love' | 'playful' | 'surprised' | 'sleepy' | 'sleeping' | 'sad' | 'angry' | 'furious';
 
 /** The 3D cat (pastel clay robot). `emotion` drives the face, ears, tail and arms; the cat looks toward the mouse. */
-export default function CatScene({ emotion }: { emotion: CatEmotion }) {
+export default function CatScene({ emotion, face = 0xa87a55, feature = 0x3b2218 }: { emotion: CatEmotion; /** screen colour (sRGB) */ face?: number; /** eyes / mouth colour (sRGB); undefined = follow the emotion colour */ feature?: number }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const emotionRef = useRef<CatEmotion>(emotion);
   emotionRef.current = emotion;
@@ -99,10 +99,10 @@ export default function CatScene({ emotion }: { emotion: CatEmotion }) {
     const bellGoldMat = new THREE.MeshPhysicalMaterial({ color: 0xfcd34d, emissive: 0xf59e0b, emissiveIntensity: 0.15, roughness: 0.2, metalness: 0.45, clearcoat: 0.7 });
     earInnerMat = new THREE.MeshPhysicalMaterial({ color: 0xff9ebb, emissive: 0xff7eb3, emissiveIntensity: 0.15, roughness: 0.28 });
     antennaMat = new THREE.MeshPhysicalMaterial({ color: 0xff7eb3, emissive: 0xff7eb3, emissiveIntensity: 0.28, roughness: 0.2, metalness: 0.05, clearcoat: 0.6 });
-    const screenMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(0x3b2a20).convertSRGBToLinear(), // warm espresso face, to go with the calico coat
+    const screenMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(face).convertSRGBToLinear(), // light brown face, to go with the calico coat
       roughness: 0.12, metalness: 0.15, clearcoat: 0.7, clearcoatRoughness: 0.08, envMapIntensity: 0.45 });
-    eyeMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
-    mouthMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+    eyeMat = new THREE.MeshBasicMaterial({ color: feature !== undefined ? new THREE.Color(feature).convertSRGBToLinear() : 0xfbbf24 });
+    mouthMat = new THREE.MeshBasicMaterial({ color: feature !== undefined ? new THREE.Color(feature).convertSRGBToLinear() : 0xfbbf24 });
     const noseMat = new THREE.MeshBasicMaterial({ color: 0xf472b6 });
     const blushMat = new THREE.MeshBasicMaterial({ color: 0xf472b6, transparent: true, opacity: 0.6 });
 
@@ -260,7 +260,7 @@ export default function CatScene({ emotion }: { emotion: CatEmotion }) {
 
     // ----- animation (12 emotions) -----
     const clock = new THREE.Clock();
-    const targetColor = new THREE.Color(), targetAntennaColor = new THREE.Color();
+    const targetColor = new THREE.Color(), featureColor = new THREE.Color(), targetAntennaColor = new THREE.Color();
     let raf = 0;
     const animate = () => {
       raf = requestAnimationFrame(animate);
@@ -390,7 +390,9 @@ export default function CatScene({ emotion }: { emotion: CatEmotion }) {
       rightArm.rotation.z += (rightArmZ - rightArm.rotation.z) * lerpSpeed; rightArm.rotation.x += (rightArmX - rightArm.rotation.x) * lerpSpeed;
       leftArm.rotation.z += (leftArmZ - leftArm.rotation.z) * lerpSpeed; leftArm.rotation.x += (leftArmX - leftArm.rotation.x) * lerpSpeed;
 
-      targetColor.setHex(faceHex); glowMat.color.lerp(targetColor, lerpSpeed); eyeMat.color.lerp(targetColor, lerpSpeed); mouthMat.color.lerp(targetColor, lerpSpeed);
+      targetColor.setHex(faceHex); glowMat.color.lerp(targetColor, lerpSpeed);
+      // eyes / mouth: a deep shade of the emotion colour, so they read on the light brown face
+      if (feature !== undefined) featureColor.setHex(feature).convertSRGBToLinear(); else featureColor.copy(targetColor); eyeMat.color.lerp(featureColor, lerpSpeed); mouthMat.color.lerp(featureColor, lerpSpeed);
       targetAntennaColor.setHex(antennaHex); antennaMat.color.lerp(targetAntennaColor, lerpSpeed); antennaMat.emissive.lerp(targetAntennaColor, lerpSpeed);
       renderer.render(scene, camera);
     };
