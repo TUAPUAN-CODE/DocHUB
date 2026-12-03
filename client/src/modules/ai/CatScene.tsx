@@ -406,8 +406,10 @@ export default function CatScene({ emotion, theme }: { emotion: CatEmotion; /** 
       scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose()); });
       Object.values(symTex).forEach((t) => t.dispose()); glowTex.dispose(); coatTex.forEach((t) => t.dispose()); envRT.dispose();
       renderer.dispose();
+      renderer.forceContextLoss(); // a theme change rebuilds the scene on a new canvas: free the old WebGL context now
     };
   }, [th]);
 
-  return <canvas ref={canvasRef} className="block h-full w-full" />;
+  // a new canvas per theme: reusing the canvas of a disposed renderer left the cat blank (white) until a reload
+  return <canvas key={th.key} ref={canvasRef} className="block h-full w-full" />;
 }
