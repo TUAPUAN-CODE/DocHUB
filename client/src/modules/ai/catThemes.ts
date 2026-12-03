@@ -22,6 +22,14 @@ export interface CatTheme {
 
 const stripes = (col: string, us: number[], v: number, rv: number, w = 0.018): CatPatch[] => us.map((u) => [col, u, v, w, rv]);
 
+/** tiger stripes: tapered bars at each centre u and height v, tilted down toward the front on the right-hand side and mirrored on the left */
+const tiger = (col: string, us: number[], vs: number[], ru: number, rv: number, tilt: number): CatPatch[] =>
+  us.flatMap((u) => vs.flatMap((v, i): CatPatch[] => {
+    const t = u < 0.25 ? -tilt : u > 0.25 && u < 0.5 ? tilt : 0, du = (i % 2 ? 0.012 : -0.012);
+    return [[col, u + du, v, ru, rv, t], [col, u + du + (u < 0.25 ? 0.05 : -0.05), v + rv * 1.6, ru * 0.45, rv * 0.6, t]];
+  }));
+const TIGER = '#1f242c';
+
 export const CAT_THEMES: CatTheme[] = [
   {
     key: 'orange', label: 'ส้มลายสลิด', base: '#e2781f',
@@ -58,12 +66,12 @@ export const CAT_THEMES: CatTheme[] = [
     tail: '#fdfcfd', tip: '#f9a8d4', earL: '#fdfcfd', earR: '#fdfcfd', accent: '#f472b6', face: '#ffd6e5', feature: '#9d174d',
   },
   {
-    key: 'silver', label: 'เทาลายเสือ', base: '#a9b0ba',
-    head: stripes('#4b5563', [0.2, 0.25, 0.3, 0.7, 0.75, 0.8], 0.06, 0.1),
-    body: [['#eef0f3', 0.25, 0.62, 0.1, 0.36], ...stripes('#4b5563', [0.0, 0.05, 0.1, 0.4, 0.45, 0.5, 0.62, 0.72, 0.82, 0.92], 0.3, 0.2, 0.014)],
-    arm: stripes('#4b5563', [0.0, 0.1, 0.4, 0.5], 0.35, 0.07, 0.022),
-    tail: '#a9b0ba', tailBands: [[0.25, 0.32, '#4b5563'], [0.48, 0.55, '#4b5563'], [0.7, 0.77, '#4b5563']], tip: '#4b5563',
-    earL: '#9aa1ab', earR: '#9aa1ab', accent: '#0ea5e9', face: '#1f2a44',
+    key: 'silver', label: 'เทาลายเสือ', base: '#98a0ab',
+    head: [...tiger(TIGER, [0.25, 0.75], [0.05, 0.15], 0.06, 0.03, 0), ...tiger(TIGER, [0.04, 0.46], [0.3, 0.44, 0.58], 0.07, 0.03, 0.25)],
+    body: [['#eef0f3', 0.25, 0.66, 0.07, 0.3], ...tiger(TIGER, [0.07, 0.43], [0.2, 0.34, 0.48, 0.62, 0.76], 0.11, 0.036, 0.3), ...tiger(TIGER, [0.75], [0.12, 0.26, 0.4, 0.54, 0.68, 0.82], 0.16, 0.04, 0)],
+    arm: tiger(TIGER, [0.25, 0.75], [0.2, 0.34, 0.48, 0.62], 0.22, 0.04, 0),
+    tail: '#98a0ab', tailBands: [[0.12, 0.19, TIGER], [0.3, 0.37, TIGER], [0.48, 0.55, TIGER], [0.66, 0.73, TIGER], [0.84, 0.9, TIGER]], tip: TIGER,
+    earL: '#9aa1ab', earR: '#9aa1ab', accent: '#dc2626', face: '#1f2a44',
   },
   {
     key: 'cream', label: 'ครีมคาราเมล', base: '#fff4e2',

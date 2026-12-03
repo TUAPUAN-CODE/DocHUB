@@ -79,7 +79,7 @@ export default function CatScene({ emotion, theme }: { emotion: CatEmotion; /** 
     const coatTex: THREE.Texture[] = [];
     const coat = (patches: CatTheme['head'] = []) => {
       const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256;
-      const c = cv.getContext('2d')!; c.fillStyle = th.base; c.fillRect(0, 0, 512, 256); c.filter = 'blur(4px)';
+      const c = cv.getContext('2d')!; c.fillStyle = th.base; c.fillRect(0, 0, 512, 256); c.filter = 'blur(2px)';
       patches.forEach(([col, u, v, ru, rv, rot = 0]) => [u - 1, u, u + 1].forEach((uu) => { c.fillStyle = col; c.beginPath(); c.ellipse(uu * 512, v * 256, ru * 512, rv * 256, rot, 0, Math.PI * 2); c.fill(); }));
       const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; coatTex.push(t);
       return new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: t, roughness: 0.45, metalness: 0.0, clearcoat: 0.35, clearcoatRoughness: 0.3, envMapIntensity: 0.35 });
