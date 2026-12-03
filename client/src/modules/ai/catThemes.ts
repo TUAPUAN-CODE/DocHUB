@@ -53,7 +53,7 @@ export const CAT_THEMES: CatTheme[] = [
   },
   {
     key: 'original', label: 'หุ่นยนต์ขาว (แบบเดิม)', base: '#fbf9ff',
-    tail: '#fbf9ff', tip: '#b9adff', earL: '#fbf9ff', earR: '#fbf9ff', accent: '#b9adff', face: '#2c3680', idle: '#67e8f9',
+    tail: '#fbf9ff', tip: '#b9adff', earL: '#fbf9ff', earR: '#fbf9ff', accent: '#b9adff', collar: '#312e81', face: '#3b47a3', idle: '#67e8f9',
   },
   {
     key: 'black', label: 'แมวดำตาเหลือง', base: '#1f1c22',
