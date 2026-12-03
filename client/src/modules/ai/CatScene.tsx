@@ -94,12 +94,13 @@ export default function CatScene({ emotion }: { emotion: CatEmotion }) {
     const blackFurMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(0x141011).convertSRGBToLinear(), roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.35, envMapIntensity: 0.25 });
     // (hex colours here are sRGB like the coat textures: the renderer does not convert them by itself)
     const lavenderMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(0xb85d18).convertSRGBToLinear(), roughness: 0.4, metalness: 0.0, clearcoat: 0.4, clearcoatRoughness: 0.25, envMapIntensity: 0.3 });
-    // black outline around the head (inverted hull), so the head stands out from any background
+    // black outline around the head, ears, body, arms and tail (inverted hull), so the cat stands out from any background
     const outlineMat = new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.BackSide });
     const bellGoldMat = new THREE.MeshPhysicalMaterial({ color: 0xfcd34d, emissive: 0xf59e0b, emissiveIntensity: 0.15, roughness: 0.2, metalness: 0.45, clearcoat: 0.7 });
     earInnerMat = new THREE.MeshPhysicalMaterial({ color: 0xff9ebb, emissive: 0xff7eb3, emissiveIntensity: 0.15, roughness: 0.28 });
     antennaMat = new THREE.MeshPhysicalMaterial({ color: 0xff7eb3, emissive: 0xff7eb3, emissiveIntensity: 0.28, roughness: 0.2, metalness: 0.05, clearcoat: 0.6 });
-    const screenMat = new THREE.MeshPhysicalMaterial({ color: 0x0b0f33, roughness: 0.12, metalness: 0.15, clearcoat: 0.7, clearcoatRoughness: 0.08, envMapIntensity: 0.45 });
+    const screenMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(0x3b2a20).convertSRGBToLinear(), // warm espresso face, to go with the calico coat
+      roughness: 0.12, metalness: 0.15, clearcoat: 0.7, clearcoatRoughness: 0.08, envMapIntensity: 0.45 });
     eyeMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
     mouthMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
     const noseMat = new THREE.MeshBasicMaterial({ color: 0xf472b6 });
@@ -185,6 +186,7 @@ export default function CatScene({ emotion }: { emotion: CatEmotion }) {
 
     const bodyGeo = new THREE.SphereGeometry(0.74, 36, 36); bodyGeo.scale(0.95, 1.12, 0.82);
     const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat); bodyMesh.position.set(0, -0.65, 0); robotGroup.add(bodyMesh);
+    const bodyOutline = new THREE.Mesh(bodyGeo, outlineMat); bodyOutline.scale.setScalar(1.05); bodyMesh.add(bodyOutline); // follows the breathing
     const collarGeo = new THREE.TorusGeometry(0.56, 0.045, 16, 36); collarGeo.rotateX(Math.PI / 2.15); collarGeo.scale(0.96, 1.0, 0.85);
     const collarMesh = new THREE.Mesh(collarGeo, lavenderMat); collarMesh.position.set(0, -0.12, 0.02); robotGroup.add(collarMesh);
     const bellGroup = new THREE.Group(); bellGroup.position.set(0, -0.19, 0.52);
@@ -196,9 +198,12 @@ export default function CatScene({ emotion }: { emotion: CatEmotion }) {
     const tailCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.22, 0.05, -0.35), new THREE.Vector3(0.55, 0.32, -0.42), new THREE.Vector3(0.75, 0.72, -0.22), new THREE.Vector3(0.62, 1.02, -0.05)]);
     const tailMesh = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 32, 0.095, 16, false), tailMat);
     const tailTipMesh = new THREE.Mesh(new THREE.SphereGeometry(0.115, 20, 20), blackFurMat); tailTipMesh.position.set(0.62, 1.02, -0.05);
-    tailPivot.add(tailMesh); tailPivot.add(tailTipMesh); robotGroup.add(tailPivot);
+    const tailOutline = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 32, 0.125, 16, false), outlineMat);
+    const tipOutline = new THREE.Mesh(tailTipMesh.geometry, outlineMat); tipOutline.position.copy(tailTipMesh.position); tipOutline.scale.setScalar(1.26);
+    tailPivot.add(tailOutline, tipOutline); tailPivot.add(tailMesh); tailPivot.add(tailTipMesh); robotGroup.add(tailPivot);
 
     function addPawPads(armMesh) {
+      const armOutline = new THREE.Mesh(armMesh.geometry, outlineMat); armOutline.scale.setScalar(1.1); armMesh.add(armOutline);
       const padGroup = new THREE.Group(); padGroup.position.set(0, -0.24, 0.16);
       const mainPadGeo = new THREE.SphereGeometry(0.075, 16, 16); mainPadGeo.scale(1.2, 0.9, 0.35);
       padGroup.add(new THREE.Mesh(mainPadGeo, earInnerMat));
