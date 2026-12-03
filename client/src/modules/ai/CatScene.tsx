@@ -93,6 +93,7 @@ export default function CatScene({ emotion, theme }: { emotion: CatEmotion; /** 
     const earLMat = furMat(th.earL), earRMat = furMat(th.earR), tipMat = furMat(th.tip);
     const lavenderMat = new THREE.MeshPhysicalMaterial({ color: srgb(th.accent), roughness: 0.4, metalness: 0.0, clearcoat: 0.4, clearcoatRoughness: 0.25, envMapIntensity: 0.3 }); // accent: collar, ear rings, antenna stem
     const feature = th.feature ? srgb(th.feature) : null;
+    const collarMat = th.collar ? new THREE.MeshPhysicalMaterial({ color: srgb(th.collar), roughness: 0.35, clearcoat: 0.5, clearcoatRoughness: 0.2, envMapIntensity: 0.3 }) : lavenderMat;
     // black outline around the head, ears, body, arms and tail (inverted hull), so the cat stands out from any background
     const outlineMat = new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.BackSide });
     const bellGoldMat = new THREE.MeshPhysicalMaterial({ color: 0xfcd34d, emissive: 0xf59e0b, emissiveIntensity: 0.15, roughness: 0.2, metalness: 0.45, clearcoat: 0.7 });
@@ -187,10 +188,10 @@ export default function CatScene({ emotion, theme }: { emotion: CatEmotion; /** 
     const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat); bodyMesh.position.set(0, -0.65, 0); robotGroup.add(bodyMesh);
     const bodyOutline = new THREE.Mesh(bodyGeo, outlineMat); bodyOutline.scale.setScalar(1.05); bodyMesh.add(bodyOutline); // follows the breathing
     const collarGeo = new THREE.TorusGeometry(0.56, 0.045, 16, 36); collarGeo.rotateX(Math.PI / 2.15); collarGeo.scale(0.96, 1.0, 0.85);
-    const collarMesh = new THREE.Mesh(collarGeo, lavenderMat); collarMesh.position.set(0, -0.12, 0.02); robotGroup.add(collarMesh);
+    const collarMesh = new THREE.Mesh(collarGeo, collarMat); collarMesh.position.set(0, -0.12, 0.02); robotGroup.add(collarMesh);
     const bellGroup = new THREE.Group(); bellGroup.position.set(0, -0.19, 0.52);
     const bellMesh = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 20), bellGoldMat);
-    const bellGroove = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.015, 8, 20), lavenderMat); bellGroove.position.set(0, -0.02, 0.05);
+    const bellGroove = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.015, 8, 20), collarMat); bellGroove.position.set(0, -0.02, 0.05);
     bellGroup.add(bellMesh, bellGroove); robotGroup.add(bellGroup);
 
     tailPivot = new THREE.Group(); tailPivot.position.set(0, -1.02, -0.35);

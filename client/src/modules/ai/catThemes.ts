@@ -15,7 +15,8 @@ export interface CatTheme {
   tip: string; // tail tip
   earL: string;
   earR: string;
-  accent: string; // collar, ear rings, antenna stem
+  accent: string; // ear rings, antenna stem (and the collar unless `collar` is set)
+  collar?: string;
   face: string; // the screen
   feature?: string; // eyes / mouth; omitted = they follow the emotion colour
 }
@@ -30,7 +31,17 @@ const tiger = (col: string, us: number[], vs: number[], ru: number, rv: number, 
   }));
 const TIGER = '#1f242c';
 
+const CAL_O = '#c0661c', CAL_B = '#141011';
+
 export const CAT_THEMES: CatTheme[] = [
+  {
+    key: 'calico', label: 'สามสี หน้าน้ำตาลเข้ม', base: '#fbf8f3',
+    head: [[CAL_O, 0.1, 0.2, 0.16, 0.28, 0.2], [CAL_B, 0.41, 0.17, 0.15, 0.26, -0.2], [CAL_O, 0.74, 0.32, 0.17, 0.36], [CAL_B, 0.92, 0.12, 0.08, 0.16]],
+    body: [[CAL_O, 0.06, 0.32, 0.12, 0.2, 0.3], [CAL_B, 0.47, 0.62, 0.11, 0.2, 0.4], [CAL_O, 0.47, 0.2, 0.08, 0.12], [CAL_O, 0.74, 0.45, 0.17, 0.4], [CAL_B, 0.66, 0.15, 0.08, 0.12]],
+    arm: [[CAL_O, 0.25, 0.4, 0.15, 0.12], [CAL_O, 0.75, 0.35, 0.14, 0.14]],
+    tail: CAL_O, tailBands: [[0.47, 0.6, CAL_B], [0.77, 0.86, CAL_B]], tip: CAL_B,
+    earL: '#b85d18', earR: CAL_B, accent: '#b85d18', collar: '#dc2626', face: '#3b2a20', feature: '#ffffff',
+  },
   {
     key: 'orange', label: 'ส้มลายสลิด', base: '#e2781f',
     head: stripes('#9a4610', [0.2, 0.25, 0.3, 0.7, 0.75, 0.8], 0.06, 0.1),
@@ -85,5 +96,5 @@ export const CAT_THEMES: CatTheme[] = [
   },
 ];
 
-export const DEFAULT_CAT_THEME = 'orange';
+export const DEFAULT_CAT_THEME = 'calico';
 export const catTheme = (key?: string | null) => CAT_THEMES.find((t) => t.key === key) ?? CAT_THEMES.find((t) => t.key === DEFAULT_CAT_THEME)!;
