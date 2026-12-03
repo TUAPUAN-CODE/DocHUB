@@ -15,6 +15,7 @@ import type { CatEmotion } from './CatScene';
 import { AI_DASH_EVENT, useAiPanel } from './useAiPanel';
 import { AI_DRAG_MIME, AiItem, readAiItem } from './dragItem';
 import { startLive } from './liveVoice';
+import { CAT_THEMES, catTheme } from './catThemes';
 
 const CatScene = lazy(() => import('./CatScene'));
 
@@ -86,6 +87,7 @@ export function CatAssistant() {
   const [over, setOver] = useState(false);
   const catVisible = useUi((s) => s.catVisible);
   const [voice, setVoice] = useState(() => localStorage.getItem('cat:voice') || 'Aoede');
+  const [themeKey, setThemeKey] = useState(() => catTheme(localStorage.getItem('cat:theme')).key);
   const [thinking, setThinking] = useState(() => localStorage.getItem('cat:thinking') || 'low');
   const [live, setLive] = useState<'off' | 'connecting' | 'listening' | 'speaking'>('off');
   const [liveErr, setLiveErr] = useState('');
@@ -282,6 +284,8 @@ export function CatAssistant() {
               ))}
               <label className="block"><span className="flex items-center justify-between text-muted"><span>ขนาดน้องแมว</span><span className="tabular-nums">{Math.round(scale * 100)}%</span></span>
                 <input type="range" min={0.6} max={2.2} step={0.1} value={scale} onChange={(e) => changeScale(Number(e.target.value))} className="w-full accent-[rgb(var(--c-primary))]" aria-label="ขนาดน้องแมว" /></label>
+              <label className="block"><span className="text-muted">สีน้องแมว</span>
+                <select value={themeKey} onChange={(e) => { setThemeKey(e.target.value); localStorage.setItem('cat:theme', e.target.value); }} className="h-8 w-full rounded-lg border border-line bg-surface/70 px-2 text-xs" aria-label="สีน้องแมว">{CAT_THEMES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></label>
               <div className="grid grid-cols-2 gap-2">
                 <label className="block"><span className="text-muted">เสียงของแมว</span>
                   <select value={voice} onChange={(e) => { setVoice(e.target.value); localStorage.setItem('cat:voice', e.target.value); }} className="h-8 w-full rounded-lg border border-line bg-surface/70 px-2 text-xs">{VOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
@@ -338,7 +342,7 @@ export function CatAssistant() {
         style={{ '--cs': scale } as React.CSSProperties}
         className={cn('relative h-[calc(var(--cs)*150px)] w-[calc(var(--cs)*130px)] max-h-[70vh] max-w-[80vw] shrink-0 cursor-pointer rounded-3xl transition-shadow sm:h-[calc(var(--cs)*210px)] sm:w-[calc(var(--cs)*180px)]', over && 'ring-4 ring-violet-300/70')} aria-label="น้องแมว AI">
         <Safe fallback={<span className="grid h-full place-items-center text-6xl">🐱</span>}>
-          <Suspense fallback={<span className="grid h-full place-items-center text-5xl opacity-60">🐱</span>}><CatScene emotion={emotion} /></Suspense>
+          <Suspense fallback={<span className="grid h-full place-items-center text-5xl opacity-60">🐱</span>}><CatScene emotion={emotion} theme={catTheme(themeKey)} /></Suspense>
         </Safe>
       </button>
     </div>
