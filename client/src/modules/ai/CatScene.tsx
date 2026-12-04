@@ -1,11 +1,13 @@
 // @ts-nocheck — a direct port of the supplied Three.js cat (r128 API): kept as close to the original as possible
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { catTheme, type CatTheme } from './catThemes';
 
 export type CatEmotion = 'happy' | 'talking' | 'thinking' | 'excited' | 'love' | 'playful' | 'surprised' | 'sleepy' | 'sleeping' | 'sad' | 'angry' | 'furious';
 
 /** The 3D cat (pastel clay robot). `emotion` drives the face, ears, tail and arms; the cat looks toward the mouse. */
-export default function CatScene({ emotion }: { emotion: CatEmotion }) {
+export default function CatScene({ emotion, theme }: { emotion: CatEmotion; /** colour theme (catThemes.ts); changing it rebuilds the scene */ theme?: CatTheme }) {
+  const th = theme ?? catTheme();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const emotionRef = useRef<CatEmotion>(emotion);
   emotionRef.current = emotion;
@@ -49,7 +51,7 @@ export default function CatScene({ emotion }: { emotion: CatEmotion }) {
 
     scene.add(new THREE.AmbientLight(0xffffff, 0.38));
     const dirLight = new THREE.DirectionalLight(0xfff4ec, 0.9); dirLight.position.set(4, 7, 6); scene.add(dirLight);
-    const lavender = new THREE.DirectionalLight(0xa78bfa, 0.9); lavender.position.set(-5, 3, 2); scene.add(lavender);
+    const lavender = new THREE.DirectionalLight(0xffe2c4, 0.55); lavender.position.set(-5, 3, 2); scene.add(lavender);
     const mint = new THREE.DirectionalLight(0x7fe6ff, 0.55); mint.position.set(5, -2, 3); scene.add(mint);
     const back = new THREE.DirectionalLight(0xffc1e3, 0.8); back.position.set(0, 4, -6); scene.add(back);
 
@@ -72,21 +74,44 @@ export default function CatScene({ emotion }: { emotion: CatEmotion }) {
 
     // ----- model -----
     // soft plush-porcelain: a little sheen at the edges, glossy coat, gentle reflections from the pastel environment
-    const whiteMat = new THREE.MeshPhysicalMaterial({ color: 0xf6f2ff, roughness: 0.38, metalness: 0.0, clearcoat: 0.7, clearcoatRoughness: 0.25, sheen: new THREE.Color(0xd9ccff), envMapIntensity: 0.55 });
-    const lavenderMat = new THREE.MeshPhysicalMaterial({ color: 0x9a8cff, roughness: 0.18, metalness: 0.15, clearcoat: 0.9, clearcoatRoughness: 0.1 });
+    // coat of the theme (catThemes.ts): patches painted on canvas textures, mapped on the spheres' UVs
+    const srgb = (hex: string) => new THREE.Color(hex).convertSRGBToLinear(); // hex colours are sRGB like the textures: the renderer does not convert them by itself
+    const coatTex: THREE.Texture[] = [];
+    const coat = (patches: CatTheme['head'] = []) => {
+      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256;
+      const c = cv.getContext('2d')!; c.fillStyle = th.base; c.fillRect(0, 0, 512, 256); c.filter = 'blur(2px)';
+      patches.forEach(([col, u, v, ru, rv, rot = 0]) => [u - 1, u, u + 1].forEach((uu) => { c.fillStyle = col; c.beginPath(); c.ellipse(uu * 512, v * 256, ru * 512, rv * 256, rot, 0, Math.PI * 2); c.fill(); }));
+      const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; coatTex.push(t);
+      return new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: t, roughness: 0.45, metalness: 0.0, clearcoat: 0.35, clearcoatRoughness: 0.3, envMapIntensity: 0.35 });
+    };
+    const headMat = coat(th.head), bodyMat = coat(th.body), armMat = coat(th.arm);
+    const tailCv = document.createElement('canvas'); tailCv.width = 256; tailCv.height = 32;
+    { const c = tailCv.getContext('2d')!; c.fillStyle = th.tail; c.fillRect(0, 0, 256, 32); (th.tailBands ?? []).forEach(([a, b, col]) => { c.fillStyle = col; c.fillRect(a * 256, 0, (b - a) * 256, 32); }); }
+    const tailTex = new THREE.CanvasTexture(tailCv); tailTex.encoding = THREE.sRGBEncoding; coatTex.push(tailTex);
+    const tailMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: tailTex, roughness: 0.45, clearcoat: 0.35, clearcoatRoughness: 0.3, envMapIntensity: 0.35 });
+    const furMat = (hex: string) => new THREE.MeshPhysicalMaterial({ color: srgb(hex), roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.35, envMapIntensity: 0.25 });
+    const earLMat = furMat(th.earL), earRMat = furMat(th.earR), tipMat = furMat(th.tip);
+    const lavenderMat = new THREE.MeshPhysicalMaterial({ color: srgb(th.accent), roughness: 0.4, metalness: 0.0, clearcoat: 0.4, clearcoatRoughness: 0.25, envMapIntensity: 0.3 }); // accent: collar, ear rings, antenna stem
+    const feature = th.feature ? srgb(th.feature) : null;
+    const idleHex = th.idle ? parseInt(th.idle.slice(1), 16) : 0xfbbf24; // emotion colours are used as they are (not sRGB-converted), like the original
+    const collarMat = th.collar ? new THREE.MeshPhysicalMaterial({ color: srgb(th.collar), roughness: 0.35, clearcoat: 0.5, clearcoatRoughness: 0.2, envMapIntensity: 0.3 }) : lavenderMat;
+    // black outline around the head, ears, body, arms and tail (inverted hull), so the cat stands out from any background
+    const outlineMat = new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.BackSide });
     const bellGoldMat = new THREE.MeshPhysicalMaterial({ color: 0xfcd34d, emissive: 0xf59e0b, emissiveIntensity: 0.15, roughness: 0.2, metalness: 0.45, clearcoat: 0.7 });
     earInnerMat = new THREE.MeshPhysicalMaterial({ color: 0xff9ebb, emissive: 0xff7eb3, emissiveIntensity: 0.15, roughness: 0.28 });
     antennaMat = new THREE.MeshPhysicalMaterial({ color: 0xff7eb3, emissive: 0xff7eb3, emissiveIntensity: 0.28, roughness: 0.2, metalness: 0.05, clearcoat: 0.6 });
-    const screenMat = new THREE.MeshPhysicalMaterial({ color: 0x0b0f33, roughness: 0.12, metalness: 0.15, clearcoat: 0.7, clearcoatRoughness: 0.08, envMapIntensity: 0.45 });
-    eyeMat = new THREE.MeshBasicMaterial({ color: 0x67e8f9 });
-    mouthMat = new THREE.MeshBasicMaterial({ color: 0x67e8f9 });
+    const screenMat = new THREE.MeshPhysicalMaterial({ color: srgb(th.face),
+      roughness: 0.12, metalness: 0.15, clearcoat: 0.7, clearcoatRoughness: 0.08, envMapIntensity: 0.45 });
+    eyeMat = new THREE.MeshBasicMaterial({ color: feature ?? idleHex });
+    mouthMat = new THREE.MeshBasicMaterial({ color: feature ?? idleHex });
     const noseMat = new THREE.MeshBasicMaterial({ color: 0xf472b6 });
     const blushMat = new THREE.MeshBasicMaterial({ color: 0xf472b6, transparent: true, opacity: 0.6 });
 
     headGroup = new THREE.Group();
     headGroup.position.y = 0.72;
     const smoothHeadGeo = new THREE.SphereGeometry(0.95, 36, 36); smoothHeadGeo.scale(1.18, 0.86, 0.82);
-    headGroup.add(new THREE.Mesh(smoothHeadGeo, whiteMat));
+    headGroup.add(new THREE.Mesh(smoothHeadGeo, headMat));
+    const headOutline = new THREE.Mesh(smoothHeadGeo, outlineMat); headOutline.scale.setScalar(1.045); headGroup.add(headOutline);
     const visorGeo = new THREE.SphereGeometry(0.83, 36, 36); visorGeo.scale(1.14, 0.79, 0.36);
     const visorMesh = new THREE.Mesh(visorGeo, screenMat); visorMesh.position.set(0, 0, 0.57); headGroup.add(visorMesh);
     const highlightGeo = new THREE.SphereGeometry(0.14, 16, 16); highlightGeo.scale(1.8, 0.45, 0.2);
@@ -138,16 +163,18 @@ export default function CatScene({ emotion }: { emotion: CatEmotion }) {
       earPivot.position.set(sign * 0.68, 0.60, 0.02);
       earPivot.rotation.z = sign * -0.32;
       const outerEarGeo = new THREE.SphereGeometry(0.28, 32, 32); outerEarGeo.scale(1.05, 1.25, 0.56);
-      const outerEar = new THREE.Mesh(outerEarGeo, whiteMat); outerEar.position.set(0, 0.16, -0.01);
+      const earMat = isLeft ? earLMat : earRMat;
+      const outerEar = new THREE.Mesh(outerEarGeo, earMat); outerEar.position.set(0, 0.16, -0.01);
+      const earOutline = new THREE.Mesh(outerEarGeo, outlineMat); earOutline.position.copy(outerEar.position); earOutline.scale.setScalar(1.12);
       const outerRimGeo = new THREE.TorusGeometry(0.21, 0.048, 16, 32); outerRimGeo.scale(0.95, 1.18, 0.65);
-      const outerRim = new THREE.Mesh(outerRimGeo, whiteMat); outerRim.position.set(0, 0.16, 0.085);
+      const outerRim = new THREE.Mesh(outerRimGeo, earMat); outerRim.position.set(0, 0.16, 0.085);
       const foldGeo = new THREE.SphereGeometry(0.065, 16, 16); foldGeo.scale(0.75, 1.4, 0.7);
-      const earFold = new THREE.Mesh(foldGeo, whiteMat); earFold.position.set(sign * 0.13, 0.08, 0.11); earFold.rotation.z = sign * 0.25;
+      const earFold = new THREE.Mesh(foldGeo, earMat); earFold.position.set(sign * 0.13, 0.08, 0.11); earFold.rotation.z = sign * 0.25;
       const earRingGeo = new THREE.TorusGeometry(0.25, 0.045, 16, 32); earRingGeo.rotateX(Math.PI / 2); earRingGeo.scale(1.05, 1.0, 0.65);
       const earRing = new THREE.Mesh(earRingGeo, lavenderMat); earRing.position.set(0, 0.02, 0);
       const innerEarGeo = new THREE.SphereGeometry(0.165, 24, 24); innerEarGeo.scale(0.92, 1.14, 0.32);
       const innerEar = new THREE.Mesh(innerEarGeo, earInnerMat); innerEar.position.set(0, 0.155, 0.095);
-      earPivot.add(outerEar, outerRim, earFold, earRing, innerEar);
+      earPivot.add(earOutline, outerEar, outerRim, earFold, earRing, innerEar);
       return earPivot;
     }
     leftEarPivot = createCatEar(true); rightEarPivot = createCatEar(false);
@@ -159,21 +186,25 @@ export default function CatScene({ emotion }: { emotion: CatEmotion }) {
     robotGroup.add(headGroup);
 
     const bodyGeo = new THREE.SphereGeometry(0.74, 36, 36); bodyGeo.scale(0.95, 1.12, 0.82);
-    const bodyMesh = new THREE.Mesh(bodyGeo, whiteMat); bodyMesh.position.set(0, -0.65, 0); robotGroup.add(bodyMesh);
+    const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat); bodyMesh.position.set(0, -0.65, 0); robotGroup.add(bodyMesh);
+    const bodyOutline = new THREE.Mesh(bodyGeo, outlineMat); bodyOutline.scale.setScalar(1.05); bodyMesh.add(bodyOutline); // follows the breathing
     const collarGeo = new THREE.TorusGeometry(0.56, 0.045, 16, 36); collarGeo.rotateX(Math.PI / 2.15); collarGeo.scale(0.96, 1.0, 0.85);
-    const collarMesh = new THREE.Mesh(collarGeo, lavenderMat); collarMesh.position.set(0, -0.12, 0.02); robotGroup.add(collarMesh);
+    const collarMesh = new THREE.Mesh(collarGeo, collarMat); collarMesh.position.set(0, -0.12, 0.02); robotGroup.add(collarMesh);
     const bellGroup = new THREE.Group(); bellGroup.position.set(0, -0.19, 0.52);
     const bellMesh = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 20), bellGoldMat);
-    const bellGroove = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.015, 8, 20), lavenderMat); bellGroove.position.set(0, -0.02, 0.05);
+    const bellGroove = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.015, 8, 20), collarMat); bellGroove.position.set(0, -0.02, 0.05);
     bellGroup.add(bellMesh, bellGroove); robotGroup.add(bellGroup);
 
     tailPivot = new THREE.Group(); tailPivot.position.set(0, -1.02, -0.35);
     const tailCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.22, 0.05, -0.35), new THREE.Vector3(0.55, 0.32, -0.42), new THREE.Vector3(0.75, 0.72, -0.22), new THREE.Vector3(0.62, 1.02, -0.05)]);
-    const tailMesh = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 32, 0.095, 16, false), whiteMat);
-    const tailTipMesh = new THREE.Mesh(new THREE.SphereGeometry(0.115, 20, 20), lavenderMat); tailTipMesh.position.set(0.62, 1.02, -0.05);
-    tailPivot.add(tailMesh); tailPivot.add(tailTipMesh); robotGroup.add(tailPivot);
+    const tailMesh = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 32, 0.095, 16, false), tailMat);
+    const tailTipMesh = new THREE.Mesh(new THREE.SphereGeometry(0.115, 20, 20), tipMat); tailTipMesh.position.set(0.62, 1.02, -0.05);
+    const tailOutline = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 32, 0.125, 16, false), outlineMat);
+    const tipOutline = new THREE.Mesh(tailTipMesh.geometry, outlineMat); tipOutline.position.copy(tailTipMesh.position); tipOutline.scale.setScalar(1.26);
+    tailPivot.add(tailOutline, tipOutline); tailPivot.add(tailMesh); tailPivot.add(tailTipMesh); robotGroup.add(tailPivot);
 
     function addPawPads(armMesh) {
+      const armOutline = new THREE.Mesh(armMesh.geometry, outlineMat); armOutline.scale.setScalar(1.1); armMesh.add(armOutline);
       const padGroup = new THREE.Group(); padGroup.position.set(0, -0.24, 0.16);
       const mainPadGeo = new THREE.SphereGeometry(0.075, 16, 16); mainPadGeo.scale(1.2, 0.9, 0.35);
       padGroup.add(new THREE.Mesh(mainPadGeo, earInnerMat));
@@ -185,16 +216,16 @@ export default function CatScene({ emotion }: { emotion: CatEmotion }) {
     }
     const armGeo = new THREE.SphereGeometry(0.23, 24, 24); armGeo.scale(0.85, 1.75, 0.85);
     const leftArmPivot = new THREE.Group(); leftArmPivot.position.set(0.84, -0.35, 0);
-    const leftArmMesh = new THREE.Mesh(armGeo, whiteMat); leftArmMesh.position.set(0.12, -0.25, 0); leftArmMesh.rotation.z = -0.22;
+    const leftArmMesh = new THREE.Mesh(armGeo, armMat); leftArmMesh.position.set(0.12, -0.25, 0); leftArmMesh.rotation.z = -0.22;
     addPawPads(leftArmMesh); leftArmPivot.add(leftArmMesh); robotGroup.add(leftArmPivot); leftArm = leftArmPivot;
     const rightArmPivot = new THREE.Group(); rightArmPivot.position.set(-0.84, -0.35, 0);
-    const rightArmMesh = new THREE.Mesh(armGeo, whiteMat); rightArmMesh.position.set(-0.18, -0.15, 0.08); rightArmMesh.rotation.z = 0.25;
+    const rightArmMesh = new THREE.Mesh(armGeo, armMat); rightArmMesh.position.set(-0.18, -0.15, 0.08); rightArmMesh.rotation.z = 0.25;
     addPawPads(rightArmMesh); rightArmPivot.add(rightArmMesh); robotGroup.add(rightArmPivot); rightArm = rightArmPivot;
 
     // soft glow behind the face in the face colour (fake bloom)
     const mk = (draw: (c: CanvasRenderingContext2D, n: number) => void, n = 64) => { const cv = document.createElement('canvas'); cv.width = cv.height = n; draw(cv.getContext('2d')!, n); const t = new THREE.CanvasTexture(cv); return t; };
     const glowTex = mk((c, n) => { const g = c.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(.35, 'rgba(255,255,255,.28)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, n, n); }, 128);
-    const glowMat = new THREE.SpriteMaterial({ map: glowTex, color: 0x67e8f9, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending });
+    const glowMat = new THREE.SpriteMaterial({ map: glowTex, color: idleHex, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending });
     const glow = new THREE.Sprite(glowMat); glow.scale.set(3.6, 2.5, 1); glow.position.set(0, 0.0, -0.7); headGroup.add(glow);
 
     // floating symbols: hearts, sparkles, Zz, ?, !, anger marks …
@@ -230,7 +261,7 @@ export default function CatScene({ emotion }: { emotion: CatEmotion }) {
 
     // ----- animation (12 emotions) -----
     const clock = new THREE.Clock();
-    const targetColor = new THREE.Color(), targetAntennaColor = new THREE.Color();
+    const targetColor = new THREE.Color(), featureColor = new THREE.Color(), targetAntennaColor = new THREE.Color();
     let raf = 0;
     const animate = () => {
       raf = requestAnimationFrame(animate);
@@ -242,7 +273,7 @@ export default function CatScene({ emotion }: { emotion: CatEmotion }) {
       let eyeScaleX = 1, eyeScaleY = 1, eyeRotZ = 0, eyePosY = 0.08, browScale = 0.01, browAngle = 0, browPosY = 0.25;
       let mouthArcScaleX = 1, mouthArcScaleY = 1, mouthArcRotZ = Math.PI, mouthArcPosY = -0.14, mouthOpenScaleX = 0.01, mouthOpenScaleY = 0.01, blushOpacity = 0.6;
       let rightArmZ = -0.85 + Math.sin(elapsed * 5) * 0.28, rightArmX = -0.2, leftArmZ = Math.sin(elapsed * 2) * 0.08, leftArmX = 0;
-      let faceHex = 0x67e8f9, antennaHex = 0xff7eb3;
+      let faceHex = idleHex, antennaHex = 0xff7eb3;
       const emotion = emotionRef.current;
 
       switch (emotion) {
@@ -360,7 +391,9 @@ export default function CatScene({ emotion }: { emotion: CatEmotion }) {
       rightArm.rotation.z += (rightArmZ - rightArm.rotation.z) * lerpSpeed; rightArm.rotation.x += (rightArmX - rightArm.rotation.x) * lerpSpeed;
       leftArm.rotation.z += (leftArmZ - leftArm.rotation.z) * lerpSpeed; leftArm.rotation.x += (leftArmX - leftArm.rotation.x) * lerpSpeed;
 
-      targetColor.setHex(faceHex); glowMat.color.lerp(targetColor, lerpSpeed); eyeMat.color.lerp(targetColor, lerpSpeed); mouthMat.color.lerp(targetColor, lerpSpeed);
+      targetColor.setHex(faceHex); glowMat.color.lerp(targetColor, lerpSpeed);
+      // eyes / mouth: a deep shade of the emotion colour, so they read on the light brown face
+      featureColor.copy(feature ?? targetColor); eyeMat.color.lerp(featureColor, lerpSpeed); mouthMat.color.lerp(featureColor, lerpSpeed);
       targetAntennaColor.setHex(antennaHex); antennaMat.color.lerp(targetAntennaColor, lerpSpeed); antennaMat.emissive.lerp(targetAntennaColor, lerpSpeed);
       renderer.render(scene, camera);
     };
@@ -371,10 +404,12 @@ export default function CatScene({ emotion }: { emotion: CatEmotion }) {
       ro.disconnect();
       window.removeEventListener('pointermove', onMove);
       scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose()); });
-      Object.values(symTex).forEach((t) => t.dispose()); glowTex.dispose(); envRT.dispose();
+      Object.values(symTex).forEach((t) => t.dispose()); glowTex.dispose(); coatTex.forEach((t) => t.dispose()); envRT.dispose();
       renderer.dispose();
+      renderer.forceContextLoss(); // a theme change rebuilds the scene on a new canvas: free the old WebGL context now
     };
-  }, []);
+  }, [th]);
 
-  return <canvas ref={canvasRef} className="block h-full w-full" />;
+  // a new canvas per theme: reusing the canvas of a disposed renderer left the cat blank (white) until a reload
+  return <canvas key={th.key} ref={canvasRef} className="block h-full w-full" />;
 }
