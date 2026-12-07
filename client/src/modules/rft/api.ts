@@ -13,7 +13,16 @@ export interface LineRow { id: number; name: string; typeId: number | null; type
 
 export const KIND_LABEL: Record<SourceKind, string> = { ir_line: 'IR QC Line (NRFT PF1/PF2)', ir_wh: 'IR ปิดฉลาก / Load (WH)', sap: 'Quantity SAP', daily: 'ยอดผลิตรายวัน (F3PFPF06)' };
 
+export interface PlanItem { file: string; kind: SourceKind; targetFile: string | null; sheetId: string | null; report: FileReport; error?: string; rows: { rowNo: number; values: Record<string, unknown> }[]; duplicates: number; unresolvedLines: string[] }
+
 export const rftApi = {
+  importPlan: (files: File[], kind?: SourceKind) => {
+    const f = new FormData();
+    if (kind) f.append('kind', kind);
+    files.forEach((x) => f.append('files', x));
+    return post<{ items: PlanItem[] }>('/rft/import-plan', f, { timeout: 300_000 });
+  },
+  importRows: (sheetId: string, rows: PlanItem['rows']) => post<{ inserted?: number }>(`/sheets/${sheetId}/rows/import`, { rows, skipInvalid: true }, { timeout: 300_000 }),
   check: (files: File[], kind?: SourceKind) => {
     const f = new FormData();
     if (kind) f.append('kind', kind);

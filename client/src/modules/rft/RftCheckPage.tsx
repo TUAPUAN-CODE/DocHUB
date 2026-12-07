@@ -6,7 +6,7 @@ import { Select } from '@/components/ui/Inputs';
 import { PageHeader } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
 import { toast } from '@/store/ui';
-import { CoverageRow, FileReport, Issue, KIND_LABEL, LineRow, rftApi, Severity, SourceKind } from './api';
+import { CoverageRow, PlanItem, FileReport, Issue, KIND_LABEL, LineRow, rftApi, Severity, SourceKind } from './api';
 
 const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 const SEV: Record<Severity, { label: string; cls: string; icon: JSX.Element }> = {
@@ -104,6 +104,8 @@ function CoverageTable({ rows, onPick }: { rows: CoverageRow[]; onPick: (file: s
  */
 export default function RftCheckPage() {
   const input = useRef<HTMLInputElement>(null);
+  const imp = useRef<HTMLInputElement>(null);
+  const [done, setDone] = useState<{ item: PlanItem; added: number; failed: number }[]>([]);
   const [kind, setKind] = useState<SourceKind | ''>('');
   const [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState(false);
@@ -127,6 +129,26 @@ export default function RftCheckPage() {
     setBusy(true);
     try { const r = await rftApi.check(ok, kind || undefined); setFresh(r.reports); setPick(null); await load(year); }
     catch (e) { toast.error(apiError(e).message, 'ตรวจไฟล์ไม่สำเร็จ'); } finally { setBusy(false); }
+  };
+  const importFiles = async (files: File[]) => {
+    const ok = files.filter((f) => /\.xlsx?$/i.test(f.name));
+    if (!ok.length) return void toast.error('ต้องเป็นไฟล์ Excel (.xlsx)');
+    setBusy(true);
+    try {
+      const plan = await rftApi.importPlan(ok, kind || undefined);
+      const out: { item: PlanItem; added: number; failed: number }[] = [];
+      for (const item of plan.items) {
+        let added = 0, failed = 0;
+        if (!item.error && item.sheetId) {
+          for (let i = 0; i < item.rows.length; i += 400) {
+            const chunk = item.rows.slice(i, i + 400);
+            try { await rftApi.importRows(item.sheetId, chunk); added += chunk.length; } catch (e) { failed += chunk.length; toast.error(apiError(e).message, `นำเข้า ${item.file} ไม่สำเร็จบางส่วน`); }
+          }
+        }
+        out.push({ item, added, failed });
+      }
+      setDone(out); setFresh(plan.items.map((x) => x.report)); await load(year);
+    } catch (e) { toast.error(apiError(e).message, 'นำเข้าไม่สำเร็จ'); } finally { setBusy(false); }
   };
   const checkData = async () => {
     setBusy(true);
@@ -166,8 +188,26 @@ export default function RftCheckPage() {
           <input ref={input} type="file" accept=".xlsx,.xls" multiple hidden onChange={(e) => { void run([...(e.target.files ?? [])]); e.target.value = ''; }} />
           <div className="text-xs text-muted">NRFT2026-11-PF1.xlsx · IR-PD2026-11-….xlsx · NRFT2026-11-WH.xlsx · Product Quantity2026-11-SAP.xlsx</div>
         </div>
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line p-3 text-sm">
+          <div className="min-w-0 flex-1">นำเข้าไฟล์เข้า DocHUB: ระบบอ่าน แปลงชื่อไลน์ ตัดแถวซ้ำ แล้วเพิ่มลงชีตของเดือนนั้น (ต้องรัน buildRft.ts ของปีนั้นแล้ว)</div>
+          <Button loading={busy} variant="secondary" icon={<UploadCloud className="h-4 w-4" />} onClick={() => imp.current?.click()}>เลือกไฟล์เพื่อนำเข้า</Button>
+          <input ref={imp} type="file" accept=".xlsx,.xls" multiple hidden onChange={(e) => { void importFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
+        </div>
         </div>
       </details>
+
+      {done.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-base font-semibold">ผลการนำเข้า</h2>
+          {done.map(({ item, added, failed }) => (
+            <div key={item.file} className={cn('rounded-xl border p-3 text-sm', item.error || failed ? 'border-red-300 bg-red-50 text-red-800' : 'border-emerald-300 bg-emerald-50 text-emerald-900')}>
+              <div className="break-all font-medium">{item.file}{item.targetFile && <> → {item.targetFile}</>}</div>
+              {item.error ? <div>{item.error}</div> : <div>เพิ่ม {added.toLocaleString()} แถว · ข้ามแถวซ้ำ {item.duplicates.toLocaleString()}{failed > 0 && <> · ไม่สำเร็จ {failed.toLocaleString()}</>}</div>}
+              {item.unresolvedLines.length > 0 && <div className="mt-1 text-xs">ไลน์ที่ระบบไม่รู้จัก (เว้นว่างไว้ และจดชื่อเดิมในหมายเหตุนำเข้า): {item.unresolvedLines.join(', ')}</div>}
+            </div>
+          ))}
+        </section>
+      )}
 
       {fresh.length > 0 && (
         <section className="space-y-2">
