@@ -38,6 +38,8 @@ export const PAGES: PageDef[] = [
   { key: 'connectors', label: 'ดึงข้อมูลจากลิงก์/API', kind: 'page', defaults: BUILDERS, floor: 'master' },
   { key: 'apps', label: 'Application', kind: 'page', defaults: ALL, always: true, hint: 'ไอคอนแอป: แดชบอร์ดทุกอัน · แผนผลิต · แอปที่ Admin เพิ่ม — ทุก role เห็นเสมอ' },
   { key: 'inkcodePlan', label: 'นำเข้าแผนผลิต (InkCode)', kind: 'page', defaults: BUILDERS, floor: 'master', notInNav: true, hint: 'เปิดจากแอป แผนผลิต ในหน้า Application' },
+  { key: 'rftCheck', label: 'ตรวจข้อมูล RFT', kind: 'page', defaults: BUILDERS, floor: 'master', notInNav: true, hint: 'เปิดจากแอป ตรวจข้อมูล RFT ในหน้า Application — บอกว่าไฟล์/ชีต/คอลัมน์/ไลน์ไหนมีปัญหา' },
+  { key: 'rftReport', label: 'RFT Report ITC-SK', kind: 'page', defaults: BUILDERS, floor: 'master', notInNav: true, hint: 'หน้ารายงาน %RFT (Can/Cup/Pouch/Spout/Sachet, PF1-2, WH, ITC-SK, รายวัน) และโหมด Present' },
   { key: 'search', label: 'Search', kind: 'page', defaults: ALL },
   { key: 'dashboards', label: 'แดชบอร์ด', kind: 'page', defaults: ALL, notInNav: true, hint: 'แดชบอร์ดแต่ละอันเป็นแอปในหน้า Application' },
   { key: 'guide', label: 'คู่มือ', kind: 'page', defaults: ALL },

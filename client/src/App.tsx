@@ -28,6 +28,8 @@ const PdfDesignerPage = lazy(() => import('@/pages/PdfDesignerPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 const ConnectorsPage = lazy(() => import('@/modules/connectors/ConnectorsPage'));
 const AutoPlanPage = lazy(() => import('@/modules/inkcode/AutoPlanPage'));
+const RftCheckPage = lazy(() => import('@/modules/rft/RftCheckPage'));
+const RftReportPage = lazy(() => import('@/modules/rft/RftReportPage'));
 const TracebackPage = lazy(() => import('@/pages/TracebackPage'));
 const DevicesPage = lazy(() => import('@/pages/DevicesPage'));
 const GuidePage = lazy(() => import('@/modules/guide/GuidePage'));
@@ -117,6 +119,8 @@ export default function App() {
           <Route path="connectors" element={<RequirePage page="connectors"><ConnectorsPage /></RequirePage>} />
           <Route path="traceback" element={<RequirePage page="search"><TracebackPage /></RequirePage>} />
           <Route path="devices" element={<RequirePage page="devices"><DevicesPage /></RequirePage>} />
+          <Route path="rft/report" element={<RequirePage page="rftReport"><RftReportPage /></RequirePage>} />
+          <Route path="rft/check" element={<RequirePage page="rftCheck"><RftCheckPage /></RequirePage>} />
           <Route path="inkcode/plan" element={<RequirePage page="inkcodePlan"><AutoPlanPage /></RequirePage>} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="monitor" element={<RequirePage page="monitor"><MonitorPage /></RequirePage>} />

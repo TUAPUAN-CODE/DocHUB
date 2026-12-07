@@ -22,6 +22,8 @@ router.use('/apps', requirePage('apps'));
 
 const PAGE_APPS: { key: string; name: string; to: string; color: string; description: string }[] = [
   { key: 'inkcodePlan', name: 'แผนผลิต', to: '/inkcode/plan', color: '#16A34A', description: 'นำเข้าแผนผลิตประจำวัน → ใบออกโค้ด InkCode' },
+  { key: 'rftCheck', name: 'ตรวจข้อมูล RFT', to: '/rft/check', color: '#0EA5E9', description: 'ตรวจไฟล์ Excel ของ RFT Report — ไฟล์/ชีต/คอลัมน์/ไลน์ไหนอ่านไม่ได้ เดือนไหนขาดไฟล์' },
+  { key: 'rftReport', name: 'RFT Report ITC-SK', to: '/rft/report', color: '#16A34A', description: 'รายงาน %RFT รายเดือน/รายวัน แยก Can Cup Pouch Spout Sachet, PF1-2, WH และโหมด Present' },
 ];
 
 interface AppRow {
