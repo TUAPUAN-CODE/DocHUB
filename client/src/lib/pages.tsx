@@ -28,6 +28,7 @@ export const NAV: NavPage[] = [
   { key: 'connectors', to: '/connectors', label: 'ดึงข้อมูลจากลิงก์/API', icon: <Database className={i} /> },
   { key: 'inkcodePlan', to: '/inkcode/plan', label: 'นำเข้าแผนผลิต', icon: <FileSpreadsheet className={i} />, notInNav: true },
   { key: 'rftCheck', to: '/rft/check', label: 'ตรวจข้อมูล RFT', icon: <ShieldCheck className={i} />, notInNav: true },
+  { key: 'rftReport', to: '/rft/report', label: 'RFT Report ITC-SK', icon: <LayoutDashboard className={i} />, notInNav: true },
   { key: 'search', to: '/traceback', label: 'Search', icon: <Search className={i} /> },
   { key: 'dashboards', to: '/dashboards', label: 'แดชบอร์ด', icon: <LayoutDashboard className={i} />, notInNav: true },
   { key: 'guide', to: '/guide', label: 'คู่มือ', icon: <BookOpen className={i} /> },
@@ -38,8 +39,8 @@ const ALL = ['home', 'news', 'browse', 'apps', 'requests', 'trash', 'search', 'd
 /** used only until the server says (same defaults as the server registry) */
 const DEFAULTS: Record<Role, string[]> = {
   viewer: ALL, user: ALL,
-  master: [...ALL, 'audit', 'devices', 'connectors', 'inkcodePlan', 'rftCheck'],
-  admin: [...ALL, 'audit', 'devices', 'connectors', 'inkcodePlan', 'rftCheck', 'users', 'monitor', 'ai', 'permissions'],
+  master: [...ALL, 'audit', 'devices', 'connectors', 'inkcodePlan', 'rftCheck', 'rftReport'],
+  admin: [...ALL, 'audit', 'devices', 'connectors', 'inkcodePlan', 'rftCheck', 'rftReport', 'users', 'monitor', 'ai', 'permissions'],
   root: [...NAV.map((n) => n.key), 'ai'],
 };
 const ALWAYS = ['settings'];

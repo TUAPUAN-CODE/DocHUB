@@ -67,7 +67,10 @@ const find = (r, code) => r.issues.find((i) => i.code === code);
     strict_1.default.equal(lines.resolve('Sachet').line?.name, 'Pouch Sachet'); // short names used in the IR logs
     strict_1.default.equal(lines.resolve('SPOUT2').line?.name, 'Pouch Spout 2');
     strict_1.default.equal(lines.resolve('Spout').how, 'group');
-    strict_1.default.equal(lines.resolve('Spout').pkg, 'Pouch');
+    strict_1.default.equal(lines.resolve('Spout').pkg, 'Spout');
+    strict_1.default.equal(lines.resolve('Sachet').pkg, 'Sachet');
+    strict_1.default.equal(lines.resolve('Big Spout').pkg, 'Spout');
+    strict_1.default.equal(lines.resolve('Auto A').pkg, 'Pouch');
     strict_1.default.equal(lines.resolve('FREEZE DRY').line?.name, 'FD');
     strict_1.default.equal(lines.resolve('FD').pkg, 'Pouch'); // Freeze Dry counts as Pouch
     strict_1.default.equal(lines.resolve('Dollop').pkg, 'Pouch');

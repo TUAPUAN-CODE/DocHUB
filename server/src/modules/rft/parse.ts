@@ -80,7 +80,7 @@ export function parseIrLineRows(rows: unknown[][], pkgTable?: Record<string, str
   const out: IrLineRow[] = [];
   for (const [ri, r] of rows.slice(h + 1).entries()) {
     const row = h + 1 + ri;
-    const irNo = text(pick(r, col, 'หมายเลข IR'));
+    const irNo = text(pick(r, col, 'หมายเลข IR')) ?? text(pick(r, col, 'หมายเลข IR เดิม'));
     const nrft = normYN(pick(r, col, 'NRFT?'));
     if (!irNo && !nrft) continue;                   // blank / sub-header line
     const code = text(pick(r, col, 'โค๊ตผลิตภัณฑ์*', 'โค๊ตผลิตภัณฑ์'));
@@ -147,7 +147,7 @@ export function parseSapRows(rows: unknown[][], pkgTable?: Record<string, string
 
 /** yyyy / MM of an NRFT-style file name (NRFT2026-10-PF1.xlsx, NRFT24-2-PF2 01-29 Feb.xlsx, Product Quantity2026-11-SAP.xlsx, IR-PD2025-09-…) */
 export function periodOfFileName(name: string): { year: number; month: number } | null {
-  const m = /(?:NRFT|Quantity|IR-PD|IR\s*ปิดฉลาก|IR\s*Load)\s*(\d{2,4})-(\d{1,2})(?!\d)/i.exec(name);
+  const m = /(?:NRFT|Quantity|IR-PD|IR\s*ปิดฉลาก|IR\s*Load|ยอดผลิตรายวัน)\s*(\d{2,4})-(\d{1,2})(?!\d)/i.exec(name);
   if (!m) return null;
   const y = m[1].length === 2 ? 2000 + +m[1] : +m[1];
   const mo = +m[2];

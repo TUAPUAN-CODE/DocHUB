@@ -67,3 +67,51 @@ test('%RFT = 1 - (NRFT PD + NRFT label) / production, by plant and month', () =>
   assert.deepEqual(day.map((d) => [d.bucket, d.production, d.nrftTotal]), [['2026-11-02', 1000, 20], ['2026-11-03', 1000, 30]]);
   assert.equal(rftSeries(prod, pd, label, load, 'month')[0].production, 2500);
 });
+
+import { dateOfDailyName, parseDaily } from './daily';
+test('daily file: date of the file name, rows of a block, QC IT skipped, volume = รับเข้าสโตร์', () => {
+  assert.equal(dateOfDailyName('F3PFPF06-02-11-26 DS.xlsx'), '2026-11-02');
+  assert.equal(dateOfDailyName('F3PFPF01 02-11-26    NS.xlsx'), '2026-11-02');
+  const rows = [
+    ['F3PFPF06-2'], ['DAILY SUMMARY'],
+    [null, null, null, null, null, null, null, null, null, null, null, null, null, null, 'กะ (SHIFT) : __', null, 'NS'],
+    [null, null, null, null, null, null, null, null, null, null, null, null, null, null, 'วันที่ (DATE) : __', null, '02.11.2026'],
+    ['โค๊ต', 'รายละเอียด', 'LINE', null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 'Production Order'], [null, null, null, null, '(CAN IN PUT)'],
+    ['6303 CTC', 'INK CODE', '1', '3.7', 46487, null, null, null, null, null, null, null, null, null, null, null, null, 46346, null, null, '2-1000154'],
+    ['M248', 'QC IT', null, null, 6],
+    ['x', 'INK', 'Y', null, '-', null],
+  ];
+  const r = parseDaily([{ name: 'CUP', rows }, { name: 'PO', rows: [['a']] }], 'F3PFPF01 03-11-26 NS.xlsx');
+  assert.equal(r.rows.length, 1);
+  assert.deepEqual([r.rows[0].date, r.rows[0].shift, r.rows[0].received, r.rows[0].toWarehouse, r.rows[0].order], ['2026-11-03', 'NS', 46487, 46346, '2-1000154']);
+  assert.ok(r.problems.some((p) => /ไม่ตรงกับ/.test(p.message)));
+  assert.equal(r.sheets.find((s) => s.name === 'PO')!.used, false);
+});
+
+import { buildReport, Inputs } from './report';
+import { DEFAULT_LINES, LineRegistry } from './lines';
+test('buildReport: production from SAP or daily, NRFT by plant/pkg, WH, targets', () => {
+  const pd = { row: 1, nrft: 'Y', docCode: null, market: null, irNo: null, plant: null, prodDate: '2026-11-03', prodShift: null, reportDate: '2026-11-03', reportShift: null, checkpoint: null, productCode: null, shotCode: null, holdQty: null, nrftQty: 100, line: 'Can P', problem: 'รอยบุบ', detail: null, cause: null, status: null, pkg: null } as const;
+  const label = { row: 1, nrft: 'Y', plant: null, reportDate: '2026-11-04', reportShift: null, packingLine: null, order: null, batch: null, prodDate: null, prodShift: null, pkgText: null, productCode: null, line: 'Can P', customer: null, brand: null, problem: 'ฉลากเบี้ยว', detail: null, rework: 50, disposition: null, irNo: null, pkg: null } as const;
+  const load = { ...label, reportDate: '2026-11-05', rework: 30 } as const;
+  const inp: Inputs = {
+    pd: [pd], label: [label], load: [load],
+    sap: [{ postingDate: '2026-11-03', plant: 'PF2', pkg: 'Can', quantity: 10000 } as any],
+    daily: [{ row: 1, date: '2026-11-03', shift: 'DS', sheet: 'CAN', lineRaw: 'Can P', code: null, description: null, order: null, received: 5000, toWarehouse: null }],
+    targets: { 2026: 0.98 },
+  };
+  const lines = new LineRegistry(DEFAULT_LINES);
+  const sap = buildReport(inp, lines, { source: 'sap', year: 2026, month: 11 });
+  assert.equal(sap.kpi.all.production, 10000);
+  assert.equal(sap.kpi.all.nrftTotal, 150);
+  assert.ok(Math.abs(sap.kpi.all.rftPct! - 0.985) < 1e-9);
+  assert.ok(Math.abs(sap.kpi.all.rftWhPct! - 0.997) < 1e-9);
+  assert.equal(sap.kpi['PF2|Can'].nrftTotal, 150);
+  assert.equal(sap.kpi.PF1.nrftTotal, 0);
+  assert.equal(sap.targets[2026], 0.98);
+  assert.equal(sap.problemsPd.all[0].problem, 'รอยบุบ');
+  const day = buildReport(inp, lines, { source: 'daily', year: 2026, month: 11 });
+  assert.equal(day.kpi.all.production, 5000);
+  assert.ok(Math.abs(day.kpi.all.rftPct! - 0.97) < 1e-9);
+  assert.equal(day.daily.all.find((p) => p.bucket === '2026-11-03')!.production, 5000);
+});

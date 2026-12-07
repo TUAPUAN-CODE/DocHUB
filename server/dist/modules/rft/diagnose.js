@@ -5,7 +5,7 @@ exports.checkFile = checkFile;
 exports.checkSheets = checkSheets;
 exports.coverage = coverage;
 const parse_1 = require("./parse");
-exports.SOURCE_LABEL = { ir_line: 'IR QC Line (NRFT PF1/PF2)', ir_wh: 'IR QC ปิดฉลาก / Load (WH)', sap: 'Quantity SAP' };
+exports.SOURCE_LABEL = { ir_line: 'IR QC Line (NRFT PF1/PF2)', ir_wh: 'IR QC ปิดฉลาก / Load (WH)', sap: 'Quantity SAP', daily: 'ยอดผลิตรายวัน (PF1/PF2)' };
 const MAX_EXAMPLES = 5;
 class Diag {
     constructor(sheet) {
@@ -33,6 +33,7 @@ const LAYOUT = {
     ir_line: { must: ['หมายเลข IR', 'วันผลิต'], want: ['NRFT?', 'โรง', 'กะผลิต', 'วันรายงาน', 'โค๊ตผลิตภัณฑ์', 'จำนวน', 'ไลน์'] },
     ir_wh: { must: ['จำนวน Rework', 'หมายเลข IR#'], want: ['NRFT?', 'โรงผลิต', 'วันที่ออกรายงาน', 'โค๊ตผลิตภัณฑ์', 'ไลน์ผลิต', 'วันผลิต'] },
     sap: { must: ['Posting Date', 'Material', 'Quantity'], want: ['Plant', 'PKG', 'digit 6 (Line)', 'Shift', 'Order'] },
+    daily: { must: ['วันที่', 'รับเข้าสโตร์'], want: ['กะ', 'ไลน์', 'โค้ด', 'Production Order'] },
 };
 const monthOf = (iso) => (iso ? +iso.slice(5, 7) : null);
 const yearOf = (iso) => (iso ? +iso.slice(0, 4) : null);
@@ -113,7 +114,7 @@ function checkSheets(sheets, fileName, kind, opts) {
         d.add('warn', `col_${c}`, `ไม่พบคอลัมน์ "${c}"`, { column: c, hint: 'ค่าของคอลัมน์นี้จะว่างทั้งไฟล์ — ตรวจว่าหัวคอลัมน์ไม่ถูกเปลี่ยนชื่อ' });
     const xl = (r) => sheet.firstRow + r + 1; // Excel row number
     let first = h.row + 1;
-    if (kind !== 'sap') { // a 2nd header line under the header ("กันของ" / "(NRFT)") is not data
+    if (kind === 'ir_line' || kind === 'ir_wh') { // a 2nd header line under the header ("กันของ" / "(NRFT)") is not data
         const idI = [...h.col.entries()].find(([k]) => k.includes((0, parse_1.key)(LAYOUT[kind].must[1])))?.[1];
         const r0 = sheet.rows[first];
         if (r0 && idI !== undefined && (r0[idI] === null || String(r0[idI]).trim() === ''))
@@ -126,6 +127,8 @@ function checkSheets(sheets, fileName, kind, opts) {
             checkIrLine((0, parse_1.parseIrLineRows)(sheet.rows, opts.pkgTable), rep, d, opts, xl, sheet.rows, h);
         else if (kind === 'ir_wh')
             checkIrWh((0, parse_1.parseIrWhRows)(sheet.rows, opts.pkgTable), rep, d, opts, xl, sheet.rows, h);
+        else if (kind === 'daily')
+            checkDaily(rep, d, opts, xl, sheet.rows, h, first);
         else
             checkSap((0, parse_1.parseSapRows)(sheet.rows, opts.pkgTable), rep, d, opts, xl, sheet.rows, h);
     }
@@ -133,7 +136,7 @@ function checkSheets(sheets, fileName, kind, opts) {
         d.add('error', 'parse_failed', 'อ่านข้อมูลในชีตไม่สำเร็จ', { hint: 'แจ้งผู้ดูแลระบบพร้อมไฟล์นี้', value: e.message });
     }
     rep.rowsSkipped = Math.max(0, rep.rowsRead - rep.rowsKept);
-    if (kind !== 'sap' && rep.rowsSkipped > 0) { // rows the importer leaves out, one by one (SAP lists its own reasons)
+    if ((kind === 'ir_line' || kind === 'ir_wh') && rep.rowsSkipped > 0) { // rows the importer leaves out, one by one (SAP lists its own reasons)
         const kept = new Set(kind === 'ir_line' ? (0, parse_1.parseIrLineRows)(sheet.rows).map((r) => r.row) : (0, parse_1.parseIrWhRows)(sheet.rows).map((r) => r.row));
         for (let i = first; i < sheet.rows.length; i++) {
             if (kept.has(i) || !sheet.rows[i].some((c) => c !== null && String(c).trim() !== ''))
@@ -225,6 +228,32 @@ function checkIrWh(rows, rep, d, opts, xl, raw, h) {
         common(d, rep, opts, { row: r.row, xl, date: r.reportDate, dateLabel: 'วันที่ออกรายงาน', plant: r.plant, pkg: r.pkg, code: r.productCode, line: r.line });
     }
 }
+function checkDaily(rep, d, opts, xl, raw, h, first) {
+    for (let i = first; i < raw.length; i++) {
+        const r = raw[i];
+        if (!r.some((c) => c !== null && String(c).trim() !== ''))
+            continue;
+        rep.rowsKept++;
+        const date = (0, parse_1.toIsoDate)((0, parse_1.pick)(r, h.col, 'วันที่'));
+        const qty = (0, parse_1.pick)(r, h.col, 'รับเข้าสโตร์');
+        const line = rawText((0, parse_1.pick)(r, h.col, 'ไลน์'));
+        if (!date)
+            d.add('warn', 'daily_date', 'วันที่ว่างหรืออ่านไม่ได้ — ไม่นับในยอดผลิตรายวัน', { column: 'วันที่', row: xl(i), value: rawText((0, parse_1.pick)(r, h.col, 'วันที่')) || '(ว่าง)' });
+        else if (rep.period && (yearOf(date) !== rep.period.year || monthOf(date) !== rep.period.month))
+            d.add('info', 'daily_month', 'วันที่อยู่นอกเดือนของไฟล์', { row: xl(i), value: date });
+        if (typeof qty !== 'number' || !Number.isFinite(qty))
+            d.add('warn', 'daily_qty', 'รับเข้าสโตร์ ไม่ใช่ตัวเลข — ไม่นับ', { column: 'รับเข้าสโตร์', row: xl(i), value: rawText(qty) || '(ว่าง)' });
+        else if (qty < 0)
+            d.add('warn', 'qty_negative', 'รับเข้าสโตร์ ติดลบ', { row: xl(i), value: qty });
+        if (!line)
+            d.add('warn', 'line_empty', 'ไม่ได้เลือกไลน์ — ไม่รู้ประเภท/โรง จึงไม่นับในรายประเภท/รายโรง (ดูหมายเหตุนำเข้าว่าไลน์เดิมคืออะไร)', { column: 'ไลน์', row: xl(i), value: rawText((0, parse_1.pick)(r, h.col, 'หมายเหตุนำเข้า')) });
+        else {
+            const lr = opts.lines.resolve(line);
+            if (lr.line && !lr.plant)
+                d.add('info', 'line_no_plant', `ไลน์ "${lr.line.name}" ยังไม่ได้ระบุโรง`, { group: lr.line.name, hint: 'ใส่โรงของไลน์นี้ในชีต "ไลน์"' });
+        }
+    }
+}
 function checkSap(rows, rep, d, opts, xl, raw, h) {
     rep.rowsKept = rows.length;
     // rows the parser dropped, with the reason
@@ -254,6 +283,7 @@ exports.COVERAGE_ROWS = [
     { key: 'label', label: 'ปิดฉลาก (IR-PD)', kind: 'ir_wh', family: 'label' },
     { key: 'load', label: 'Load (NRFT-WH)', kind: 'ir_wh', family: 'load' },
     { key: 'sap', label: 'Quantity SAP', kind: 'sap' },
+    { key: 'daily', label: 'ยอดผลิตรายวัน', kind: 'daily' },
 ];
 const whFamily = (file) => (/IR-PD|ปิดฉลาก/i.test(file) ? 'label' : 'load');
 exports.whFamily = whFamily;

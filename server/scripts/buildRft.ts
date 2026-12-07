@@ -7,13 +7,14 @@
  *   RFT Report ITC-SK / WH Load / <ปี> / <เดือน> / IR ปิดฉลาก <ปี>-<MM> , IR Load <ปี>-<MM>    (ชีต IR QC ปิดฉลาก / IR QC Load)
  *   RFT Report ITC-SK / WH Load / <ปี> / สรุป WH <ปี>                              (ชีต รวมปิดฉลาก / รวม Load)
  *   RFT Report ITC-SK / Quantity SAP / <ปี> / <เดือน> / Product Quantity <ปี>-<MM> SAP     (ชีต SAP)
+ *   RFT Report ITC-SK / ยอดผลิตรายวัน / <ปี> / <เดือน> / ยอดผลิตรายวัน <ปี>-<MM>              (ชีต ยอดผลิตรายวัน)
  *
  * Safe to run again: what exists is skipped, nothing is deleted or overwritten. Data entry only — no company data is written except the
  * start-up settings (line list, PKG digits, IR prefixes, targets), which the factory edits in "RFT ตั้งค่า" afterwards.
  *
  *   DOCHUB_URL=http://host:4000/api DOCHUB_USER=<admin> DOCHUB_PASSWORD=… npx ts-node --transpile-only scripts/buildRft.ts [--from 2026] [--to 2026] [--dry]
  */
-import { AREAS, ColSpec, IR_LINE_COLS, IR_WH_COLS, SAP_COLS, SETTINGS_SHEETS } from '../src/modules/rft/columns';
+import { AREAS, ColSpec, IR_LINE_COLS, DAILY_COLS, IR_WH_COLS, SAP_COLS, SETTINGS_SHEETS } from '../src/modules/rft/columns';
 import { RFT_NAMES } from '../src/modules/rft/model';
 
 const API = (process.env.DOCHUB_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
@@ -66,7 +67,7 @@ async function file(folderId: string, name: string, sheetName: string, cols: Col
 
 async function main() {
   if (!Number.isInteger(FROM) || !Number.isInteger(TO) || FROM > TO || FROM < 2000 || TO > 2100) throw new Error('--from / --to ไม่ถูกต้อง');
-  if (DRY) { console.log(`[dry] ${RFT_NAMES.root} › ตั้งค่า + PF1/PF2 (NRFT) + WH Load (2 ไฟล์/เดือน) + Quantity SAP × ปี ${FROM}–${TO} × 12 เดือน = ${(TO - FROM + 1) * 12 * 5} ไฟล์ + ไฟล์สรุปปี`); return; }
+  if (DRY) { console.log(`[dry] ${RFT_NAMES.root} › ตั้งค่า + PF1/PF2 (NRFT) + WH Load (2 ไฟล์/เดือน) + Quantity SAP + ยอดผลิตรายวัน × ปี ${FROM}–${TO} × 12 เดือน = ${(TO - FROM + 1) * 12 * 6} ไฟล์ + ไฟล์สรุปปี`); return; }
   const u = process.env.DOCHUB_USER, p = process.env.DOCHUB_PASSWORD;
   if (!u || !p) throw new Error('ตั้ง DOCHUB_USER และ DOCHUB_PASSWORD (บัญชี master/admin)');
   token = (await call('POST', '/auth/login', { username: u, password: p })).accessToken;
@@ -130,7 +131,13 @@ async function main() {
       const sf = await folder(sapY, MONTHS[m - 1]);
       await file(sf, `Product Quantity ${y}-${pad(m)} SAP`, 'SAP', SAP_COLS, null, `ยอดผลิตจาก SAP ${y}-${pad(m)} — หัวคอลัมน์ตรงกับ Product Quantity${y}-${pad(m)}-SAP.xlsx`);
     }
-    console.log(`✓ WH Load / Quantity SAP ${y}`);
+    // daily production (F3PFPF01 / F3PFPF06 of PF1 + PF2): one file per month, one row per product per line per day
+    const dl = await folder(root, 'ยอดผลิตรายวัน'), dlY = await folder(dl, String(y));
+    for (let m = 1; m <= 12; m++) {
+      const mf = await folder(dlY, MONTHS[m - 1]);
+      await file(mf, `ยอดผลิตรายวัน ${y}-${pad(m)}`, 'ยอดผลิตรายวัน', DAILY_COLS, resolve, `ยอดผลิตรายวัน ${y}-${pad(m)} — รับเข้าสโตร์ (CAN IN PUT) จากไฟล์ F3PFPF06 / F3PFPF01 ของ PF1 และ PF2`);
+    }
+    console.log(`✓ WH Load / Quantity SAP / ยอดผลิตรายวัน ${y}`);
   }
   void AREAS;
 }

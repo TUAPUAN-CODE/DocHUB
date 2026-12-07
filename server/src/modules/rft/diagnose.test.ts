@@ -28,7 +28,10 @@ test('line names: any spelling reaches the registered line, typos are suggested,
   assert.equal(lines.resolve('Sachet').line?.name, 'Pouch Sachet');   // short names used in the IR logs
   assert.equal(lines.resolve('SPOUT2').line?.name, 'Pouch Spout 2');
   assert.equal(lines.resolve('Spout').how, 'group');
-  assert.equal(lines.resolve('Spout').pkg, 'Pouch');
+  assert.equal(lines.resolve('Spout').pkg, 'Spout');
+  assert.equal(lines.resolve('Sachet').pkg, 'Sachet');
+  assert.equal(lines.resolve('Big Spout').pkg, 'Spout');
+  assert.equal(lines.resolve('Auto A').pkg, 'Pouch');
   assert.equal(lines.resolve('FREEZE DRY').line?.name, 'FD');
   assert.equal(lines.resolve('FD').pkg, 'Pouch');                     // Freeze Dry counts as Pouch
   assert.equal(lines.resolve('Dollop').pkg, 'Pouch');

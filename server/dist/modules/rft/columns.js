@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SETTINGS_SHEETS = exports.SAP_COLS = exports.IR_WH_COLS = exports.IR_LINE_COLS = exports.AREAS = void 0;
+exports.DAILY_COLS = exports.SETTINGS_SHEETS = exports.SAP_COLS = exports.IR_WH_COLS = exports.IR_LINE_COLS = exports.AREAS = void 0;
 const model_1 = require("./model");
 const lines_1 = require("./lines");
 const YN = ['Y', 'N'], SHIFT = ['DS', 'NS'], PLANT = ['PF1', 'PF2'];
@@ -8,7 +8,7 @@ const LINE_LOOKUP = { sheet: 'ไลน์', column: 'ชื่อไลน์' 
 /** the 5 areas where an IR is raised (the "จุดตรวจสอบ" column) */
 exports.AREAS = ['Seal', 'Seam', 'Store', 'Retort', 'Packing'];
 exports.IR_LINE_COLS = [
-    { name: 'SPR?', dataType: 'select', width: 70, options: YN },
+    { name: 'SPR?', dataType: 'varchar', width: 70 },
     { name: 'NRFT?', dataType: 'select', width: 80, options: YN, required: true, description: 'Y = นับเป็น NRFT' },
     { name: 'รหัสเอกสาร', dataType: 'varchar', width: 100 },
     { name: 'ตลาด', dataType: 'varchar', width: 80 },
@@ -18,7 +18,7 @@ exports.IR_LINE_COLS = [
     { name: 'กะผลิต', dataType: 'select', width: 80, options: SHIFT, autoFill: 'shift' },
     { name: 'วันรายงาน', dataType: 'date', width: 120, required: true, autoFill: 'today', description: 'วันที่ในเลข IR (yymmdd) มาจากวันนี้' },
     { name: 'กะรายงาน', dataType: 'select', width: 80, options: SHIFT, autoFill: 'shift' },
-    { name: 'จุดตรวจสอบ', dataType: 'select', width: 110, options: exports.AREAS },
+    { name: 'จุดตรวจสอบ', dataType: 'varchar', width: 110, description: 'Seal / Seam / Store / Retort / Packing' },
     { name: 'โค๊ตผลิตภัณฑ์*', dataType: 'varchar', width: 190 },
     { name: 'Shot Code', dataType: 'varchar', width: 110 },
     { name: 'จำนวน กันของ', dataType: 'int', width: 110 },
@@ -34,7 +34,9 @@ exports.IR_LINE_COLS = [
     { name: 'ผู้บันทึก', dataType: 'varchar', width: 120 },
     { name: 'ผู้อนุมัติ', dataType: 'varchar', width: 120 },
     { name: 'ผลการแก้ไข/ติดตาม/ตรวจสอบ', dataType: 'text', width: 240 },
-    { name: 'Status', dataType: 'select', width: 90, options: ['เปิด', 'ปิด'] },
+    { name: 'Status', dataType: 'varchar', width: 90 },
+    { name: 'หมายเหตุนำเข้า', dataType: 'text', width: 220, description: 'ระบบใส่ให้ตอนนำเข้า Excel เช่น ไลน์เดิมที่ไม่มีในทะเบียน / เลข IR เดิม' },
+    { name: 'หมายเลข IR เดิม', dataType: 'varchar', width: 150, description: 'เลข IR จากไฟล์เก่าที่ไม่ตรงรูปแบบใหม่ (นำเข้า Excel)' },
 ];
 /** IR QC ปิดฉลาก (IR-PD…หลุดไป WH) and IR QC Load (NRFT…-WH) share one layout */
 exports.IR_WH_COLS = [
@@ -57,6 +59,7 @@ exports.IR_WH_COLS = [
     { name: 'จำนวน Rework', dataType: 'int', width: 120, description: 'จำนวนที่เป็น NRFT ของ WH — ใช้คิด %RFT WH / NRFT ปิดฉลาก' },
     { name: 'สถานะ/การตัดสินใจ', dataType: 'varchar', width: 180 },
     { name: 'หมายเลข IR# (IR# Number)', dataType: 'varchar', width: 170 },
+    { name: 'หมายเหตุนำเข้า', dataType: 'text', width: 220, description: 'ระบบใส่ให้ตอนนำเข้า Excel เช่น ไลน์เดิมที่ไม่มีในทะเบียน' },
 ];
 exports.SAP_COLS = [
     { name: 'Posting Date', dataType: 'date', width: 120, required: true },
@@ -72,7 +75,7 @@ exports.SAP_COLS = [
     { name: 'Storage location', dataType: 'varchar', width: 90 },
     { name: 'digit 6 (Line)', dataType: 'varchar', width: 110 },
     { name: 'Shift', dataType: 'select', width: 80, options: SHIFT },
-    { name: 'PKG', dataType: 'select', width: 90, options: ['Can', 'Cup', 'Pouch', 'Spout', 'Sachet'] },
+    { name: 'PKG', dataType: 'varchar', width: 90 },
     { name: 'Plant', dataType: 'select', width: 80, options: PLANT },
 ];
 exports.SETTINGS_SHEETS = [
@@ -83,11 +86,11 @@ exports.SETTINGS_SHEETS = [
             { name: 'line_id', dataType: 'int', width: 80, description: 'รหัสไลน์ใน DelayHUB' },
             { name: 'ประเภท', dataType: 'select', width: 120, options: Object.values(lines_1.LINE_TYPES) },
             { name: 'โรง', dataType: 'select', width: 80, options: ['PF1', 'PF2', 'FD'], description: 'ว่าง = ยังไม่ระบุ (ตัวตรวจจะแจ้ง)' },
-            { name: 'นับเป็น PKG', dataType: 'select', width: 110, options: ['Can', 'Cup', 'Pouch'], description: 'Freeze Dry และ Dollop นับเป็น Pouch' },
+            { name: 'นับเป็น PKG', dataType: 'select', width: 110, options: ['Can', 'Cup', 'Pouch', 'Spout', 'Sachet'], description: 'Freeze Dry และ Dollop นับเป็น Pouch · Spout / Sachet มีหน้ารายงานของตัวเอง' },
         ],
         rows: lines_1.DEFAULT_LINES.map((l) => ({
             'ชื่อไลน์': l.name, line_id: l.id, 'ประเภท': l.typeId ? lines_1.LINE_TYPES[l.typeId] : null, 'โรง': l.plantId ? lines_1.PLANT_OF_ID[l.plantId] : null,
-            'นับเป็น PKG': l.typeId ? lines_1.RFT_PKG_OF_TYPE[l.typeId] ?? null : null,
+            'นับเป็น PKG': (0, lines_1.rftPkgOf)(l),
         })),
     },
     {
@@ -110,5 +113,19 @@ exports.SETTINGS_SHEETS = [
         ],
         rows: model_1.IR_PREFIX_DEFAULTS.map((r) => ({ 'โรง': r.plant, 'พื้นที่': r.area, Prefix: r.prefix, 'ใช้กับ': r.note })),
     },
+];
+/** ยอดผลิตรายวัน (from the daily files F3PFPF01 / F3PFPF06 of PF1 and PF2): production volume = "รับเข้าสโตร์" (CAN IN PUT) */
+exports.DAILY_COLS = [
+    { name: 'วันที่', dataType: 'date', width: 120, required: true },
+    { name: 'กะ', dataType: 'select', width: 80, options: SHIFT },
+    { name: 'ไลน์', dataType: 'select', width: 130, lookup: LINE_LOOKUP, required: true },
+    { name: 'โค้ด', dataType: 'varchar', width: 190 },
+    { name: 'รายละเอียด', dataType: 'varchar', width: 200 },
+    { name: 'Production Order', dataType: 'varchar', width: 130 },
+    { name: 'รับเข้าสโตร์', dataType: 'int', width: 110, required: true, description: 'ยอดผลิตรายวัน = รับเข้าสโตร์ (CAN IN PUT)' },
+    { name: 'ที่ส่งเข้าโกดัง', dataType: 'int', width: 110 },
+    { name: 'ไฟล์ต้นทาง', dataType: 'varchar', width: 220 },
+    { name: 'ชีตต้นทาง', dataType: 'varchar', width: 90 },
+    { name: 'หมายเหตุนำเข้า', dataType: 'text', width: 220 },
 ];
 //# sourceMappingURL=columns.js.map

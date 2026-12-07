@@ -3,50 +3,35 @@ import multer from 'multer';
 import { z } from 'zod';
 import { q, T } from '../../config/db';
 import { loadColumns } from '../../services/cellWriter';
-import { queryRows } from '../../services/rowQuery';
 import { ah, badRequest, ok, parse } from '../../shared/http';
 import { requirePage } from '../pageAccess/service';
+import { DATA_SHEETS, findSheets, sheetAsRows, sheetObjects } from './data';
+import { parseDaily } from './daily';
 import { checkFile, checkSheets, coverage, FileReport, SourceKind } from './diagnose';
+import { LINE_TYPES, PLANT_OF_ID } from './lines';
+import { dailyVals, irLineVals, irWhVals, sapVals, signature, Vals } from './mapRows';
 import { RFT_NAMES } from './model';
-import { DEFAULT_LINES, LINE_TYPES, LineRegistry, PLANT_OF_ID } from './lines';
+import { parseIrLineRows, parseIrWhRows, parseSapRows, periodOfFileName, readSheets } from './parse';
+import { loadRegistry } from './registry';
+import { buildReport, Inputs, ProdSource } from './report';
 
 const router = Router();
-router.use('/rft', requirePage('rftCheck'));
+const checkPage = requirePage('rftCheck');
+const reportPage = requirePage('rftReport');
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 40 * 1024 * 1024, files: 10 } });
+const KINDS = ['ir_line', 'ir_wh', 'sap', 'daily'] as const;
+const pad = (n: number) => String(n).padStart(2, '0');
+const registry = async () => (await loadRegistry()).registry;
+const utf8 = (n: string) => Buffer.from(n, 'latin1').toString('utf8');           // multer gives latin1; Thai names arrive as UTF-8 bytes
 
 /** which layout a file is, from its name (the page lets the user pick when the name says nothing) */
 export function detectKind(name: string): SourceKind | null {
+  if (/^F3PF/i.test(name.trim())) return 'daily';
   if (/quantity|sap/i.test(name)) return 'sap';
-  if (/IR-PD|NRFT.*WH|WH.*NRFT|load/i.test(name)) return 'ir_wh';
+  if (/IR-PD|NRFT.*WH|WH.*NRFT|load|ปิดฉลาก/i.test(name)) return 'ir_wh';
   if (/NRFT/i.test(name)) return 'ir_line';
   return null;
 }
-const KINDS = ['ir_line', 'ir_wh', 'sap'] as const;
-
-/** the line registry in use (start-up list; later: + the sheet "ไลน์" / DelayHUB) */
-const registry = async () => new LineRegistry(DEFAULT_LINES);
-
-/** Drop 1–10 Excel files: each is read exactly like the importer will, NOTHING is imported. The report is kept (newest per file). */
-router.post('/rft/check', upload.array('files', 10), ah(async (req, res) => {
-  const body = parse(z.object({ kind: z.enum(KINDS).optional() }), req.body);
-  const files = (req.files as Express.Multer.File[] | undefined) ?? [];
-  if (!files.length) throw badRequest('ไม่พบไฟล์ที่อัปโหลด');
-  const lines = await registry();
-  const reports: FileReport[] = [];
-  for (const f of files) {
-    const name = Buffer.from(f.originalname, 'latin1').toString('utf8');            // multer gives latin1; Thai names arrive as UTF-8 bytes
-    const kind = body.kind ?? detectKind(name) ?? detectKind(f.originalname);
-    if (!kind) {
-      reports.push({ file: name, kind: 'ir_line', period: null, plant: null, status: 'error', sheets: [], usedSheet: null, headerRow: null, rowsRead: 0, rowsKept: 0, rowsSkipped: 0, columnsFound: [], columnsMissing: [],
-        issues: [{ severity: 'error', code: 'kind_unknown', message: 'ดูจากชื่อไฟล์ไม่ออกว่าเป็นไฟล์ประเภทไหน', hint: 'เลือกประเภทไฟล์เอง หรือตั้งชื่อแบบ NRFT2026-11-PF1.xlsx · IR-PD2026-11-….xlsx · NRFT2026-11-WH.xlsx · Product Quantity2026-11-SAP.xlsx', count: 1, examples: [{ value: name }] }] });
-      continue;
-    }
-    const r = checkFile(f.buffer, name, kind, { lines });
-    reports.push(r);
-    await saveReport(r, req.user!.id);
-  }
-  ok(res, { reports });
-}));
 
 const SAVE = `DELETE FROM RftChecks WHERE file_name = @n AND kind = @k;
   INSERT INTO RftChecks (file_name, kind, period_year, period_month, plant, status, rows_read, rows_kept, report_json, checked_by)
@@ -54,46 +39,58 @@ const SAVE = `DELETE FROM RftChecks WHERE file_name = @n AND kind = @k;
 const saveReport = (r: FileReport, userId: string) => q(SAVE, {
   n: T.text(r.file), k: T.text(r.kind), y: T.int(r.period?.year), m: T.int(r.period?.month), p: T.text(r.plant), s: T.text(r.status),
   rr: T.int(r.rowsRead), rk: T.int(r.rowsKept), j: T.text(JSON.stringify(r)), u: T.uuid(userId) });
+const unknownKind = (name: string): FileReport => ({ file: name, kind: 'ir_line', period: null, plant: null, status: 'error', sheets: [], usedSheet: null, headerRow: null, rowsRead: 0, rowsKept: 0, rowsSkipped: 0, columnsFound: [], columnsMissing: [],
+  issues: [{ severity: 'error', code: 'kind_unknown', message: 'ดูจากชื่อไฟล์ไม่ออกว่าเป็นไฟล์ประเภทไหน', hint: 'เลือกประเภทไฟล์เอง หรือตั้งชื่อแบบ NRFT2026-11-PF1.xlsx · IR-PD2026-11-….xlsx · NRFT2026-11-WH.xlsx · Product Quantity2026-11-SAP.xlsx · F3PFPF06-02-11-26 DS.xlsx', count: 1, examples: [{ value: name }] }] });
 
-/** the sheets staff fill in DocHUB: (file name pattern, sheet name) → kind */
-const DATA_SHEETS: { like: string; sheet: string; kind: SourceKind }[] = [
-  { like: 'NRFT %', sheet: 'IR QC Line', kind: 'ir_line' },
-  { like: 'IR ปิดฉลาก %', sheet: 'IR QC ปิดฉลาก', kind: 'ir_wh' },
-  { like: 'IR Load %', sheet: 'IR QC Load', kind: 'ir_wh' },
-  { like: 'Product Quantity % SAP', sheet: 'SAP', kind: 'sap' },
-];
-const MAX_PAGES = 30;                                    // 30,000 rows per sheet is far more than a month holds
-
-/** a sheet of DocHUB as rows (header = the column names, so the Excel checker reads it unchanged) */
-async function sheetAsRows(sheetId: string): Promise<unknown[][]> {
-  const cols = await loadColumns(sheetId);
-  const out: unknown[][] = [cols.map((c: any) => c.column_name)];
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const r = await queryRows(sheetId, cols, { page, pageSize: 1000 });
-    for (const row of r.rows) out.push(cols.map((c: any) => { const v = (row.values as Record<string, unknown>)[c.column_id]; return v === undefined || v === '' ? null : v; }));
-    if (r.rows.length < 1000) break;
+/** Drop 1–10 Excel files: each is read exactly like the importer will, NOTHING is imported. The report is kept (newest per file). */
+router.post('/rft/check', checkPage, upload.array('files', 10), ah(async (req, res) => {
+  const body = parse(z.object({ kind: z.enum(KINDS).optional() }), req.body);
+  const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+  if (!files.length) throw badRequest('ไม่พบไฟล์ที่อัปโหลด');
+  const lines = await registry();
+  const reports: FileReport[] = [];
+  for (const f of files) {
+    const name = utf8(f.originalname);
+    const kind = body.kind ?? detectKind(name) ?? detectKind(f.originalname);
+    if (!kind) { reports.push(unknownKind(name)); continue; }
+    let r: FileReport;
+    if (kind === 'daily') {
+      let ps; try { ps = readSheets(f.buffer); } catch (e) { reports.push({ ...unknownKind(name), kind, issues: [{ severity: 'error', code: 'file_open', message: 'เปิดไฟล์ไม่ได้ — ไม่ใช่ไฟล์ Excel หรือไฟล์เสีย', count: 1, examples: [{ value: (e as Error).message }] }] }); continue; }
+      r = checkDailyFile(ps, name, lines);
+    } else r = checkFile(f.buffer, name, kind, { lines });
+    reports.push(r);
+    await saveReport(r, req.user!.id);
   }
-  return out;
+  ok(res, { reports });
+}));
+
+/** a daily production file (DS / NS): the product sheets are parsed, then the rows are checked like the DocHUB sheet of ยอดผลิตรายวัน */
+function checkDailyFile(sheets: ReturnType<typeof readSheets>, name: string, lines: Awaited<ReturnType<typeof registry>>): FileReport {
+  const p = parseDaily(sheets, name);
+  const head = ['วันที่', 'กะ', 'ไลน์', 'โค้ด', 'Production Order', 'รับเข้าสโตร์'];
+  const rows: unknown[][] = [head, ...p.rows.map((r) => [r.date, r.shift, r.lineRaw ? (lines.resolve(r.lineRaw, ['Auto', 'Pouch']).line?.name ?? r.lineRaw) : null, r.code, r.order, r.received])];
+  const rep = checkSheets([{ name: 'ยอดผลิตรายวัน', rows, firstRow: 0 }], 'ยอดผลิตรายวัน ' + (p.fileDate ?? '').slice(0, 7), 'daily', { lines });
+  rep.file = name; rep.period = p.fileDate ? { year: +p.fileDate.slice(0, 4), month: +p.fileDate.slice(5, 7) } : null;
+  rep.sheets = p.sheets.map((s) => ({ name: s.name, used: s.used, rows: 0, note: s.note }));
+  rep.usedSheet = p.sheets.filter((s) => s.used).map((s) => s.name).join(', ') || null;
+  for (const pr of p.problems) rep.issues.push({ severity: 'warn', code: 'daily_form', message: pr.message, sheet: pr.sheet, count: 1, examples: [{ row: pr.row, value: pr.value }] });
+  if (!p.sheets.some((s) => s.used)) rep.issues.unshift({ severity: 'error', code: 'no_product_sheet', message: 'ไม่พบชีตยอดผลิต (ชีตที่มีหัว "CAN IN PUT" / รับเข้าสโตร์)', hint: 'ตรวจว่าเป็นไฟล์ F3PFPF01 / F3PFPF06 ของ PF1 / PF2', count: 1, examples: [] });
+  rep.status = rep.issues.some((i) => i.severity === 'error') ? 'error' : rep.issues.some((i) => i.severity === 'warn') ? 'warn' : 'ok';
+  return rep;
 }
 
 /** Checks what staff entered in DocHUB (folder RFT Report ITC-SK, every month file of the year) — nothing is changed */
-router.post('/rft/check-data', ah(async (req, res) => {
+router.post('/rft/check-data', checkPage, ah(async (req, res) => {
   const { year } = parse(z.object({ year: z.number().int().min(2000).max(2100).optional() }), req.body ?? {});
   const y = year ?? new Date().getFullYear();
   const lines = await registry();
   const reports: FileReport[] = [];
   for (const d of DATA_SHEETS) {
-    const files = await q(`WITH t AS (SELECT folder_id FROM Folders WHERE folder_name = @root AND parent_id IS NULL AND is_deleted = 0
-                                    UNION ALL SELECT c.folder_id FROM Folders c JOIN t ON c.parent_id = t.folder_id WHERE c.is_deleted = 0)
-                           SELECT f.file_name, s.sheet_id, s.sheet_name FROM Files f JOIN Sheets s ON s.file_id = f.file_id AND s.is_deleted = 0
-                           WHERE f.is_deleted = 0 AND f.folder_id IN (SELECT folder_id FROM t) AND f.file_name LIKE @like AND f.file_name LIKE @yr AND s.sheet_name = @sh
-                           ORDER BY f.file_name`, { root: T.text(RFT_NAMES.root), like: T.text(d.like), yr: T.text(`%${y}-%`), sh: T.text(d.sheet) });
-    for (const f of files) {
-      const rows = await sheetAsRows(f.sheet_id);
-      const name = String(f.file_name);
+    for (const f of await findSheets(d, y)) {
+      const rows = await sheetAsRows(f.sheetId);
       const r = rows.length <= 1
-        ? { ...checkSheets([{ name: d.sheet, rows: [rows[0]], firstRow: 0 }], name, d.kind, { lines }), status: 'ok' as const, issues: [{ severity: 'info' as const, code: 'empty', message: 'ยังไม่มีข้อมูลกรอก', count: 1, examples: [] }] }
-        : checkSheets([{ name: d.sheet, rows, firstRow: 0 }], name, d.kind, { lines });
+        ? { ...checkSheets([{ name: d.sheet, rows: [rows[0]], firstRow: 0 }], f.fileName, d.kind, { lines }), status: 'ok' as const, issues: [{ severity: 'info' as const, code: 'empty', message: 'ยังไม่มีข้อมูลกรอก', count: 1, examples: [] }] }
+        : checkSheets([{ name: d.sheet, rows, firstRow: 0 }], f.fileName, d.kind, { lines });
       reports.push(r);
       await saveReport(r, req.user!.id);
     }
@@ -102,16 +99,145 @@ router.post('/rft/check-data', ah(async (req, res) => {
 }));
 
 /** every report kept (newest first) and the month × source table of a year */
-router.get('/rft/checks', ah(async (req, res) => {
+router.get('/rft/checks', checkPage, ah(async (req, res) => {
   const year = Number(req.query.year) || new Date().getFullYear();
   const rows = await q(`SELECT report_json, checked_at FROM RftChecks ORDER BY checked_at DESC`);
   const all = rows.map((r: any) => ({ ...(JSON.parse(r.report_json) as FileReport), checkedAt: r.checked_at }));
   ok(res, { year, reports: all.slice(0, 200), coverage: coverage(all, year), years: [...new Set(all.map((r) => r.period?.year).filter(Boolean))].sort() });
 }));
 
-/** the registered lines (what a name in a file is compared with) */
-router.get('/rft/lines', ah(async (_req, res) => {
-  ok(res, { lines: DEFAULT_LINES.map((l) => ({ ...l, type: l.typeId ? LINE_TYPES[l.typeId] ?? null : null, plant: l.plantId ? PLANT_OF_ID[l.plantId] ?? null : null })) });
+/** the registered lines and where they come from */
+router.get('/rft/lines', checkPage, ah(async (_req, res) => {
+  const info = await loadRegistry();
+  ok(res, { sources: info.sources, lines: info.registry.lines.map((l) => ({ ...l, type: l.typeId ? LINE_TYPES[l.typeId] ?? null : null, plant: l.plantId ? PLANT_OF_ID[l.plantId] ?? null : null })) });
+}));
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Excel → DocHUB sheets. The server reads + checks the file and answers with the rows already shaped for the target sheet (column ids);
+// the web page sends them to POST /sheets/:id/rows/import in chunks (so access rights, auto numbers and history are the normal ones).
+// ---------------------------------------------------------------------------------------------------------------------------------
+interface PlanItem {
+  file: string; kind: SourceKind; targetFile: string | null; sheetId: string | null; report: FileReport; error?: string;
+  rows: { rowNo: number; values: Record<string, unknown> }[]; duplicates: number; unresolvedLines: string[];
+}
+
+function targetOf(kind: SourceKind, name: string, plantHint: string | null, fileDate: string | null): { file: string; sheet: string } | null {
+  const per = fileDate ? { year: +fileDate.slice(0, 4), month: +fileDate.slice(5, 7) } : periodOfFileName(name);
+  if (!per) return null;
+  const ym = `${per.year}-${pad(per.month)}`;
+  if (kind === 'ir_line') return plantHint ? { file: `NRFT ${ym} ${plantHint}`, sheet: 'IR QC Line' } : null;
+  if (kind === 'ir_wh') return /IR-PD|ปิดฉลาก/i.test(name) ? { file: `IR ปิดฉลาก ${ym}`, sheet: 'IR QC ปิดฉลาก' } : { file: `IR Load ${ym}`, sheet: 'IR QC Load' };
+  if (kind === 'sap') return { file: `Product Quantity ${ym} SAP`, sheet: 'SAP' };
+  return { file: `ยอดผลิตรายวัน ${ym}`, sheet: 'ยอดผลิตรายวัน' };
+}
+
+async function sheetByNames(file: string, sheet: string): Promise<string | null> {
+  const r = await q(`WITH t AS (SELECT folder_id FROM Folders WHERE folder_name = @root AND parent_id IS NULL AND is_deleted = 0
+                              UNION ALL SELECT c.folder_id FROM Folders c JOIN t ON c.parent_id = t.folder_id WHERE c.is_deleted = 0)
+                     SELECT TOP 1 s.sheet_id FROM Files f JOIN Sheets s ON s.file_id = f.file_id AND s.is_deleted = 0
+                     WHERE f.is_deleted = 0 AND f.folder_id IN (SELECT folder_id FROM t) AND f.file_name = @f AND s.sheet_name = @s`, { root: T.text(RFT_NAMES.root), f: T.text(file), s: T.text(sheet) });
+  return r.length ? String(r[0].sheet_id).toLowerCase() : null;
+}
+
+router.post('/rft/import-plan', checkPage, upload.array('files', 10), ah(async (req, res) => {
+  const body = parse(z.object({ kind: z.enum(KINDS).optional() }), req.body);
+  const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+  if (!files.length) throw badRequest('ไม่พบไฟล์ที่อัปโหลด');
+  const lines = await registry();
+  const items: PlanItem[] = [];
+  for (const f of files) {
+    const name = utf8(f.originalname);
+    const kind = body.kind ?? detectKind(name) ?? detectKind(f.originalname);
+    if (!kind) { items.push({ file: name, kind: 'ir_line', targetFile: null, sheetId: null, report: unknownKind(name), error: 'ไม่รู้ประเภทไฟล์', rows: [], duplicates: 0, unresolvedLines: [] }); continue; }
+    const unresolved = new Set<string>();
+    let sheets: ReturnType<typeof readSheets>;
+    try { sheets = readSheets(f.buffer); } catch { items.push({ file: name, kind, targetFile: null, sheetId: null, report: { ...unknownKind(name), kind }, error: 'เปิดไฟล์ไม่ได้', rows: [], duplicates: 0, unresolvedLines: [] }); continue; }
+    const report = kind === 'daily' ? checkDailyFile(sheets, name, lines) : checkFile(f.buffer, name, kind, { lines });
+    await saveReport(report, req.user!.id);
+    const item: PlanItem = { file: name, kind, targetFile: null, sheetId: null, report, rows: [], duplicates: 0, unresolvedLines: [] };
+    items.push(item);
+    if (report.status === 'error') { item.error = 'ไฟล์มีปัญหาที่ทำให้นำเข้าไม่ได้ — ดูรายงาน'; continue; }
+
+    // read the rows by the layout of the file
+    let vals: Vals[] = [];
+    let plant: string | null = report.plant, fileDate: string | null = null;
+    const sh = sheets.find((s) => s.name === report.usedSheet) ?? sheets[0];
+    if (kind === 'ir_line') vals = parseIrLineRows(sh.rows, undefined).map((r) => irLineVals(r, lines, unresolved));
+    else if (kind === 'ir_wh') vals = parseIrWhRows(sh.rows, undefined).map((r) => irWhVals(r, lines, unresolved));
+    else if (kind === 'sap') vals = parseSapRows(sh.rows, undefined).map(sapVals);
+    else { const p = parseDaily(sheets, name); fileDate = p.fileDate; plant = null; vals = p.rows.map((r) => dailyVals(r, name, lines, unresolved)); }
+    const t = targetOf(kind, name, plant, fileDate);
+    if (!t) { item.error = kind === 'daily' ? 'อ่านวันที่จากชื่อไฟล์ไม่ได้ (ต้องเป็นแบบ F3PFPF06-02-11-26 DS.xlsx)' : 'บอกเดือน/โรงจากชื่อไฟล์ไม่ได้ — ตั้งชื่อแบบ NRFT2026-11-PF1.xlsx'; continue; }
+    item.targetFile = t.file;
+    const sheetId = await sheetByNames(t.file, t.sheet);
+    if (!sheetId) { item.error = `ไม่พบไฟล์ "${t.file}" (ชีต ${t.sheet}) ในโฟลเดอร์ ${RFT_NAMES.root} — ให้ผู้ดูแลรัน scripts/buildRft.ts สำหรับปีนี้ก่อน`; continue; }
+    item.sheetId = sheetId;
+
+    // rows already there are skipped (the same file sent twice)
+    const sigKind = kind === 'daily' ? 'daily' : kind;
+    const existing = await sheetAsRows(sheetId);
+    const head = (existing[0] ?? []) as string[];
+    const seen = new Set(existing.slice(1).map((r) => signature(sigKind, Object.fromEntries(head.map((h, i) => [h, r[i]])))));
+    const cols = new Map<string, string>((await loadColumns(sheetId)).map((c: any) => [String(c.column_name), String(c.column_id).toLowerCase()]));
+    let no = existing.length;
+    for (const v of vals) {
+      const sig = signature(sigKind, v);
+      if (seen.has(sig)) { item.duplicates++; continue; }
+      seen.add(sig);
+      const values: Record<string, unknown> = {};
+      for (const [k, val] of Object.entries(v)) { const id = cols.get(k); if (id && val !== null && val !== undefined && val !== '') values[id] = val; }
+      item.rows.push({ rowNo: no++, values });
+    }
+    item.unresolvedLines = [...unresolved];
+  }
+  ok(res, { items });
+}));
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The report pages
+// ---------------------------------------------------------------------------------------------------------------------------------
+async function loadInputs(year: number): Promise<Inputs> {
+  const read = async (key: (typeof DATA_SHEETS)[number]['key']) => {
+    const def = DATA_SHEETS.find((d) => d.key === key)!;
+    const out: unknown[][][] = [];
+    for (const f of await findSheets(def, year)) out.push(await sheetAsRows(f.sheetId));
+    return out;
+  };
+  const objs = (rows: unknown[][]) => { const h = (rows[0] ?? []) as string[]; return rows.slice(1).map((r) => Object.fromEntries(h.map((x, i) => [x, r[i]]))); };
+  const pd = (await read('pd')).flatMap((r) => (r.length > 1 ? parseIrLineRows(r) : []));
+  const label = (await read('label')).flatMap((r) => (r.length > 1 ? parseIrWhRows(r) : []));
+  const load = (await read('load')).flatMap((r) => (r.length > 1 ? parseIrWhRows(r) : []));
+  const sap = (await read('sap')).flatMap((r) => (r.length > 1 ? parseSapRows(r) : []));
+  const daily = (await read('daily')).flatMap((r) => objs(r).map((o, i) => ({
+    row: i + 1, date: o['วันที่'] ? String(o['วันที่']).slice(0, 10) : null, shift: o['กะ'] ? String(o['กะ']) : null, sheet: String(o['ชีตต้นทาง'] ?? ''), lineRaw: String(o['ไลน์'] ?? ''),
+    code: null, description: null, order: null, received: typeof o['รับเข้าสโตร์'] === 'number' ? (o['รับเข้าสโตร์'] as number) : null, toWarehouse: null,
+  })));
+  const tg = (await sheetObjects(RFT_NAMES.settingsFile, RFT_NAMES.targetSheet)) ?? [];
+  const targets: Record<number, number> = {};
+  for (const r of tg) if (typeof r['ปี'] === 'number' && typeof r['เป้าหมาย %RFT'] === 'number') targets[r['ปี'] as number] = r['เป้าหมาย %RFT'] as number;
+  return { pd, label, load, sap, daily, targets };
+}
+
+/** all numbers of the %RFT pages for a year (and a month): source = sap (monthly) or daily (daily files) */
+router.get('/rft/report', reportPage, ah(async (req, res) => {
+  const o = parse(z.object({ year: z.coerce.number().int().min(2000).max(2100), month: z.coerce.number().int().min(1).max(12).optional(), source: z.enum(['sap', 'daily']).default('sap') }), req.query);
+  const lines = await registry();
+  const inputs = await loadInputs(o.year);
+  ok(res, buildReport(inputs, lines, { source: o.source as ProdSource, year: o.year, month: o.month ?? null }));
+}));
+
+/** where the data comes from: lines (start-up / DelayHUB / sheet), rows per source of the year */
+router.get('/rft/sources', reportPage, ah(async (req, res) => {
+  const year = Number(req.query.year) || new Date().getFullYear();
+  const info = await loadRegistry();
+  const counts: Record<string, { files: number; rows: number }> = {};
+  for (const d of DATA_SHEETS) {
+    const fs = await findSheets(d, year);
+    let rows = 0;
+    for (const f of fs) { const r = await q(`SELECT COUNT_BIG(*) AS n FROM Rows WHERE sheet_id = @s AND is_deleted = 0`, { s: T.uuid(f.sheetId) }); rows += Number(r[0]?.n ?? 0); }
+    counts[d.key] = { files: fs.length, rows };
+  }
+  ok(res, { year, lines: info.sources, counts });
 }));
 
 export default router;
