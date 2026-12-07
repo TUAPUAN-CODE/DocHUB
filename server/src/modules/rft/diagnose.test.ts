@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as XLSX from 'xlsx';
-import { checkFile, coverage } from './diagnose';
+import { checkFile, checkSheets, coverage } from './diagnose';
+import { periodOfFileName } from './parse';
 import { LineRegistry, lineKey } from './lines';
 
 const book = (sheets: Record<string, unknown[][]>) => {
@@ -102,4 +103,15 @@ test('coverage: which month of which source has no file / has problems', () => {
   assert.deepEqual(row('pf1').slice(0, 3), ['ok', 'warn', 'missing']);
   assert.equal(row('pf2')[0], 'missing');
   assert.equal(row('label')[0], 'ok'); assert.equal(row('load')[0], 'error'); assert.equal(row('sap')[0], 'ok');
+});
+
+test('a DocHUB sheet (rows already read) is checked like a file; file names of the DocHUB tree give the month', () => {
+  const head = ['NRFT?', 'หมายเลข IR', 'โรง', 'วันผลิต', 'กะผลิต', 'วันรายงาน', 'โค๊ตผลิตภัณฑ์*', 'จำนวน กันของ', 'จำนวน (NRFT)', 'ไลน์'];
+  const r = checkSheets([{ name: 'IR QC Line', firstRow: 0, rows: [head, ['Y', 'TSL-261102-001', 'PF1', '2026-11-02', 'DS', '2026-11-02', null, 10, 5, 'Sachet'], ['Y', 'TSL-261102-002', 'PF1', '2026-11-02', 'DS', '2026-11-02', null, 10, 5, 'Pouch PF3']] }], 'NRFT 2026-11 PF1', 'ir_line', { lines });
+  assert.deepEqual([r.period, r.plant], [{ year: 2026, month: 11 }, 'PF1']);
+  assert.equal(r.rowsKept, 2);
+  assert.equal(find(r, 'line_unknown')!.examples[0].row, 3);
+  assert.equal(find(r, 'code_empty')!.examples[0].row, 3);          // unknown line + no code = no container type; Sachet row (2) is fine
+  assert.deepEqual(periodOfFileName('IR Load 2026-03'), { year: 2026, month: 3 });
+  assert.deepEqual(periodOfFileName('IR ปิดฉลาก 2026-03'), { year: 2026, month: 3 });
 });

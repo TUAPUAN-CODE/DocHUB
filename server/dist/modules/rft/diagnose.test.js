@@ -40,6 +40,7 @@ const node_test_1 = __importDefault(require("node:test"));
 const strict_1 = __importDefault(require("node:assert/strict"));
 const XLSX = __importStar(require("xlsx"));
 const diagnose_1 = require("./diagnose");
+const parse_1 = require("./parse");
 const lines_1 = require("./lines");
 const book = (sheets) => {
     const wb = XLSX.utils.book_new();
@@ -142,5 +143,15 @@ const find = (r, code) => r.issues.find((i) => i.code === code);
     strict_1.default.equal(row('label')[0], 'ok');
     strict_1.default.equal(row('load')[0], 'error');
     strict_1.default.equal(row('sap')[0], 'ok');
+});
+(0, node_test_1.default)('a DocHUB sheet (rows already read) is checked like a file; file names of the DocHUB tree give the month', () => {
+    const head = ['NRFT?', 'หมายเลข IR', 'โรง', 'วันผลิต', 'กะผลิต', 'วันรายงาน', 'โค๊ตผลิตภัณฑ์*', 'จำนวน กันของ', 'จำนวน (NRFT)', 'ไลน์'];
+    const r = (0, diagnose_1.checkSheets)([{ name: 'IR QC Line', firstRow: 0, rows: [head, ['Y', 'TSL-261102-001', 'PF1', '2026-11-02', 'DS', '2026-11-02', null, 10, 5, 'Sachet'], ['Y', 'TSL-261102-002', 'PF1', '2026-11-02', 'DS', '2026-11-02', null, 10, 5, 'Pouch PF3']] }], 'NRFT 2026-11 PF1', 'ir_line', { lines });
+    strict_1.default.deepEqual([r.period, r.plant], [{ year: 2026, month: 11 }, 'PF1']);
+    strict_1.default.equal(r.rowsKept, 2);
+    strict_1.default.equal(find(r, 'line_unknown').examples[0].row, 3);
+    strict_1.default.equal(find(r, 'code_empty').examples[0].row, 3); // unknown line + no code = no container type; Sachet row (2) is fine
+    strict_1.default.deepEqual((0, parse_1.periodOfFileName)('IR Load 2026-03'), { year: 2026, month: 3 });
+    strict_1.default.deepEqual((0, parse_1.periodOfFileName)('IR ปิดฉลาก 2026-03'), { year: 2026, month: 3 });
 });
 //# sourceMappingURL=diagnose.test.js.map

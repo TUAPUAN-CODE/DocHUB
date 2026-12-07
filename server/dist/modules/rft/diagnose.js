@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.whFamily = exports.COVERAGE_ROWS = exports.Diag = exports.SOURCE_LABEL = void 0;
 exports.checkFile = checkFile;
+exports.checkSheets = checkSheets;
 exports.coverage = coverage;
 const parse_1 = require("./parse");
 exports.SOURCE_LABEL = { ir_line: 'IR QC Line (NRFT PF1/PF2)', ir_wh: 'IR QC ปิดฉลาก / Load (WH)', sap: 'Quantity SAP' };
@@ -50,12 +51,6 @@ function checkFile(buf, fileName, kind, opts) {
         rep.status = rep.issues.some((i) => i.severity === 'error') ? 'error' : rep.issues.some((i) => i.severity === 'warn') ? 'warn' : 'ok';
         return rep;
     };
-    if (!period)
-        d.add('warn', 'file_period', 'ชื่อไฟล์ไม่บอกปี-เดือน จึงตรวจวันที่ในไฟล์เทียบกับเดือนไม่ได้', {
-            hint: 'ตั้งชื่อแบบ NRFT2026-11-PF1.xlsx · IR-PD2026-11-….xlsx · Product Quantity2026-11-SAP.xlsx', value: fileName
-        });
-    if (kind === 'ir_line' && !rep.plant)
-        d.add('warn', 'file_plant', 'ชื่อไฟล์ไม่บอกโรง (PF1 / PF2)', { hint: 'ตั้งชื่อแบบ NRFT2026-11-PF1.xlsx', value: fileName });
     let sheets;
     try {
         sheets = (0, parse_1.readSheets)(buf);
@@ -64,10 +59,22 @@ function checkFile(buf, fileName, kind, opts) {
         d.add('error', 'file_open', 'เปิดไฟล์ไม่ได้ — ไม่ใช่ไฟล์ Excel (.xlsx) หรือไฟล์เสีย / ตั้งรหัสผ่านไว้', { hint: 'เปิดใน Excel แล้ว Save As เป็น .xlsx ปกติ (ไม่ใส่รหัสผ่าน) แล้วส่งใหม่', value: e.message });
         return finish();
     }
-    if (!sheets.length) {
-        d.add('error', 'no_sheet', 'ไฟล์ไม่มีชีตเลย');
-        return finish();
-    }
+    return checkSheets(sheets, fileName, kind, opts);
+}
+/** the same check on sheets already read (an Excel file, or a sheet entered in DocHUB turned into rows by routes.ts) */
+function checkSheets(sheets, fileName, kind, opts) {
+    const period = (0, parse_1.periodOfFileName)(fileName);
+    const plantM = /PF\s*([12])/i.exec(fileName);
+    const rep = {
+        file: fileName, kind, period, plant: kind === 'ir_line' && plantM ? `PF${plantM[1]}` : null, status: 'ok',
+        sheets: [], usedSheet: null, headerRow: null, rowsRead: 0, rowsKept: 0, rowsSkipped: 0, columnsFound: [], columnsMissing: [], issues: [],
+    };
+    const d = new Diag();
+    const finish = () => {
+        rep.issues = d.list();
+        rep.status = rep.issues.some((i) => i.severity === 'error') ? 'error' : rep.issues.some((i) => i.severity === 'warn') ? 'warn' : 'ok';
+        return rep;
+    };
     // find the sheet that has the header (the first sheet is not always the data)
     const lay = LAYOUT[kind];
     let hit = null;
@@ -248,7 +255,7 @@ exports.COVERAGE_ROWS = [
     { key: 'load', label: 'Load (NRFT-WH)', kind: 'ir_wh', family: 'load' },
     { key: 'sap', label: 'Quantity SAP', kind: 'sap' },
 ];
-const whFamily = (file) => (/IR-PD/i.test(file) ? 'label' : 'load');
+const whFamily = (file) => (/IR-PD|ปิดฉลาก/i.test(file) ? 'label' : 'load');
 exports.whFamily = whFamily;
 /** latest report per (row, month) → 12 cells per row; a month with no file is `missing` */
 function coverage(reports, year) {
@@ -261,7 +268,7 @@ function coverage(reports, year) {
                 continue;
             if (row.family && (0, exports.whFamily)(r.file) !== row.family)
                 continue;
-            months[r.period.month - 1] = { status: r.status, file: r.file };
+            months[r.period.month - 1] = { status: r.rowsRead === 0 ? 'missing' : r.status, file: r.file }; // a file nobody has filled yet is still missing
         }
         return { key: row.key, label: row.label, months };
     });

@@ -73,17 +73,28 @@ export function checkFile(buf: Buffer, fileName: string, kind: SourceKind, opts:
     return rep;
   };
 
-  if (!period) d.add('warn', 'file_period', 'ชื่อไฟล์ไม่บอกปี-เดือน จึงตรวจวันที่ในไฟล์เทียบกับเดือนไม่ได้', {
-    hint: 'ตั้งชื่อแบบ NRFT2026-11-PF1.xlsx · IR-PD2026-11-….xlsx · Product Quantity2026-11-SAP.xlsx', value: fileName });
-  if (kind === 'ir_line' && !rep.plant) d.add('warn', 'file_plant', 'ชื่อไฟล์ไม่บอกโรง (PF1 / PF2)', { hint: 'ตั้งชื่อแบบ NRFT2026-11-PF1.xlsx', value: fileName });
-
   let sheets: ReturnType<typeof readSheets>;
   try { sheets = readSheets(buf); } catch (e) {
     d.add('error', 'file_open', 'เปิดไฟล์ไม่ได้ — ไม่ใช่ไฟล์ Excel (.xlsx) หรือไฟล์เสีย / ตั้งรหัสผ่านไว้', { hint: 'เปิดใน Excel แล้ว Save As เป็น .xlsx ปกติ (ไม่ใส่รหัสผ่าน) แล้วส่งใหม่', value: (e as Error).message });
     return finish();
   }
-  if (!sheets.length) { d.add('error', 'no_sheet', 'ไฟล์ไม่มีชีตเลย'); return finish(); }
+  return checkSheets(sheets, fileName, kind, opts);
+}
 
+/** the same check on sheets already read (an Excel file, or a sheet entered in DocHUB turned into rows by routes.ts) */
+export function checkSheets(sheets: { name: string; rows: unknown[][]; firstRow: number }[], fileName: string, kind: SourceKind, opts: CheckOpts): FileReport {
+  const period = periodOfFileName(fileName);
+  const plantM = /PF\s*([12])/i.exec(fileName);
+  const rep: FileReport = {
+    file: fileName, kind, period, plant: kind === 'ir_line' && plantM ? (`PF${plantM[1]}` as 'PF1' | 'PF2') : null, status: 'ok',
+    sheets: [], usedSheet: null, headerRow: null, rowsRead: 0, rowsKept: 0, rowsSkipped: 0, columnsFound: [], columnsMissing: [], issues: [],
+  };
+  const d = new Diag();
+  const finish = (): FileReport => {
+    rep.issues = d.list();
+    rep.status = rep.issues.some((i) => i.severity === 'error') ? 'error' : rep.issues.some((i) => i.severity === 'warn') ? 'warn' : 'ok';
+    return rep;
+  };
   // find the sheet that has the header (the first sheet is not always the data)
   const lay = LAYOUT[kind];
   let hit: { sheet: (typeof sheets)[number]; h: ReturnType<typeof headerIndex> } | null = null;
@@ -227,7 +238,7 @@ export const COVERAGE_ROWS: { key: string; label: string; kind: SourceKind; plan
   { key: 'load', label: 'Load (NRFT-WH)', kind: 'ir_wh', family: 'load' },
   { key: 'sap', label: 'Quantity SAP', kind: 'sap' },
 ];
-export const whFamily = (file: string): 'label' | 'load' => (/IR-PD/i.test(file) ? 'label' : 'load');
+export const whFamily = (file: string): 'label' | 'load' => (/IR-PD|ปิดฉลาก/i.test(file) ? 'label' : 'load');
 
 /** latest report per (row, month) → 12 cells per row; a month with no file is `missing` */
 export function coverage(reports: FileReport[], year: number): { key: string; label: string; months: CoverageCell[] }[] {
@@ -237,7 +248,7 @@ export function coverage(reports: FileReport[], year: number): { key: string; la
       if (r.kind !== row.kind || !r.period || r.period.year !== year) continue;
       if (row.plant && r.plant !== row.plant) continue;
       if (row.family && whFamily(r.file) !== row.family) continue;
-      months[r.period.month - 1] = { status: r.status, file: r.file };
+      months[r.period.month - 1] = { status: r.rowsRead === 0 ? 'missing' : r.status, file: r.file };       // a file nobody has filled yet is still missing
     }
     return { key: row.key, label: row.label, months };
   });

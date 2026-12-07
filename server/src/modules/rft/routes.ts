@@ -2,9 +2,12 @@ import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { q, T } from '../../config/db';
+import { loadColumns } from '../../services/cellWriter';
+import { queryRows } from '../../services/rowQuery';
 import { ah, badRequest, ok, parse } from '../../shared/http';
 import { requirePage } from '../pageAccess/service';
-import { checkFile, coverage, FileReport, SourceKind } from './diagnose';
+import { checkFile, checkSheets, coverage, FileReport, SourceKind } from './diagnose';
+import { RFT_NAMES } from './model';
 import { DEFAULT_LINES, LINE_TYPES, LineRegistry, PLANT_OF_ID } from './lines';
 
 const router = Router();
@@ -40,13 +43,62 @@ router.post('/rft/check', upload.array('files', 10), ah(async (req, res) => {
     }
     const r = checkFile(f.buffer, name, kind, { lines });
     reports.push(r);
-    await q(`DELETE FROM RftChecks WHERE file_name = @n AND kind = @k;
-             INSERT INTO RftChecks (file_name, kind, period_year, period_month, plant, status, rows_read, rows_kept, report_json, checked_by)
-             VALUES (@n, @k, @y, @m, @p, @s, @rr, @rk, @j, @u)`, {
-      n: T.text(name), k: T.text(kind), y: T.int(r.period?.year), m: T.int(r.period?.month), p: T.text(r.plant), s: T.text(r.status),
-      rr: T.int(r.rowsRead), rk: T.int(r.rowsKept), j: T.text(JSON.stringify(r)), u: T.uuid(req.user!.id) });
+    await saveReport(r, req.user!.id);
   }
   ok(res, { reports });
+}));
+
+const SAVE = `DELETE FROM RftChecks WHERE file_name = @n AND kind = @k;
+  INSERT INTO RftChecks (file_name, kind, period_year, period_month, plant, status, rows_read, rows_kept, report_json, checked_by)
+  VALUES (@n, @k, @y, @m, @p, @s, @rr, @rk, @j, @u)`;
+const saveReport = (r: FileReport, userId: string) => q(SAVE, {
+  n: T.text(r.file), k: T.text(r.kind), y: T.int(r.period?.year), m: T.int(r.period?.month), p: T.text(r.plant), s: T.text(r.status),
+  rr: T.int(r.rowsRead), rk: T.int(r.rowsKept), j: T.text(JSON.stringify(r)), u: T.uuid(userId) });
+
+/** the sheets staff fill in DocHUB: (file name pattern, sheet name) → kind */
+const DATA_SHEETS: { like: string; sheet: string; kind: SourceKind }[] = [
+  { like: 'NRFT %', sheet: 'IR QC Line', kind: 'ir_line' },
+  { like: 'IR ปิดฉลาก %', sheet: 'IR QC ปิดฉลาก', kind: 'ir_wh' },
+  { like: 'IR Load %', sheet: 'IR QC Load', kind: 'ir_wh' },
+  { like: 'Product Quantity % SAP', sheet: 'SAP', kind: 'sap' },
+];
+const MAX_PAGES = 30;                                    // 30,000 rows per sheet is far more than a month holds
+
+/** a sheet of DocHUB as rows (header = the column names, so the Excel checker reads it unchanged) */
+async function sheetAsRows(sheetId: string): Promise<unknown[][]> {
+  const cols = await loadColumns(sheetId);
+  const out: unknown[][] = [cols.map((c: any) => c.column_name)];
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const r = await queryRows(sheetId, cols, { page, pageSize: 1000 });
+    for (const row of r.rows) out.push(cols.map((c: any) => { const v = (row.values as Record<string, unknown>)[c.column_id]; return v === undefined || v === '' ? null : v; }));
+    if (r.rows.length < 1000) break;
+  }
+  return out;
+}
+
+/** Checks what staff entered in DocHUB (folder RFT Report ITC-SK, every month file of the year) — nothing is changed */
+router.post('/rft/check-data', ah(async (req, res) => {
+  const { year } = parse(z.object({ year: z.number().int().min(2000).max(2100).optional() }), req.body ?? {});
+  const y = year ?? new Date().getFullYear();
+  const lines = await registry();
+  const reports: FileReport[] = [];
+  for (const d of DATA_SHEETS) {
+    const files = await q(`WITH t AS (SELECT folder_id FROM Folders WHERE folder_name = @root AND parent_id IS NULL AND is_deleted = 0
+                                    UNION ALL SELECT c.folder_id FROM Folders c JOIN t ON c.parent_id = t.folder_id WHERE c.is_deleted = 0)
+                           SELECT f.file_name, s.sheet_id, s.sheet_name FROM Files f JOIN Sheets s ON s.file_id = f.file_id AND s.is_deleted = 0
+                           WHERE f.is_deleted = 0 AND f.folder_id IN (SELECT folder_id FROM t) AND f.file_name LIKE @like AND f.file_name LIKE @yr AND s.sheet_name = @sh
+                           ORDER BY f.file_name`, { root: T.text(RFT_NAMES.root), like: T.text(d.like), yr: T.text(`%${y}-%`), sh: T.text(d.sheet) });
+    for (const f of files) {
+      const rows = await sheetAsRows(f.sheet_id);
+      const name = String(f.file_name);
+      const r = rows.length <= 1
+        ? { ...checkSheets([{ name: d.sheet, rows: [rows[0]], firstRow: 0 }], name, d.kind, { lines }), status: 'ok' as const, issues: [{ severity: 'info' as const, code: 'empty', message: 'ยังไม่มีข้อมูลกรอก', count: 1, examples: [] }] }
+        : checkSheets([{ name: d.sheet, rows, firstRow: 0 }], name, d.kind, { lines });
+      reports.push(r);
+      await saveReport(r, req.user!.id);
+    }
+  }
+  ok(res, { year: y, reports });
 }));
 
 /** every report kept (newest first) and the month × source table of a year */

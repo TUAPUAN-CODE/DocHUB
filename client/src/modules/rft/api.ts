@@ -20,6 +20,7 @@ export const rftApi = {
     files.forEach((x) => f.append('files', x));      // text fields first: multer reads them before the files
     return post<{ reports: FileReport[] }>('/rft/check', f, { timeout: 300_000 });
   },
+  checkData: (year: number) => post<{ year: number; reports: FileReport[] }>('/rft/check-data', { year }, { timeout: 300_000 }),
   checks: (year: number) => get<{ year: number; reports: FileReport[]; coverage: CoverageRow[]; years: number[] }>('/rft/checks', { year }),
   lines: () => get<{ lines: LineRow[] }>('/rft/lines'),
 };

@@ -128,13 +128,25 @@ export default function RftCheckPage() {
     try { const r = await rftApi.check(ok, kind || undefined); setFresh(r.reports); setPick(null); await load(year); }
     catch (e) { toast.error(apiError(e).message, 'ตรวจไฟล์ไม่สำเร็จ'); } finally { setBusy(false); }
   };
+  const checkData = async () => {
+    setBusy(true);
+    try { const r = await rftApi.checkData(year); setFresh(r.reports.filter((x) => x.status !== 'ok' || x.rowsRead > 0)); setPick(null); await load(year); if (!r.reports.length) toast.error('ยังไม่พบไฟล์ของปีนี้ในโฟลเดอร์ RFT Report ITC-SK (ให้ผู้ดูแลรัน scripts/buildRft.ts ก่อน)'); }
+    catch (e) { toast.error(apiError(e).message, 'ตรวจข้อมูลไม่สำเร็จ'); } finally { setBusy(false); }
+  };
   const picked = pick ? saved.find((r) => r.file === pick) : null;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <PageHeader icon={<ShieldCheck />} title="ตรวจข้อมูล RFT" subtitle="วางไฟล์ Excel ของ RFT Report แล้วดูว่าไฟล์ / ชีต / คอลัมน์ / แถว / ไลน์ไหนอ่านไม่ได้ (ยังไม่นำเข้าข้อมูลใด ๆ)" />
+      <PageHeader icon={<ShieldCheck />} title="ตรวจข้อมูล RFT" subtitle="ตรวจข้อมูลที่พนักงานกรอกใน DocHUB (โฟลเดอร์ RFT Report ITC-SK) ว่าไฟล์ / ชีต / คอลัมน์ / แถว / ไลน์ไหนมีปัญหา — ตรวจอย่างเดียว ไม่แก้ข้อมูล" />
 
-      <section className="space-y-3">
+      <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface p-4">
+        <div className="min-w-0 flex-1 text-sm">ตรวจข้อมูลที่กรอกแล้วทุกไฟล์ของปี <b>{year}</b> (NRFT PF1 / PF2 · ปิดฉลาก · Load · SAP)</div>
+        <Button loading={busy} icon={<ShieldCheck className="h-4 w-4" />} onClick={() => void checkData()}>ตรวจข้อมูลที่กรอก</Button>
+      </section>
+
+      <details className="rounded-2xl border border-line bg-surface p-4">
+        <summary className="cursor-pointer text-sm font-medium">ตรวจไฟล์ Excel ก่อนนำเข้า (ไม่บังคับ)</summary>
+        <div className="mt-3 space-y-3">
         <div className="flex flex-wrap items-end gap-3">
           <label className="text-sm">
             <span className="mb-1 block text-muted">ประเภทไฟล์</span>
@@ -154,7 +166,8 @@ export default function RftCheckPage() {
           <input ref={input} type="file" accept=".xlsx,.xls" multiple hidden onChange={(e) => { void run([...(e.target.files ?? [])]); e.target.value = ''; }} />
           <div className="text-xs text-muted">NRFT2026-11-PF1.xlsx · IR-PD2026-11-….xlsx · NRFT2026-11-WH.xlsx · Product Quantity2026-11-SAP.xlsx</div>
         </div>
-      </section>
+        </div>
+      </details>
 
       {fresh.length > 0 && (
         <section className="space-y-2">
