@@ -1,0 +1,4 @@
+import router from './routes';
+
+/** RFT Report ITC-SK: the checker of the Excel sources (page "ตรวจข้อมูล RFT"); dashboards / import follow. */
+export default { router };

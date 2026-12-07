@@ -24,6 +24,7 @@ const router = (0, express_1.Router)();
 router.use('/apps', (0, service_1.requirePage)('apps'));
 const PAGE_APPS = [
     { key: 'inkcodePlan', name: 'แผนผลิต', to: '/inkcode/plan', color: '#16A34A', description: 'นำเข้าแผนผลิตประจำวัน → ใบออกโค้ด InkCode' },
+    { key: 'rftCheck', name: 'ตรวจข้อมูล RFT', to: '/rft/check', color: '#0EA5E9', description: 'ตรวจไฟล์ Excel ของ RFT Report — ไฟล์/ชีต/คอลัมน์/ไลน์ไหนอ่านไม่ได้ เดือนไหนขาดไฟล์' },
 ];
 const arr = (s) => { try {
     const v = JSON.parse(s ?? 'null');

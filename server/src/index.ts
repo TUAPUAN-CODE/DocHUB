@@ -56,6 +56,7 @@ import approvalsModule from './modules/approvals/module';
 import inkcodeModule, { startPlanFolderWatcher } from './modules/inkcode/module';
 import aiModule from './modules/ai/module';
 import connectorsModule, { startConnectorScheduler } from './modules/connectors/module';
+import rftModule from './modules/rft/module';
 import delayReportModule, { ensureDelayConnector, runDelayBackfill } from './modules/delayReport/module';
 import './modules/alerts/module';
 import scanModule from './modules/scan/module';
@@ -101,7 +102,7 @@ app.use('/api', devicesModule.ingest);
 app.use('/api', authenticate);
 for (const r of [
   userRoutes, folderRoutes, fileRoutes, sheetRoutes, columnRoutes, rowRoutes, cellRoutes, accessRoutes, auditRoutes,
-  favoriteRoutes, activityRoutes, searchRoutes, notificationRoutes, themeRoutes, dashboardRoutes, uploadRoutes, trashRoutes, shareManageRouter, unionRoutes, pdfRoutes, formulaModule.router, exportArchiveModule.router, approvalsModule.router, connectorsModule.router, delayReportModule.router, aiModule.router, inkcodeModule.router, lineAlertsModule.router, scanModule.router, mixModule.router, linesModule.router, traceModule.router, formLayoutModule.router, devicesModule.router, revisionsModule.router, tagsModule.router, accountRequestsModule.router, dataSearchModule.router, monitorModule.router, pageAccessModule.router, newsModule.router, appInfoModule.router, appsModule.router, dashAcksModule.router, workspaceModule.router,
+  favoriteRoutes, activityRoutes, searchRoutes, notificationRoutes, themeRoutes, dashboardRoutes, uploadRoutes, trashRoutes, shareManageRouter, unionRoutes, pdfRoutes, formulaModule.router, exportArchiveModule.router, approvalsModule.router, connectorsModule.router, delayReportModule.router, aiModule.router, inkcodeModule.router, lineAlertsModule.router, scanModule.router, mixModule.router, linesModule.router, traceModule.router, formLayoutModule.router, devicesModule.router, revisionsModule.router, tagsModule.router, accountRequestsModule.router, dataSearchModule.router, monitorModule.router, pageAccessModule.router, newsModule.router, appInfoModule.router, appsModule.router, dashAcksModule.router, workspaceModule.router, rftModule.router,
 ]) app.use('/api', r);
 app.use('/api', (_req, res) => {
   res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'ไม่พบ API ที่เรียก' } });
