@@ -419,6 +419,7 @@ function StyleTab({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }) 
           <Num label="ทศนิยม" value={c.decimals ?? 0} onChange={(v) => setC({ decimals: v })} min={0} max={6} />
           <Num label="เป้าหมาย" value={c.target} onChange={(v) => setC({ target: v })} />
           <Field label="สีตัวเลข" className="col-span-2"><ColorInput value={c.color} onChange={(v) => setC({ color: v ?? '' })} allowEmpty /></Field>
+          <div className="col-span-2"><KpiDrillSettings w={w} setC={setC} /></div>
         </div>
       )}
       {w.type === 'table' && (
@@ -482,6 +483,36 @@ function StyleTab({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }) 
   );
 }
 
+
+/** KPI: tapping the card lists the rows behind the number (config.drill, DrillDialog) */
+function KpiDrillSettings({ w, setC }: { w: Widget; setC: (p: Record<string, unknown>) => void }) {
+  const cols = useCols(w.dataSource?.sheetId).filter((x) => x.dataType !== 'image');
+  const d = w.config.drill ?? {};
+  const setD = (p: Record<string, unknown>) => setC({ drill: { ...d, ...p } });
+  return (
+    <div className="space-y-2 rounded-xl border border-line p-2.5">
+      <p className="text-[13px] font-medium">แตะการ์ดเพื่อดูแต่ละรายการ</p>
+      <Field label="คอลัมน์ที่แสดง" hint="ไม่เลือก = แตะการ์ดแล้วไม่เปิดรายการ"><ColumnChecks cols={cols} value={d.columnIds ?? []} onChange={(v) => setD({ columnIds: v })} /></Field>
+      {(d.columnIds ?? []).length > 0 && (
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="เรียงตาม">
+            <Select value={d.sortColumnId ?? ''} onChange={(e) => setD({ sortColumnId: e.target.value || null })}>
+              <option value="">ลำดับในชีต</option>
+              {cols.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </Select>
+          </Field>
+          <Field label="ทิศทาง"><Segmented size="sm" value={d.sortDir ?? 'desc'} onChange={(v) => setD({ sortDir: v })} options={[{ value: 'desc', label: 'มาก→น้อย' }, { value: 'asc', label: 'น้อย→มาก' }]} /></Field>
+          <Field label="คอลัมน์ที่เน้นสี" className="col-span-2">
+            <Select value={d.highlightColumnId ?? ''} onChange={(e) => setD({ highlightColumnId: e.target.value || null })}>
+              <option value="">ไม่เน้น</option>
+              {cols.filter((x) => (d.columnIds ?? []).includes(x.id)).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </Select>
+          </Field>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function TargetPicker({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }) {
   const { widgets } = useDash();

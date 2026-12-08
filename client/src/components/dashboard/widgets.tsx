@@ -11,6 +11,7 @@ import { SHADOWS } from '@/lib/theme';
 import { useTheme } from '@/store/theme';
 import type { DataSource, Widget, WidgetData, WidgetType } from '@/types';
 import { ChartBody, PALETTE } from './ChartBody';
+import { DrillDialog, drillEnabled } from './DrillDialog';
 import { useDash, withSlicers } from './dashContext';
 import { CardBody, ConditionBody, SlicerBody } from './SpecialBodies';
 import { RecordsBody, RevisionBody } from './RecordBodies';
@@ -84,7 +85,7 @@ export function newWidget(type: WidgetType, x: number, y: number, z: number, she
   return base;
 }
 
-function KpiBody({ w, data }: { w: Widget; data: WidgetData }) {
+function KpiBody({ w, data, onOpen }: { w: Widget; data: WidgetData; onOpen?: () => void }) {
   const primary = useTheme((s) => s.draft.colors.primary);
   const c = w.config;
   const v = data.series[0]?.values[0];
@@ -94,16 +95,21 @@ function KpiBody({ w, data }: { w: Widget; data: WidgetData }) {
   // size from the card height / width, then shrunk so the whole number fits the card (a long number or suffix used to be cut at the edge)
   const room = Math.max(40, w.w - 32);
   const size = Math.max(14, Math.min(Math.max(20, Math.min(w.h * 0.34, w.w * 0.16)), 72, room / (Math.max(1, text.length) * 0.6)));
-  return (
-    <div className="flex h-full flex-col justify-center">
+  const body = (
+    <>
       <p className="overflow-visible whitespace-nowrap font-semibold leading-none tracking-tight tabular-nums" style={{ color: c.color || primary, fontSize: `${Math.floor(size)}px` }}>
         {text}
       </p>
       <p className="mt-2 truncate text-xs opacity-70">
         {target !== null ? <span style={{ color: hit ? 'rgb(var(--c-success))' : 'rgb(var(--c-danger))' }}>{hit ? '▲ ถึงเป้า' : '▼ ต่ำกว่าเป้า'} {fmtNumber(target, c.decimals ?? 0)}</span> : `จาก ${data.totalRows.toLocaleString()} แถว`}
+        {onOpen && <span className="ml-1.5 font-medium" style={{ color: c.color || primary }}>· แตะเพื่อดูแต่ละรายการ ›</span>}
       </p>
-    </div>
+    </>
   );
+  // with config.drill, tapping the card lists the rows behind the number (DrillDialog)
+  return onOpen
+    ? <button type="button" onClick={onOpen} onMouseDown={(e) => e.stopPropagation()} title="ดูแต่ละรายการ" className="flex h-full w-full cursor-pointer flex-col justify-center text-left">{body}</button>
+    : <div className="flex h-full flex-col justify-center">{body}</div>;
 }
 
 /** summary table: click a heading to sort by it (again = reverse, third time = original order); total row at the bottom */
@@ -175,6 +181,8 @@ export function WidgetView({ w: given, refreshKey, editing, phone }: { w: Widget
   const cfg = w.config ?? {};
   useEffect(() => { if (w.type === 'text' && cfg.fontFamily) ensureFont(cfg.fontFamily); }, [w.type, cfg.fontFamily]);
   const [expanded, setExpanded] = useState(false);
+  const [drillOpen, setDrillOpen] = useState(false);
+  const canDrill = w.type === 'kpi' && !editing && drillEnabled(cfg.drill);
   if (s.hidden && !editing) return null;
 
   // a widget whose background was set to plain white follows the theme instead (frosted glass in the Glass theme); other colours are kept
@@ -191,7 +199,12 @@ export function WidgetView({ w: given, refreshKey, editing, phone }: { w: Widget
     if (!dsValid(w.type, w.dataSource)) body = <p className="grid h-full place-items-center text-center text-xs opacity-60">{editing ? 'เลือกข้อมูลที่แผง “ข้อมูล” ด้านขวา' : 'ยังไม่ได้ตั้งค่าข้อมูล'}</p>;
     else if (error) body = <p className="grid h-full place-items-center px-2 text-center text-xs text-danger">{error}</p>;
     else if (!data) body = <div className="skeleton h-full w-full" />;
-    else if (w.type === 'kpi') body = <KpiBody w={w} data={data} />;
+    else if (w.type === 'kpi') body = (
+      <>
+        <KpiBody w={w} data={data} onOpen={canDrill ? () => setDrillOpen(true) : undefined} />
+        {canDrill && <DrillDialog open={drillOpen} onClose={() => setDrillOpen(false)} title={w.title || 'รายการ'} ds={withSlicers(ctx, w.id, w.dataSource)} drill={cfg.drill} color={cfg.color} />}
+      </>
+    );
     else if (w.type === 'table') body = <TableBody w={w} data={data} />;
     else body = <ChartBody w={w} data={data} />;
   } else if (w.type === 'slicer') body = <SlicerBody w={w} editing={editing} />;
