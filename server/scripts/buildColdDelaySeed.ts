@@ -30,7 +30,7 @@ const col = (name: string) => {
 const files = [{ file_id: FILE, file_name: COLD_NAMES.file, folder_id: id('folder'), description: 'วัตถุดิบที่ QC บันทึกสาเหตุ Delay ในห้องเย็น (ปุ่ม QC Check ของ DelayHUB) — ดึงจาก DelayHUB ทุก 10 นาที', icon: 'sheet', color: '#0EA5E9', status: 'active', created_by: USER, created_at: AT, updated_at: AT, is_deleted: false, deleted_at: null, deleted_by: null, delete_batch: null, pdf_templates: null, pdf_master_id: null, doc_type: null }];
 const sheets = [{ sheet_id: SHEET, file_id: FILE, sheet_name: COLD_NAMES.sheet, sort_order: 0, tab_color: null, created_by: USER, created_at: AT, updated_at: AT, is_deleted: false, union_config: null, settings_json: null }];
 const columns = COLD_COLS.map((c, i) => ({ column_id: col(c.name), sheet_id: SHEET, column_name: c.name, data_type: c.dataType, display_order: i, width: c.width, is_required: false, default_value: null, placeholder: null, validation_rule: c.dataType === 'float' ? JSON.stringify({ decimals: 2 }) : null, select_options: null, description: c.description ?? null, created_by: USER, created_at: AT, updated_at: AT, is_deleted: false, deleted_at: null }));
-const CANVAS = { width: 1280, height: 1976, gridSize: 8, snap: true };
+const CANVAS = { width: 1280, height: 2368, gridSize: 8, snap: true };
 const BACKGROUND = { color: '#EEF3F2', imageUrl: null, fit: 'cover' };
 const dashboards = [{ dashboard_id: DASH, file_id: FILE, dashboard_name: COLD_NAMES.dashboard, layout_config: JSON.stringify(CANVAS), background: JSON.stringify(BACKGROUND), sort_order: 0, created_by: USER, created_at: AT, updated_at: AT }];
 
@@ -86,18 +86,22 @@ const widgets = [
     { legend: true, legendPos: 'bottom', labels: true, labelMode: 'percent', innerRadius: 55, centerTotal: true, decimals: 0, colors: [TEAL, ORANGE, BLUE, '#F2B134', '#8B5CF6', '#94A3B8'] },
     ds(col('สถานะ'), { sort: 'value_desc', limit: 8, filters: [live, { columnId: col('สถานะ'), op: 'not_empty' }] })),
 
-  top5('top-rm', 'RM', 'Top 5 วัตถุดิบ (กก.)', 'วัตถุดิบ', [24, 752, 400, 288]),
-  top5('top-code', 'Code', 'Top 5 Code (กก.)', 'Code', [440, 752, 400, 288]),
-  widget('rooms', 'bar', 'ห้องเย็นที่มีวัตถุดิบ Delay มากที่สุด (กก.)', [856, 752, 400, 288],
+  widget('chart', 'area', 'จำนวน Delay ต่อวัน แยกตามห้องเย็น', [24, 752, 1232, 376],
+    { legend: true, grid: true, labels: false, decimals: 0, yMin: 0, curve: 'monotone', areaGradient: true, lineWidth: 2.5, colorByName },
+    ds(col('วันที่'), { series: [{ columnId: null, aggregation: 'count', label: 'จำนวน (ครั้ง)' }], xBucket: 'monthday', groupByColumnId: col('ห้องเย็น'), groupValues: COLD_ROOMS, sort: 'x_asc' })),
+
+  top5('top-rm', 'RM', 'Top 5 วัตถุดิบ (กก.)', 'วัตถุดิบ', [24, 1144, 400, 288]),
+  top5('top-code', 'Code', 'Top 5 Code (กก.)', 'Code', [440, 1144, 400, 288]),
+  widget('rooms', 'bar', 'ห้องเย็นที่มีวัตถุดิบ Delay มากที่สุด (กก.)', [856, 1144, 400, 288],
     { legend: false, grid: false, labels: true, labelDecimals: 0, decimals: 0, horizontal: true, colorByCategory: true, barRadius: 6, colors: ROOM_COLORS },
     ds(col('ห้องเย็น'), { sort: 'value_desc', limit: 8, filters: [live, { columnId: col('ห้องเย็น'), op: 'not_empty' }] })),
 
-  top5('top-line', 'Line', 'Top 5 Line (กก.)', 'Line', [24, 1056, 400, 288]),
-  top5('top-reason', 'สาเหตุ', 'Top 5 สาเหตุ (กก.)', 'สาเหตุ', [440, 1056, 400, 288]),
-  top5('top-over', 'RM', 'Top 5 วัตถุดิบที่เกินมาตรฐานนานสุด (ชม.)', 'วัตถุดิบ', [856, 1056, 400, 288],
+  top5('top-line', 'Line', 'Top 5 Line (กก.)', 'Line', [24, 1448, 400, 288]),
+  top5('top-reason', 'สาเหตุ', 'Top 5 สาเหตุ (กก.)', 'สาเหตุ', [440, 1448, 400, 288]),
+  top5('top-over', 'RM', 'Top 5 วัตถุดิบที่เกินมาตรฐานนานสุด (ชม.)', 'วัตถุดิบ', [856, 1448, 400, 288],
     [{ columnId: col('เกินมาตรฐาน (ชม.)'), aggregation: 'max', label: 'เกินสูงสุด' }, { columnId: col('DCS (ชม.)'), aggregation: 'max', label: 'DCS' }], 1),
 
-  widget('list', 'records', 'ข้อมูลทั้งหมด', [24, 1360, 1232, 600], {
+  widget('list', 'records', 'ข้อมูลทั้งหมด', [24, 1752, 1232, 600], {
     cardStyle: 'table', titleColumnIds: [col('เวลาบันทึก')],
     fieldColumnIds: ['ห้องเย็น', 'RM', 'Code', 'Line', 'สาเหตุ', 'น้ำหนัก (kg)', 'DCS (ชม.)', 'เกินมาตรฐาน (ชม.)', 'มาตรฐาน (ชม.)', 'สถานะ'].map(col),
     searchColumnIds: [], searchAll: true, showRev: false, sortColumnId: col('เวลาบันทึก'), sortDir: 'desc', alertColumnId: col('เกินมาตรฐาน (ชม.)'),
@@ -159,3 +163,31 @@ SELECT N'updated' AS result;
 `;
 fs.writeFileSync(path.join(SEEDS, UPDATE), update, 'utf8');
 console.log(`✓ ${UPDATE}`);
+
+/* v4: the area chart "จำนวน Delay ต่อวัน แยกตามห้องเย็น" (count per day per cold room) back under the daily kg bars; the widgets below it
+   move down. Only the seeded dashboard; the other widgets keep their settings (only their place changes). */
+const AREA = widgets.find((w) => w.widget_id === id('widget:chart'))!;
+const below = widgets.filter((w) => w.pos_y > AREA.pos_y);
+const AREA_SEED = 'zz_delay_cold_storage_v4_count_chart.sql';
+const areaSql = `-- DocHUB seed: dashboard "${COLD_NAMES.dashboard}" — adds the chart "${AREA.title}" under the daily kg bars — generated by server/scripts/buildColdDelaySeed.ts
+-- (do not edit by hand). The widgets below it move down and the canvas grows; their settings are not changed. Runs once; skipped
+-- when the seeded dashboard is not there or the chart already is.
+SET NOCOUNT ON;
+SET QUOTED_IDENTIFIER ON;
+IF NOT EXISTS (SELECT 1 FROM Dashboards WHERE dashboard_id = '${DASH}')
+   OR NOT EXISTS (SELECT 1 FROM Sheets WHERE sheet_id = '${SHEET}' AND is_deleted = 0)
+BEGIN SELECT N'skipped (no seeded dashboard)' AS result; RETURN; END;
+IF EXISTS (SELECT 1 FROM DashboardWidgets WHERE widget_id = '${AREA.widget_id}')
+BEGIN SELECT N'skipped (already there)' AS result; RETURN; END;
+
+UPDATE Dashboards SET layout_config = JSON_MODIFY(CASE WHEN ISJSON(layout_config) = 1 THEN layout_config ELSE N'{}' END, '$.height', ${CANVAS.height}), updated_at = SYSUTCDATETIME()
+WHERE dashboard_id = '${DASH}';
+
+${below.map((w) => `UPDATE DashboardWidgets SET pos_y = ${w.pos_y}, updated_at = SYSUTCDATETIME() WHERE widget_id = '${w.widget_id}' AND dashboard_id = '${DASH}';`).join('\n')}
+
+${insert('DashboardWidgets', [{ ...AREA, z_index: widgets.length + 1 }])}
+
+SELECT N'inserted' AS result;
+`;
+fs.writeFileSync(path.join(SEEDS, AREA_SEED), areaSql, 'utf8');
+console.log(`✓ ${AREA_SEED}`);
