@@ -75,6 +75,7 @@
 ไฟล์ **Delay HUB / Delay Cold Storage** (ชีต `QC Check`) + แดชบอร์ดชื่อเดียวกัน — 1 แถว = 1 ครั้งที่ QC กดปุ่ม **QC Check** กับวัตถุดิบในห้องเย็นของ DelayHUB
 
 - โครงไฟล์และแดชบอร์ดลงเองตอนเปิดเซิร์ฟเวอร์ (`database/seed/delay_cold_storage.sql`, สร้างด้วย `server/scripts/buildColdDelaySeed.ts`) — ไม่มีข้อมูลใน repo
+- แดชบอร์ดเป็นแบบ "รายงาน Delay 7 วันล่าสุด": เปิดมาตัวกรองวันที่เป็น 7 วันล่าสุด, การ์ดน้ำหนักรวม / จำนวนรายการ / วันที่สูงสุด / เกินมาตรฐานเฉลี่ย, กราฟแท่งน้ำหนักรายวันซ้อนตามห้องเย็น, โดนัทสาเหตุและสถานะ, Top 5 วัตถุดิบ / Code / Line / สาเหตุ, อันดับห้องเย็น และตารางข้อมูลทั้งหมด (เซิร์ฟเวอร์ที่ลงแบบแรกไปแล้วได้แบบนี้จาก `zz_delay_cold_storage_v2_report.sql`)
 - connector **DelayHUB → Delay Cold Storage** ตั้งจาก `.env` ชุดเดียวกัน (`DELAYHUB_URL` / `DELAYHUB_EXPORT_KEY`) ดึง `GET /api/export/cold-qc` ทุก 10 นาที (`DELAYHUB_COLD_MIN`) ย้อนหลัง 62 วัน อัปเดตตาม `qc_check_id`
 - DCS (ชม.) = เวลาที่อยู่ในห้องเย็นรวมทุกรอบ · รายการที่ยังไม่ออกจะเพิ่มขึ้นทุกครั้งที่ดึง · รายการที่ลบใน DelayHUB จะเป็น `การบันทึก = ลบแล้ว` และแดชบอร์ดไม่นับ
 - DelayHUB ต้องเป็นรุ่นที่มี `/api/export/cold-qc` (deploy DelayHUB ก่อน)

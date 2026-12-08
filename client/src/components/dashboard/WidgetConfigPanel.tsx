@@ -345,7 +345,12 @@ function StyleTab({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }) 
           <Field label="ข้อความก่อนเลือก"><TextInput value={c.placeholder ?? ''} onChange={(e) => setC({ placeholder: e.target.value })} placeholder="เลือก…" /></Field>
           <Toggle checked={c.showLabel !== false} onChange={(v) => setC({ showLabel: v })} label="แสดงชื่อตัวกรอง" />
           {(c.mode ?? 'dropdown_search') === 'date' && <Toggle checked={c.defaultToday !== false} onChange={(v) => setC({ defaultToday: v })} label="เปิดแดชบอร์ดมาแล้วตั้งเป็นวันนี้ (ดึงเฉพาะข้อมูลวันนี้ เร็วขึ้น)" />}
-          {c.mode === 'date' && c.defaultToday !== false && <Toggle checked={c.defaultPeriod === 'month'} onChange={(v) => setC({ defaultPeriod: v ? 'month' : undefined })} label="เปิดมาเป็นตั้งแต่ต้นเดือนถึงวันนี้ (แทนเฉพาะวันนี้)" />}
+          {c.mode === 'date' && c.defaultToday !== false && (
+            <Field label="ช่วงวันที่ตอนเปิด">
+              <Segmented size="sm" value={c.defaultPeriod ?? 'today'} onChange={(v) => setC({ defaultPeriod: v === 'today' ? undefined : v })}
+                options={[{ value: 'today', label: 'วันนี้' }, { value: '7d', label: '7 วันล่าสุด' }, { value: 'month', label: 'ต้นเดือน–วันนี้' }]} />
+            </Field>
+          )}
           <div className="space-y-2 rounded-xl border border-line p-2.5">
             <p className="text-[13px] font-medium">ตัวอักษร / สี</p>
             <div className="grid grid-cols-2 gap-2">

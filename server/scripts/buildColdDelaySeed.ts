@@ -30,46 +30,81 @@ const col = (name: string) => {
 const files = [{ file_id: FILE, file_name: COLD_NAMES.file, folder_id: id('folder'), description: 'วัตถุดิบที่ QC บันทึกสาเหตุ Delay ในห้องเย็น (ปุ่ม QC Check ของ DelayHUB) — ดึงจาก DelayHUB ทุก 10 นาที', icon: 'sheet', color: '#0EA5E9', status: 'active', created_by: USER, created_at: AT, updated_at: AT, is_deleted: false, deleted_at: null, deleted_by: null, delete_batch: null, pdf_templates: null, pdf_master_id: null, doc_type: null }];
 const sheets = [{ sheet_id: SHEET, file_id: FILE, sheet_name: COLD_NAMES.sheet, sort_order: 0, tab_color: null, created_by: USER, created_at: AT, updated_at: AT, is_deleted: false, union_config: null, settings_json: null }];
 const columns = COLD_COLS.map((c, i) => ({ column_id: col(c.name), sheet_id: SHEET, column_name: c.name, data_type: c.dataType, display_order: i, width: c.width, is_required: false, default_value: null, placeholder: null, validation_rule: c.dataType === 'float' ? JSON.stringify({ decimals: 2 }) : null, select_options: null, description: c.description ?? null, created_by: USER, created_at: AT, updated_at: AT, is_deleted: false, deleted_at: null }));
-const dashboards = [{ dashboard_id: DASH, file_id: FILE, dashboard_name: COLD_NAMES.dashboard, layout_config: JSON.stringify({ width: 1280, height: 1608, gridSize: 8, snap: true }), background: JSON.stringify({ color: '#F4F6FB', imageUrl: null, fit: 'cover' }), sort_order: 0, created_by: USER, created_at: AT, updated_at: AT }];
+const CANVAS = { width: 1280, height: 1976, gridSize: 8, snap: true };
+const BACKGROUND = { color: '#EEF3F2', imageUrl: null, fit: 'cover' };
+const dashboards = [{ dashboard_id: DASH, file_id: FILE, dashboard_name: COLD_NAMES.dashboard, layout_config: JSON.stringify(CANVAS), background: JSON.stringify(BACKGROUND), sort_order: 0, created_by: USER, created_at: AT, updated_at: AT }];
 
+/* Layout of a "7-day Delay report": header band, filters, KPI cards, daily bars per cold room, reasons / status donuts,
+   Top 5 tables, cold rooms ranked, then every record. The date filter opens on the last 7 days (config.defaultPeriod '7d'). */
+const TEAL = '#0F5257';
+const ORANGE = '#E8762C';
+const BLUE = '#2F6FD6';
 const live = { columnId: col('การบันทึก'), mode: 'exclude', values: [COLD_DELETED] };
-const count = [{ columnId: null, aggregation: 'count', label: 'จำนวน (ครั้ง)' }];
-const ds = (x: string | null, extra: Record<string, unknown> = {}) => ({ sheetId: SHEET, xColumnId: x, xBucket: 'none', series: count, limit: 50, filters: [live], ...extra });
+const KG = { columnId: col('น้ำหนัก (kg)'), aggregation: 'sum', label: 'กก.' };
+const N = { columnId: null, aggregation: 'count', label: 'รายการ' };
+const ds = (x: string | null, extra: Record<string, unknown> = {}) => ({ sheetId: SHEET, xColumnId: x, xBucket: 'none', series: [KG], limit: 50, filters: [live], ...extra });
 
-const ROOM_COLORS = ['#1552F0', '#16A34A', '#F59E0B', '#E5484D', '#8B5CF6', '#0EA5E9', '#EC4899', '#14B8A6'];
+const ROOM_COLORS = [BLUE, ORANGE, '#0F766E', '#E5484D', '#8B5CF6', '#F2B134', '#EC4899', '#64748B'];
 const colorByName = Object.fromEntries(COLD_ROOMS.map((r, i) => [r, ROOM_COLORS[i]]));
+const DONUT = [ORANGE, BLUE, '#14B8A6', '#8B5CF6', '#F2B134', '#E5484D', '#94A3B8', TEAL];
 
+const card = { showTitle: true, titleSize: 15 };
 let z = 0;
-const widget = (key: string, type: string, title: string, box: [number, number, number, number], config: Record<string, unknown>, dataSource: Record<string, unknown> | null, style: Record<string, unknown> = { showTitle: true }) => ({
+const widget = (key: string, type: string, title: string, box: [number, number, number, number], config: Record<string, unknown>, dataSource: Record<string, unknown> | null, style: Record<string, unknown> = card) => ({
   widget_id: id(`widget:${key}`), dashboard_id: DASH, widget_type: type, title, pos_x: box[0], pos_y: box[1], width: box[2], height: box[3], z_index: ++z, is_locked: false,
   config: JSON.stringify(config), style_config: JSON.stringify(style), data_source: dataSource ? JSON.stringify(dataSource) : null, created_at: AT, updated_at: AT,
 });
 const slicer = (key: string, column: string, x: number, w: number, config: Record<string, unknown>) =>
-  widget(key, 'slicer', '', [x, 80, w, 96], { showLabel: true, targets: [], ...config }, ds(col(column), { filters: [] }), { showTitle: false });
-const top5 = (key: string, column: string, title: string, label: string, x: number) =>
-  widget(key, 'table', title, [x, 664, 296, 296], { decimals: 0, categoryLabel: label, showTotal: false },
-    ds(col(column), { sort: 'value_desc', limit: 5, filters: [live, { columnId: col(column), op: 'not_empty' }] }));
+  widget(key, 'slicer', '', [x, 104, w, 88], { showLabel: true, targets: [], ...config }, ds(col(column), { filters: [] }), { showTitle: false });
+const kpi = (key: string, title: string, x: number, color: string, series: Record<string, unknown>, extra: Record<string, unknown> = {}, subtitle?: string) =>
+  widget(key, 'kpi', title, [x, 208, 296, 136], { decimals: 0, color, prefix: '', ...extra }, ds(null, { series: [series] }), { ...card, titleSize: 14, ...(subtitle ? { subtitle } : {}) });
+const top5 = (key: string, column: string, title: string, label: string, box: [number, number, number, number], series = [KG, N], decimals = 0) =>
+  widget(key, 'table', title, box, { decimals, categoryLabel: label, showTotal: false, colLines: true },
+    ds(col(column), { series, sort: 'value_desc', limit: 5, filters: [live, { columnId: col(column), op: 'not_empty' }] }));
 
 const widgets = [
-  widget('title', 'text', '', [24, 16, 1232, 56], { text: 'DELAY COLD STORAGE — วัตถุดิบที่ QC บันทึกสาเหตุ Delay ในห้องเย็น', fontSize: 24, fontWeight: 700, align: 'left', color: '#0F3FC4', valign: 'middle' }, null, { showTitle: false, bg: 'transparent', borderWidth: 0, shadow: 'none', padding: 4 }),
-  slicer('date', 'วันที่', 24, 392, { mode: 'date', defaultPeriod: 'month', label: 'ช่วงวันที่' }),
+  widget('title', 'text', '', [24, 16, 1232, 72], { text: 'รายงานวัตถุดิบ Delay ในห้องเย็น  ·  DELAY COLD STORAGE', fontSize: 26, fontWeight: 700, align: 'center', color: '#FFFFFF', valign: 'middle' }, null,
+    { showTitle: false, bg: TEAL, borderWidth: 0, shadow: 'md', padding: 8, radius: 16 }),
+  slicer('date', 'วันที่', 24, 392, { mode: 'date', defaultPeriod: '7d', label: 'ช่วงวันที่ (เปิดมาเป็น 7 วันล่าสุด)' }),
   slicer('room', 'ห้องเย็น', 432, 264, { mode: 'dropdown_search', multi: true, label: 'ห้องเย็น', placeholder: 'ทุกห้อง' }),
   slicer('line', 'Line', 712, 248, { mode: 'dropdown_search', multi: true, label: 'Line', placeholder: 'ทุกไลน์' }),
   slicer('reason', 'สาเหตุ', 976, 280, { mode: 'dropdown_search', multi: true, label: 'สาเหตุ', placeholder: 'ทุกสาเหตุ' }),
-  widget('chart', 'area', 'จำนวน Delay ต่อวัน แยกตามห้องเย็น', [24, 192, 1232, 456],
-    { legend: true, grid: true, labels: false, decimals: 0, yMin: 0, curve: 'monotone', areaGradient: true, lineWidth: 2.5, colorByName },
+
+  kpi('kpi-kg', 'น้ำหนัก Delay รวม', 24, TEAL, KG, { suffix: ' กก.' }),
+  kpi('kpi-count', 'จำนวนรายการ Delay', 336, BLUE, N, { suffix: ' รายการ' }),
+  widget('kpi-peak', 'table', 'วันที่ Delay สูงสุด', [648, 208, 296, 136], { decimals: 0, categoryLabel: 'วันที่', showTotal: false },
+    ds(col('วันที่'), { series: [KG, N], sort: 'value_desc', limit: 1 }), { ...card, titleSize: 14 }),
+  kpi('kpi-over', 'เกินมาตรฐานเฉลี่ย', 960, ORANGE, { columnId: col('เกินมาตรฐาน (ชม.)'), aggregation: 'avg', label: 'ชม.' }, { decimals: 1, suffix: ' ชม.' }, 'DCS ลบมาตรฐาน เฉลี่ยต่อรายการ'),
+
+  widget('daily', 'bar', 'น้ำหนัก Delay รายวัน (กก.) แยกตามห้องเย็น', [24, 360, 608, 376],
+    { legend: true, legendPos: 'bottom', grid: true, labels: true, labelDecimals: 0, decimals: 0, yMin: 0, stacked: true, barRadius: 4, colorByName },
     ds(col('วันที่'), { xBucket: 'monthday', groupByColumnId: col('ห้องเย็น'), groupValues: COLD_ROOMS, sort: 'x_asc' })),
-  top5('top-rm', 'RM', 'Top 5 RM Delay', 'RM', 24),
-  top5('top-code', 'Code', 'Top 5 Code Delay', 'Code', 336),
-  top5('top-line', 'Line', 'Top 5 Line Delay', 'Line', 648),
-  top5('top-reason', 'สาเหตุ', 'Top 5 สาเหตุ Delay', 'สาเหตุ', 960),
-  widget('list', 'records', 'ข้อมูลทั้งหมด', [24, 976, 1232, 608], {
+  widget('reasons', 'doughnut', 'สาเหตุ Delay (% น้ำหนัก)', [648, 360, 296, 376],
+    { legend: true, legendPos: 'bottom', labels: true, labelMode: 'percent', innerRadius: 55, centerTotal: true, decimals: 0, colors: DONUT },
+    ds(col('สาเหตุ'), { sort: 'value_desc', limit: 8, filters: [live, { columnId: col('สาเหตุ'), op: 'not_empty' }] })),
+  widget('status', 'doughnut', 'สถานะวัตถุดิบ (% น้ำหนัก)', [960, 360, 296, 376],
+    { legend: true, legendPos: 'bottom', labels: true, labelMode: 'percent', innerRadius: 55, centerTotal: true, decimals: 0, colors: [TEAL, ORANGE, BLUE, '#F2B134', '#8B5CF6', '#94A3B8'] },
+    ds(col('สถานะ'), { sort: 'value_desc', limit: 8, filters: [live, { columnId: col('สถานะ'), op: 'not_empty' }] })),
+
+  top5('top-rm', 'RM', 'Top 5 วัตถุดิบ (กก.)', 'วัตถุดิบ', [24, 752, 400, 288]),
+  top5('top-code', 'Code', 'Top 5 Code (กก.)', 'Code', [440, 752, 400, 288]),
+  widget('rooms', 'bar', 'ห้องเย็นที่มีวัตถุดิบ Delay มากที่สุด (กก.)', [856, 752, 400, 288],
+    { legend: false, grid: false, labels: true, labelDecimals: 0, decimals: 0, horizontal: true, colorByCategory: true, barRadius: 6, colors: ROOM_COLORS },
+    ds(col('ห้องเย็น'), { sort: 'value_desc', limit: 8, filters: [live, { columnId: col('ห้องเย็น'), op: 'not_empty' }] })),
+
+  top5('top-line', 'Line', 'Top 5 Line (กก.)', 'Line', [24, 1056, 400, 288]),
+  top5('top-reason', 'สาเหตุ', 'Top 5 สาเหตุ (กก.)', 'สาเหตุ', [440, 1056, 400, 288]),
+  top5('top-over', 'RM', 'Top 5 วัตถุดิบที่เกินมาตรฐานนานสุด (ชม.)', 'วัตถุดิบ', [856, 1056, 400, 288],
+    [{ columnId: col('เกินมาตรฐาน (ชม.)'), aggregation: 'max', label: 'เกินสูงสุด' }, { columnId: col('DCS (ชม.)'), aggregation: 'max', label: 'DCS' }], 1),
+
+  widget('list', 'records', 'ข้อมูลทั้งหมด', [24, 1360, 1232, 600], {
     cardStyle: 'table', titleColumnIds: [col('เวลาบันทึก')],
-    fieldColumnIds: ['ห้องเย็น', 'RM', 'Code', 'Line', 'สาเหตุ', 'DCS (ชม.)', 'เกินมาตรฐาน (ชม.)', 'มาตรฐาน (ชม.)', 'สถานะ'].map(col),
+    fieldColumnIds: ['ห้องเย็น', 'RM', 'Code', 'Line', 'สาเหตุ', 'น้ำหนัก (kg)', 'DCS (ชม.)', 'เกินมาตรฐาน (ชม.)', 'มาตรฐาน (ชม.)', 'สถานะ'].map(col),
     searchColumnIds: [], searchAll: true, showRev: false, sortColumnId: col('เวลาบันทึก'), sortDir: 'desc', alertColumnId: col('เกินมาตรฐาน (ชม.)'),
     pageSize: 50, placeholder: 'ค้นหา RM / Code / Line / สาเหตุ …', fontSize: 13,
   }, ds(null)),
 ];
+if (Math.max(...widgets.map((w) => w.pos_y + w.height)) > CANVAS.height) throw new Error('a widget is below the canvas');
 
 /* ---------- SQL ---------- */
 const template = fs.readFileSync(path.join(SEEDS, 'delay_report_f3pfpf67.sql'), 'utf8').replace(/\r\n/g, '\n');
@@ -100,3 +135,27 @@ SELECT N'inserted' AS result;
 const out = path.join(SEEDS, 'delay_cold_storage.sql');
 fs.writeFileSync(out, sql, 'utf8');
 console.log(`✓ ${out} · columns ${columns.length} · widgets ${widgets.length}`);
+
+/* The first layout (one area chart + Top 5 counts) already went to servers through delay_cold_storage.sql, which does not run again:
+   this seed puts the current widgets on that dashboard. It touches only the seeded dashboard of the seeded sheet. */
+const UPDATE = 'zz_delay_cold_storage_v2_report.sql';
+const update = `-- DocHUB seed: "${COLD_NAMES.dashboard}" dashboard as a 7-day Delay report — generated by server/scripts/buildColdDelaySeed.ts (do not edit by hand)
+-- Replaces the widgets of the dashboard that delay_cold_storage.sql created (already run on existing servers) with the current layout:
+-- KPI cards, daily kg per cold room, reasons / status donuts, Top 5 tables, cold rooms ranked, all records. The rows are not touched.
+SET NOCOUNT ON;
+SET QUOTED_IDENTIFIER ON;
+IF NOT EXISTS (SELECT 1 FROM Dashboards WHERE dashboard_id = '${DASH}')
+   OR NOT EXISTS (SELECT 1 FROM Sheets WHERE sheet_id = '${SHEET}' AND is_deleted = 0)
+BEGIN SELECT N'skipped (no seeded dashboard)' AS result; RETURN; END;
+
+UPDATE Dashboards SET layout_config = ${lit(JSON.stringify(CANVAS))}, background = ${lit(JSON.stringify(BACKGROUND))}, updated_at = SYSUTCDATETIME()
+WHERE dashboard_id = '${DASH}';
+
+DELETE FROM DashboardWidgets WHERE dashboard_id = '${DASH}';
+
+${insert('DashboardWidgets', widgets)}
+
+SELECT N'updated' AS result;
+`;
+fs.writeFileSync(path.join(SEEDS, UPDATE), update, 'utf8');
+console.log(`✓ ${UPDATE}`);
