@@ -22,7 +22,7 @@ const startDefault = () => { const d = new Date(); d.setDate(1); d.setMonth(d.ge
 export default function DefectRatePage() {
   const [from, setFrom] = useState(startDefault());
   const [to, setTo] = useState(iso(new Date()));
-  const [basis, setBasis] = useState<Basis>('pd');
+  const [basis, setBasis] = useState<Basis>('readings');
   const [rows, setRows] = useState<Day[]>([]);
   const [busy, setBusy] = useState(false);
 
@@ -41,7 +41,7 @@ export default function DefectRatePage() {
   }), [rows, basis]);
 
   const chart = data.map((d) => ({ date: shortDate(d.day), 'LNW': d.pLnw === null ? null : +(d.pLnw * 100).toFixed(3), 'Over NW': d.pOvf === null ? null : +(d.pOvf * 100).toFixed(3), 'Total Defect': d.pTotal === null ? null : +(d.pTotal * 100).toFixed(3) }));
-  const baseName = basis === 'pd' ? 'PD Quantity' : 'จำนวนที่ชั่ง';
+  const baseName = basis === 'pd' ? 'PD Quantity' : 'จำนวนที่สุ่ม';
   const noPd = basis === 'pd' && data.some((d) => d.base === 0);
   const th = 'border border-line p-2 text-center font-semibold text-ink';
 
@@ -51,7 +51,7 @@ export default function DefectRatePage() {
       <section className="flex flex-wrap items-end gap-3 rounded-2xl border border-line bg-surface p-4">
         <label className="text-xs text-muted">ตั้งแต่<TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-0.5 block text-base" /></label>
         <label className="text-xs text-muted">ถึง<TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-0.5 block text-base" /></label>
-        <div className="text-xs text-muted">คิด % จาก<div className="mt-0.5"><Segmented value={basis} onChange={setBasis} options={[{ value: 'pd', label: 'PD Quantity' }, { value: 'readings', label: 'จำนวนที่ชั่ง' }]} /></div></div>
+        <div className="text-xs text-muted">คิด % จาก<div className="mt-0.5"><Segmented value={basis} onChange={setBasis} options={[{ value: 'readings', label: 'จำนวนที่สุ่ม' }, { value: 'pd', label: 'PD Quantity' }]} /></div></div>
         <Button loading={busy} onClick={() => void load()}>ดึงข้อมูล</Button>
       </section>
 
@@ -71,7 +71,7 @@ export default function DefectRatePage() {
             </LineChart>
           </ResponsiveContainer>
         </div>
-        {noPd && <div className="mt-1 text-xs text-amber-700">บางวันไม่มี PD Quantity ในฐาน (ใบสั่งผลิตบางใบไม่ได้กรอกจำนวน) จึงไม่มีจุดของวันนั้น — เลือก "จำนวนที่ชั่ง" เพื่อดูครบทุกวัน</div>}
+        {noPd && <div className="mt-1 text-xs text-amber-700">บางวันไม่มี PD Quantity ในฐาน (ใบสั่งผลิตบางใบไม่ได้กรอกจำนวน) จึงไม่มีจุดของวันนั้น — เลือก "จำนวนที่สุ่ม" เพื่อดูครบทุกวัน</div>}
       </section>
 
       <div className="overflow-x-auto rounded-xl border border-line bg-surface">
@@ -115,7 +115,7 @@ export default function DefectRatePage() {
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-muted">LNW/OVF นับจากค่าที่ชั่งแต่ละครั้ง · PD Quantity นับครั้งเดียวในวันที่ใบสั่งผลิตถูกชั่งเป็นครั้งแรก · แถวสีเหลือง = วันล่าสุด · ลูกศร = เทียบ %Defect rate กับวันก่อนหน้า</p>
+      <p className="text-xs text-muted">%LNW = LNW ÷ จำนวนที่สุ่ม · %Over NW = OVF ÷ จำนวนที่สุ่ม · %Defect rate = (LNW + OVF) ÷ จำนวนที่สุ่ม · จำนวนที่สุ่ม = จำนวนครั้งที่ QC ชั่ง · PD Quantity (ถ้าเลือก) นับครั้งเดียวในวันที่ใบสั่งผลิตถูกชั่งเป็นครั้งแรก · แถวสีเหลือง = วันล่าสุด · ลูกศร = เทียบ %Defect rate กับวันก่อนหน้า</p>
     </div>
   );
 }
