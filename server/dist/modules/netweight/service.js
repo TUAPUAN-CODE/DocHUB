@@ -7,6 +7,7 @@ exports.enabled = void 0;
 exports.readings = readings;
 exports.summary = summary;
 exports.options = options;
+exports.defectByDay = defectByDay;
 const mssql_1 = __importDefault(require("mssql"));
 const env_1 = require("../../config/env");
 const logger_1 = require("../../shared/logger");
@@ -92,5 +93,33 @@ async function options() {
         p.request().query('SELECT DISTINCT Customer AS v FROM TunaCustomers WHERE Customer IS NOT NULL ORDER BY 1'),
     ]);
     return { lines: l.recordset.map((x) => String(x.v)), customers: c.recordset.map((x) => String(x.v)) };
+}
+async function defectByDay(from, to, line, customerPrefix) {
+    const p = await getPool();
+    const r = p.request()
+        .input('from', mssql_1.default.DateTime, new Date(`${from}T00:00:00`)).input('to', mssql_1.default.DateTime, new Date(`${to}T00:00:00`))
+        .input('line', mssql_1.default.NVarChar(100), line).input('cust', mssql_1.default.NVarChar(200), `${customerPrefix.replace(/[%_[]/g, '')}%`);
+    const res = await r.query(`
+    WITH base AS (
+      SELECT nw.WOId AS pwo, nw.ActualQty AS q, CAST(nw.CreateDate AS date) AS d, w.WOId AS xwo,
+             NULLIF(w.LabelNW, 0) AS lbl, COALESCE(NULLIF(w.MaxNW, 0), NULLIF(w.uclNW, 0)) AS mx
+      FROM TunaPackingNWs nw
+      JOIN TunaPackingWOes w ON w.Id = nw.WOId
+      JOIN TunaBUPackingLines l ON l.Id = w.LineId AND l.[LineNo] = @line
+      JOIN TunaWOes x ON x.Id = w.WOId
+      JOIN TunaCodes c ON c.Id = x.CodeId
+      JOIN TunaCustomers cu ON cu.Id = c.CustomerId AND cu.Customer LIKE @cust
+      WHERE nw.IsDeleted = 0 AND nw.CreateDate >= @from AND nw.CreateDate < DATEADD(DAY, 1, @to)
+    ),
+    daily AS (
+      SELECT d, COUNT_BIG(*) AS readings, SUM(CASE WHEN lbl IS NOT NULL AND q < lbl THEN 1 ELSE 0 END) AS lnw,
+             SUM(CASE WHEN mx IS NOT NULL AND q > mx THEN 1 ELSE 0 END) AS ovf
+      FROM base GROUP BY d
+    ),
+    firstday AS (SELECT pwo, xwo, MIN(d) AS d FROM base GROUP BY pwo, xwo),
+    pd AS (SELECT f.d, SUM(x.Quantity) AS pd FROM firstday f JOIN TunaWOes x ON x.Id = f.xwo GROUP BY f.d)
+    SELECT CONVERT(varchar(10), daily.d, 23) AS day, COALESCE(pd.pd, 0) AS pd, daily.lnw, daily.ovf, daily.readings
+    FROM daily LEFT JOIN pd ON pd.d = daily.d ORDER BY daily.d`);
+    return res.recordset.map((x) => ({ day: x.day, pd: Number(x.pd), lnw: Number(x.lnw), ovf: Number(x.ovf), readings: Number(x.readings) }));
 }
 //# sourceMappingURL=service.js.map

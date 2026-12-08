@@ -82,3 +82,40 @@ export async function options(): Promise<{ lines: string[]; customers: string[] 
   ]);
   return { lines: l.recordset.map((x) => String(x.v)), customers: c.recordset.map((x) => String(x.v)) };
 }
+
+/**
+ * Defect rate (LNW / OVF) of one packing line for the customers whose name starts with a prefix (Cup 3 · Mars as asked):
+ *   LNW (Low Net Weight) = a reading below the label weight of its work order (TunaPackingWOes.LabelNW)
+ *   OVF (over fill)      = a reading above the max net weight (MaxNW; when a work order has none, its upper control limit uclNW)
+ *   PD Quantity          = TunaWOes.Quantity of the work orders, counted once on the day of the work order's first reading
+ *   Total defect = LNW + OVF · %LNW = LNW / PD · %OVF = OVF / PD · %Defect = Total / PD
+ */
+export interface DefectDay { day: string; pd: number; lnw: number; ovf: number; readings: number }
+export async function defectByDay(from: string, to: string, line: string, customerPrefix: string): Promise<DefectDay[]> {
+  const p = await getPool();
+  const r = p.request()
+    .input('from', sql.DateTime, new Date(`${from}T00:00:00`)).input('to', sql.DateTime, new Date(`${to}T00:00:00`))
+    .input('line', sql.NVarChar(100), line).input('cust', sql.NVarChar(200), `${customerPrefix.replace(/[%_[]/g, '')}%`);
+  const res = await r.query(`
+    WITH base AS (
+      SELECT nw.WOId AS pwo, nw.ActualQty AS q, CAST(nw.CreateDate AS date) AS d, w.WOId AS xwo,
+             NULLIF(w.LabelNW, 0) AS lbl, COALESCE(NULLIF(w.MaxNW, 0), NULLIF(w.uclNW, 0)) AS mx
+      FROM TunaPackingNWs nw
+      JOIN TunaPackingWOes w ON w.Id = nw.WOId
+      JOIN TunaBUPackingLines l ON l.Id = w.LineId AND l.[LineNo] = @line
+      JOIN TunaWOes x ON x.Id = w.WOId
+      JOIN TunaCodes c ON c.Id = x.CodeId
+      JOIN TunaCustomers cu ON cu.Id = c.CustomerId AND cu.Customer LIKE @cust
+      WHERE nw.IsDeleted = 0 AND nw.CreateDate >= @from AND nw.CreateDate < DATEADD(DAY, 1, @to)
+    ),
+    daily AS (
+      SELECT d, COUNT_BIG(*) AS readings, SUM(CASE WHEN lbl IS NOT NULL AND q < lbl THEN 1 ELSE 0 END) AS lnw,
+             SUM(CASE WHEN mx IS NOT NULL AND q > mx THEN 1 ELSE 0 END) AS ovf
+      FROM base GROUP BY d
+    ),
+    firstday AS (SELECT pwo, xwo, MIN(d) AS d FROM base GROUP BY pwo, xwo),
+    pd AS (SELECT f.d, SUM(x.Quantity) AS pd FROM firstday f JOIN TunaWOes x ON x.Id = f.xwo GROUP BY f.d)
+    SELECT CONVERT(varchar(10), daily.d, 23) AS day, COALESCE(pd.pd, 0) AS pd, daily.lnw, daily.ovf, daily.readings
+    FROM daily LEFT JOIN pd ON pd.d = daily.d ORDER BY daily.d`);
+  return res.recordset.map((x) => ({ day: x.day, pd: Number(x.pd), lnw: Number(x.lnw), ovf: Number(x.ovf), readings: Number(x.readings) }));
+}
