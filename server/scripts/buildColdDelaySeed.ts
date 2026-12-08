@@ -77,7 +77,7 @@ const widgets = [
   kpi('kpi-over', 'เกินมาตรฐานเฉลี่ย', 960, ORANGE, { columnId: col('เกินมาตรฐาน (ชม.)'), aggregation: 'avg', label: 'ชม.' }, { decimals: 1, suffix: ' ชม.' }, 'DCS ลบมาตรฐาน เฉลี่ยต่อรายการ'),
 
   widget('daily', 'bar', 'น้ำหนัก Delay รายวัน (กก.) แยกตามห้องเย็น', [24, 360, 608, 376],
-    { legend: true, legendPos: 'bottom', grid: true, labels: true, labelDecimals: 0, decimals: 0, yMin: 0, stacked: true, barRadius: 4, colorByName },
+    { legend: true, legendPos: 'bottom', grid: true, labels: false, decimals: 0, yMin: 0, stacked: true, barRadius: 4, colorByName },
     ds(col('วันที่'), { xBucket: 'monthday', groupByColumnId: col('ห้องเย็น'), groupValues: COLD_ROOMS, sort: 'x_asc' })),
   widget('reasons', 'doughnut', 'สาเหตุ Delay (% น้ำหนัก)', [648, 360, 296, 376],
     { legend: true, legendPos: 'bottom', labels: true, labelMode: 'percent', innerRadius: 55, centerTotal: true, decimals: 0, colors: DONUT },
