@@ -24,6 +24,7 @@ const PAGE_APPS: { key: string; name: string; to: string; color: string; descrip
   { key: 'inkcodePlan', name: 'แผนผลิต', to: '/inkcode/plan', color: '#16A34A', description: 'นำเข้าแผนผลิตประจำวัน → ใบออกโค้ด InkCode' },
   { key: 'rftCheck', name: 'ตรวจข้อมูล RFT', to: '/rft/check', color: '#0EA5E9', description: 'ตรวจไฟล์ Excel ของ RFT Report — ไฟล์/ชีต/คอลัมน์/ไลน์ไหนอ่านไม่ได้ เดือนไหนขาดไฟล์' },
   { key: 'rftReport', name: 'RFT Report ITC-SK', to: '/rft/report', color: '#16A34A', description: 'รายงาน %RFT รายเดือน/รายวัน แยก Can Cup Pouch Spout Sachet, PF1-2, WH และโหมด Present' },
+  { key: 'netweightQc', name: 'Netweight QC', to: '/netweight', color: '#0EA5E9', description: 'ค่า Netweight ที่ QC ชั่ง พร้อม Line, ลูกค้า, Code ผลิต — ดูและดาวน์โหลด CSV' },
 ];
 
 interface AppRow {

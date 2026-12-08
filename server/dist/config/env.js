@@ -31,6 +31,14 @@ exports.env = {
         poolMin: num(process.env.DB_POOL_MIN, 2),
         poolMax: num(process.env.DB_POOL_MAX, 30),
     },
+    /** Netweight scale database of the packing lines (read only). Unset DB_SERVER_WC = the Netweight QC page is switched off. */
+    wc: {
+        server: process.env.DB_SERVER_WC || '',
+        port: num(process.env.PORT_WC, 1433),
+        database: process.env.DB_DATABASE_WC ?? '',
+        user: process.env.DB_USER_WC ?? '',
+        password: process.env.DB_PASSWORD_WC ?? '',
+    },
     jwt: {
         secret: jwtSecret || 'dev-only-secret-do-not-use-in-production',
         accessTtl: process.env.JWT_ACCESS_TTL ?? '1h',
