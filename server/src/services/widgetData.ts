@@ -7,7 +7,8 @@ import { loadColumns } from './cellWriter';
 import { baseWhere, ColumnFilter, Params } from './rowQuery';
 
 export type Agg = 'sum' | 'avg' | 'count' | 'count_distinct' | 'min' | 'max' | 'none';
-export type Bucket = 'none' | 'day' | 'week' | 'month' | 'quarter' | 'year';
+/** monthday = one point per calendar day, labelled 1, 2, 3 … (d/m when more than one month), days with nothing shown as 0 */
+export type Bucket = 'none' | 'day' | 'week' | 'month' | 'quarter' | 'year' | 'monthday';
 
 export interface SeriesDef {
   columnId?: string | null;
@@ -21,6 +22,8 @@ export interface DataSource {
   xBucket?: Bucket;
   series: SeriesDef[];
   groupByColumnId?: string | null;
+  /** groups that always get a series, in this order (same colour every time), even with no rows: e.g. every cold room */
+  groupValues?: string[];
   filters?: ColumnFilter[];
   sort?: 'x_asc' | 'x_desc' | 'value_asc' | 'value_desc';
   limit?: number;
@@ -122,6 +125,36 @@ function aggregate(values: unknown[], agg: Agg): number | null {
 }
 
 const collator = new Intl.Collator('th', { numeric: true, sensitivity: 'base' });
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_DAYS = 93;
+
+/** every day of the chart: the date filter on the X column when there is one, else from the first to the last day of the data */
+export function daySpan(keys: string[], filters: ColumnFilter[] | undefined, xColumnId: string): string[] {
+  const days = keys.filter((k) => ISO_DAY.test(k)).sort();
+  let from = days[0];
+  let to = days[days.length - 1];
+  for (const f of filters ?? []) {
+    if (f.columnId?.toLowerCase() !== xColumnId) continue;
+    const a = String(f.value ?? '').slice(0, 10);
+    const b = String(f.value2 ?? '').slice(0, 10);
+    if (f.op === 'between' && ISO_DAY.test(a) && ISO_DAY.test(b)) [from, to] = a <= b ? [a, b] : [b, a];
+    else if (f.op === 'gte' && ISO_DAY.test(a)) from = a;
+    else if (f.op === 'lte' && ISO_DAY.test(a)) to = a;
+  }
+  from ??= to;
+  to ??= from;
+  if (!from || !to || from > to) return days;
+  const out: string[] = [];
+  for (let t = Date.parse(`${to}T00:00:00Z`); out.length < MAX_DAYS && t >= Date.parse(`${from}T00:00:00Z`); t -= 86400000) out.push(new Date(t).toISOString().slice(0, 10));
+  return out.reverse();
+}
+
+/** "1", "2", … inside one month; "28/11", "1/12" when the span crosses months */
+export function dayLabels(days: string[]): string[] {
+  const oneMonth = new Set(days.map((d) => d.slice(0, 7))).size <= 1;
+  return days.map((d) => (oneMonth ? String(Number(d.slice(8))) : `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`));
+}
 
 export async function computeWidgetData(user: AuthUser, ds: DataSource) {
   await requireSheet(user, ds.sheetId, LV.read);
@@ -261,6 +294,14 @@ export async function computeWidgetData(user: AuthUser, ds: DataSource) {
       }
     }
     seriesKeys.sort((a, b) => collator.compare(a.name, b.name));
+    if (ds.groupValues?.length) {
+      // the listed groups first (in their order), a filter on the group column narrows them like it narrows the rows
+      const own = (ds.filters ?? []).filter((f) => f.columnId?.toLowerCase() === ds.groupByColumnId && f.mode && f.values?.length);
+      const wanted = ds.groupValues.filter((g) => own.every((f) => f.values!.map(String).includes(g) === (f.mode === 'include')));
+      const listed = wanted.map((g) => ({ key: `g:${g}`, name: g, agg: s.aggregation }));
+      const rest = seriesKeys.filter((k) => !wanted.includes(k.name));
+      seriesKeys.splice(0, seriesKeys.length, ...listed, ...rest);
+    }
   } else {
     ds.series.forEach((s, i) => seriesKeys.push({ key: `s${i}`, name: seriesName(s), agg: s.aggregation }));
     for (const r of all) {
@@ -293,16 +334,20 @@ export async function computeWidgetData(user: AuthUser, ds: DataSource) {
     default:
       categories.sort(xCompare);
   }
-  categories = categories.slice(0, clamp(ds.limit ?? 50, 1, 500));
+  const perDay = bucket === 'monthday' && (xCol.data_type === 'date' || xCol.data_type === 'datetime');
+  if (perDay) categories = daySpan(categories, ds.filters, ds.xColumnId);
+  else categories = categories.slice(0, clamp(ds.limit ?? 50, 1, 500));
 
   return {
-    categories,
+    categories: perDay ? dayLabels(categories) : categories,
     series: seriesKeys.map((s) => ({
       key: s.key,
       name: s.name,
       values: categories.map((c) => {
         const vals = groups.get(c)?.get(s.key);
-        return vals ? aggregate(vals, s.agg) : null;
+        // a day with nothing is 0 for counts / sums, so every line is drawn over every day
+        if (!vals) return perDay && (s.agg === 'count' || s.agg === 'count_distinct' || s.agg === 'sum') ? 0 : null;
+        return aggregate(vals, s.agg);
       }),
     })),
     points: [],

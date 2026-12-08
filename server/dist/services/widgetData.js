@@ -1,5 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.daySpan = daySpan;
+exports.dayLabels = dayLabels;
 exports.computeWidgetData = computeWidgetData;
 const db_1 = require("../config/db");
 const cellValue_1 = require("../shared/cellValue");
@@ -101,6 +103,39 @@ function aggregate(values, agg) {
     return null;
 }
 const collator = new Intl.Collator('th', { numeric: true, sensitivity: 'base' });
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_DAYS = 93;
+/** every day of the chart: the date filter on the X column when there is one, else from the first to the last day of the data */
+function daySpan(keys, filters, xColumnId) {
+    const days = keys.filter((k) => ISO_DAY.test(k)).sort();
+    let from = days[0];
+    let to = days[days.length - 1];
+    for (const f of filters ?? []) {
+        if (f.columnId?.toLowerCase() !== xColumnId)
+            continue;
+        const a = String(f.value ?? '').slice(0, 10);
+        const b = String(f.value2 ?? '').slice(0, 10);
+        if (f.op === 'between' && ISO_DAY.test(a) && ISO_DAY.test(b))
+            [from, to] = a <= b ? [a, b] : [b, a];
+        else if (f.op === 'gte' && ISO_DAY.test(a))
+            from = a;
+        else if (f.op === 'lte' && ISO_DAY.test(a))
+            to = a;
+    }
+    from ??= to;
+    to ??= from;
+    if (!from || !to || from > to)
+        return days;
+    const out = [];
+    for (let t = Date.parse(`${to}T00:00:00Z`); out.length < MAX_DAYS && t >= Date.parse(`${from}T00:00:00Z`); t -= 86400000)
+        out.push(new Date(t).toISOString().slice(0, 10));
+    return out.reverse();
+}
+/** "1", "2", … inside one month; "28/11", "1/12" when the span crosses months */
+function dayLabels(days) {
+    const oneMonth = new Set(days.map((d) => d.slice(0, 7))).size <= 1;
+    return days.map((d) => (oneMonth ? String(Number(d.slice(8))) : `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`));
+}
 async function computeWidgetData(user, ds) {
     await (0, permissions_1.requireSheet)(user, ds.sheetId, permissions_1.LV.read);
     const cols = await (0, cellWriter_1.loadColumns)(ds.sheetId);
@@ -238,6 +273,14 @@ async function computeWidgetData(user, ds) {
             }
         }
         seriesKeys.sort((a, b) => collator.compare(a.name, b.name));
+        if (ds.groupValues?.length) {
+            // the listed groups first (in their order), a filter on the group column narrows them like it narrows the rows
+            const own = (ds.filters ?? []).filter((f) => f.columnId?.toLowerCase() === ds.groupByColumnId && f.mode && f.values?.length);
+            const wanted = ds.groupValues.filter((g) => own.every((f) => f.values.map(String).includes(g) === (f.mode === 'include')));
+            const listed = wanted.map((g) => ({ key: `g:${g}`, name: g, agg: s.aggregation }));
+            const rest = seriesKeys.filter((k) => !wanted.includes(k.name));
+            seriesKeys.splice(0, seriesKeys.length, ...listed, ...rest);
+        }
     }
     else {
         ds.series.forEach((s, i) => seriesKeys.push({ key: `s${i}`, name: seriesName(s), agg: s.aggregation }));
@@ -271,15 +314,22 @@ async function computeWidgetData(user, ds) {
         default:
             categories.sort(xCompare);
     }
-    categories = categories.slice(0, (0, http_1.clamp)(ds.limit ?? 50, 1, 500));
+    const perDay = bucket === 'monthday' && (xCol.data_type === 'date' || xCol.data_type === 'datetime');
+    if (perDay)
+        categories = daySpan(categories, ds.filters, ds.xColumnId);
+    else
+        categories = categories.slice(0, (0, http_1.clamp)(ds.limit ?? 50, 1, 500));
     return {
-        categories,
+        categories: perDay ? dayLabels(categories) : categories,
         series: seriesKeys.map((s) => ({
             key: s.key,
             name: s.name,
             values: categories.map((c) => {
                 const vals = groups.get(c)?.get(s.key);
-                return vals ? aggregate(vals, s.agg) : null;
+                // a day with nothing is 0 for counts / sums, so every line is drawn over every day
+                if (!vals)
+                    return perDay && (s.agg === 'count' || s.agg === 'count_distinct' || s.agg === 'sum') ? 0 : null;
+                return aggregate(vals, s.agg);
             }),
         })),
         points: [],

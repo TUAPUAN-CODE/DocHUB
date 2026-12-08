@@ -254,11 +254,15 @@ export function ChartBody({ w, data }: { w: Widget; data: WidgetData }) {
 
   // one bar series with a reference line (Pareto 80 %, average …): the numbers are drawn in a layer above the line so the line never crosses them
   const topLabels = !!cfg.labels && !stacked && !horizontal && refs.length > 0 && data.series.length === 1 && (overrides[0]?.type ?? 'bar') === 'bar' && (type === 'bar' || type === 'pareto');
+  // areaGradient: strong under the curve and fading to the axis, so many overlapping areas stay readable
+  const gradientId = (i: number) => `area-${w.id}-${i}`;
+  const colorOf = (i: number): string => overrides[i]?.color || cfg.colorByName?.[data.series[i].name] || pal[i % pal.length];
   const seriesEls = data.series.map((s, i) => {
     const o = overrides[i] ?? {};
     const base = type === 'line' || isSpc ? 'line' : type === 'area' ? 'area' : 'bar';
     const kind = o.type ?? base;
-    const color = o.color || pal[i % pal.length];
+    // colorByName: a group keeps its colour when a filter leaves fewer series (e.g. one cold room)
+    const color = colorOf(i);
     const axis = o.axis === 'right' && hasRight ? 'r' : 'l';
     const name = o.name || s.name;
     if (kind === 'line')
@@ -270,7 +274,8 @@ export function ChartBody({ w, data }: { w: Widget; data: WidgetData }) {
       );
     if (kind === 'area')
       return (
-        <Area key={s.key} yAxisId={axis} dataKey={s.key} name={name} type={curve} stroke={color} strokeWidth={lw} fill={color} fillOpacity={cfg.areaOpacity ?? 0.22}
+        <Area key={s.key} yAxisId={axis} dataKey={s.key} name={name} type={curve} stroke={color} strokeWidth={lw}
+          fill={cfg.areaGradient ? `url(#${gradientId(i)})` : color} fillOpacity={cfg.areaGradient ? 1 : cfg.areaOpacity ?? 0.22}
           stackId={stacked ? 'a' : undefined} isAnimationActive={animate} connectNulls>{label(s.key)}</Area>
       );
     return (
@@ -286,6 +291,16 @@ export function ChartBody({ w, data }: { w: Widget; data: WidgetData }) {
   return (
     <ResponsiveContainer>
       <ComposedChart data={rows} margin={cfg.labels ? { top: 22, right: 12, bottom: 4, left: 4 } : undefined} layout={horizontal ? 'vertical' : 'horizontal'} barCategoryGap={type === 'histogram' ? 1 : `${cfg.barGap ?? 22}%`} barGap={cfg.seriesGap ?? 4}>
+        {cfg.areaGradient && (
+          <defs>
+            {data.series.map((s, i) => (
+              <linearGradient key={s.key} id={gradientId(i)} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={colorOf(i)} stopOpacity={0.45} />
+                <stop offset="100%" stopColor={colorOf(i)} stopOpacity={0.04} />
+              </linearGradient>
+            ))}
+          </defs>
+        )}
         {grid}
         {horizontal ? (
           <>

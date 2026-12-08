@@ -69,3 +69,12 @@
 แดชบอร์ดทุกอัน (รวมอันนี้) เปิดมาแล้วตั้งตัวกรองวันที่เป็น **วันนี้** ให้เอง (อ่านเฉพาะข้อมูลวันนี้ เร็ว) — กด "ล้าง" ที่ตัวกรองวันที่เพื่อดูทั้งหมด หรือเลือกช่วงเอง · ปิดการตั้งอัตโนมัติได้ที่ตัวกรองวันที่ในโหมดแก้ไข ("เปิดแดชบอร์ดมาแล้วตั้งเป็นวันนี้")
 
 ไฟล์ + แดชบอร์ดมากับ seed `database/seed/delay_report_f3pfpf67.sql` (โครงสร้างอย่างเดียว ไม่มีข้อมูล) สร้างจาก `server/scripts/buildDelayReport.ts`
+
+## แดชบอร์ด Delay Cold Storage (QC Check ในห้องเย็น)
+
+ไฟล์ **Delay HUB / Delay Cold Storage** (ชีต `QC Check`) + แดชบอร์ดชื่อเดียวกัน — 1 แถว = 1 ครั้งที่ QC กดปุ่ม **QC Check** กับวัตถุดิบในห้องเย็นของ DelayHUB
+
+- โครงไฟล์และแดชบอร์ดลงเองตอนเปิดเซิร์ฟเวอร์ (`database/seed/delay_cold_storage.sql`, สร้างด้วย `server/scripts/buildColdDelaySeed.ts`) — ไม่มีข้อมูลใน repo
+- connector **DelayHUB → Delay Cold Storage** ตั้งจาก `.env` ชุดเดียวกัน (`DELAYHUB_URL` / `DELAYHUB_EXPORT_KEY`) ดึง `GET /api/export/cold-qc` ทุก 10 นาที (`DELAYHUB_COLD_MIN`) ย้อนหลัง 62 วัน อัปเดตตาม `qc_check_id`
+- DCS (ชม.) = เวลาที่อยู่ในห้องเย็นรวมทุกรอบ · รายการที่ยังไม่ออกจะเพิ่มขึ้นทุกครั้งที่ดึง · รายการที่ลบใน DelayHUB จะเป็น `การบันทึก = ลบแล้ว` และแดชบอร์ดไม่นับ
+- DelayHUB ต้องเป็นรุ่นที่มี `/api/export/cold-qc` (deploy DelayHUB ก่อน)

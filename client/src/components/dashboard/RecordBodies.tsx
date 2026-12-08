@@ -49,6 +49,9 @@ export function RecordsBody({ w, refreshKey, editing }: { w: Widget; refreshKey:
   // searchAll: every column is searched (columns added later included, e.g. Mat Name / Supplier)
   const searchIds: string[] = c.searchAll ? [] : (c.searchColumnIds ?? []).filter((id: string) => byId.has(id));
   const boxes = c.cardStyle === 'boxes';
+  const table = c.cardStyle === 'table';
+  // the table can be ordered by one column (e.g. newest first); cards are ordered by their headings
+  const sortId: string | undefined = c.sortColumnId && byId.has(c.sortColumnId) ? c.sortColumnId : undefined;
   const ack = !!c.ack;
   const [openRow, setOpenRow] = useState<Row | null>(null);
   const [summary, setSummary] = useState(false);
@@ -71,12 +74,12 @@ export function RecordsBody({ w, refreshKey, editing }: { w: Widget; refreshKey:
     setError('');
     rowsApi.query(ds.sheetId, {
       page: 1, pageSize: limit, filters: ds.filters ?? [], search: dq || undefined, searchColumns: dq && searchIds.length ? searchIds : undefined,
-      sorts: titleIds.length ? titleIds.map((id) => ({ columnId: id, dir: 'asc' as const })) : [],
+      sorts: sortId ? [{ columnId: sortId, dir: c.sortDir === 'asc' ? 'asc' as const : 'desc' as const }] : titleIds.map((id) => ({ columnId: id, dir: 'asc' as const })),
     })
       .then((r) => { if (live) { setRows(r.rows); setTotal(r.total); } })
       .catch((e) => live && setError(e?.response?.data?.error?.message ?? 'โหลดข้อมูลไม่สำเร็จ'));
     return () => { live = false; };
-  }, [ds?.sheetId, dq, limit, filtersKey, searchIds.join(), titleIds.join(), refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ds?.sheetId, dq, limit, filtersKey, searchIds.join(), titleIds.join(), sortId, c.sortDir, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rev = useLatestRev(ds?.sheetId, c.showRev !== false, refreshKey);
   const revOf = useMemo(() => {
@@ -123,7 +126,8 @@ export function RecordsBody({ w, refreshKey, editing }: { w: Widget; refreshKey:
         {error && <p className="px-2 py-6 text-center text-sm text-danger">{error}</p>}
         {rows !== null && !rows.length && !error && <p className="px-2 py-10 text-center text-sm opacity-60">{dq ? `ไม่พบ “${dq}”` : 'ยังไม่มีข้อมูล'}</p>}
         {boxes && (rows ?? []).map((r) => <BoxCard key={r.id} m={model} r={r} ack={ack} onOpen={() => setOpenRow(r)} />)}
-        {!boxes && groups.map((g) => (
+        {table && !!rows?.length && <RecordsTable cols={[...titleIds, ...fieldIds.filter((id) => !titleIds.includes(id))].map((id) => byId.get(id)!)} rows={rows} alertId={c.alertColumnId} />}
+        {!boxes && !table && groups.map((g) => (
           <div key={g.rows[0].id} className="overflow-hidden rounded-2xl border border-line bg-surface">
             <div className="flex items-center gap-2 border-b border-line bg-primary/[.05] px-3 py-2">
               <p className="min-w-0 flex-1 truncate text-[1.15em] font-semibold text-primary">{titleIds[0] ? g.key || '—' : `แถว ${g.rows[0].order}`}</p>
@@ -179,6 +183,36 @@ export function RecordsBody({ w, refreshKey, editing }: { w: Widget; refreshKey:
       </div>
       {openRow && <RecordDetail m={model} r={openRow} onClose={() => setOpenRow(null)} dashId={ctx.dashboardId} widgetId={w.id} ack={ack && !editing} />}
       {summary && ctx.dashboardId && <AckSummary dashId={ctx.dashboardId} widgetId={w.id} onClose={() => setSummary(false)} />}
+    </div>
+  );
+}
+
+/** "แสดงเป็นตาราง": one line per row, sideways scroll on a phone; a number above 0 in the alert column is shown in red */
+function RecordsTable({ cols, rows, alertId }: { cols: Column[]; rows: Row[]; alertId?: string }) {
+  const numeric = (col: Column) => col.dataType === 'int' || col.dataType === 'float';
+  return (
+    <div className="overflow-x-auto rounded-xl border border-line bg-surface" onMouseDown={(e) => e.stopPropagation()}>
+      <table className="w-full border-collapse">
+        <thead>
+          <tr className="bg-primary/[.07] text-left text-[0.85em]">
+            {cols.map((col) => <th key={col.id} className={cn('whitespace-nowrap border-b border-line px-2.5 py-2 font-semibold', numeric(col) && 'text-right')}>{col.name}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id} className="border-b border-line align-top last:border-0">
+              {cols.map((col) => {
+                const alert = col.id === alertId && Number(r.values[col.id]) > 0;
+                return (
+                  <td key={col.id} className={cn('px-2.5 py-1.5 max-sm:whitespace-nowrap', numeric(col) && 'whitespace-nowrap text-right tabular-nums', (col.dataType === 'date' || col.dataType === 'datetime') && 'whitespace-nowrap', alert && 'font-semibold text-danger')}>
+                    {displayValue(col, r.values[col.id] ?? null)}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

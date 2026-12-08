@@ -16,7 +16,7 @@ const WIDGET_TYPES = ['bar', 'line', 'area', 'pie', 'doughnut', 'scatter', 'kpi'
 const dataSourceSchema = z.object({
   sheetId: z.string().regex(/^[0-9a-fA-F-]{36}$/).transform((s) => s.toLowerCase()),
   xColumnId: z.string().max(60).nullish().transform((s) => s?.toLowerCase() ?? null),
-  xBucket: z.enum(['none', 'day', 'week', 'month', 'quarter', 'year']).optional(),
+  xBucket: z.enum(['none', 'day', 'week', 'month', 'quarter', 'year', 'monthday']).optional(),
   series: z
     .array(
       z.object({
@@ -28,6 +28,7 @@ const dataSourceSchema = z.object({
     .min(1)
     .max(24), // e.g. one series per bone part (F3QCPF51 has 14)
   groupByColumnId: z.string().max(60).nullish().transform((s) => s?.toLowerCase() ?? null),
+  groupValues: z.array(z.string().max(200)).max(24).optional(),
   filters: z.array(filterSchema).max(20).optional(),
   sort: z.enum(['x_asc', 'x_desc', 'value_asc', 'value_desc']).optional(),
   limit: z.number().int().min(1).max(500).optional(),

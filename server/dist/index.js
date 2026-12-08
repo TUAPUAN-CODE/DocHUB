@@ -172,7 +172,8 @@ const server = http_1.default.createServer(app);
     (0, leader_1.leaderTask)('trash-purge', () => { void (0, purge_1.purgeExpiredTrash)(); const t = setInterval(() => void (0, purge_1.purgeExpiredTrash)(), 6 * 3600_000); return () => clearInterval(t); });
     (0, leader_1.leaderTask)('line-alerts', module_27.startLineWorker);
     // DelayHUB → รายงาน Delay F3PFPF67: connector from .env (DELAYHUB_URL / DELAYHUB_EXPORT_KEY), before the scheduler starts
-    (0, leader_1.leaderTask)('connectors', () => { void (0, module_20.ensureDelayConnector)().then((id) => { if (id)
+    // … and DelayHUB's cold-room QC Check records → "Delay Cold Storage"
+    (0, leader_1.leaderTask)('connectors', () => { void (0, module_20.ensureColdDelayConnector)().catch((e) => logger_1.logger.warn(`DelayHUB cold connector: ${e.message}`)); void (0, module_20.ensureDelayConnector)().then((id) => { if (id)
         void (0, module_20.runDelayBackfill)(id).catch((e) => logger_1.logger.warn(`DelayHUB back-fill: ${e.message}`)); }).catch((e) => logger_1.logger.warn(`DelayHUB connector: ${e.message}`)); return (0, module_17.startConnectorScheduler)(); });
     (0, leader_1.leaderTask)('rfid-gateway', module_26.startGateway);
     (0, leader_1.leaderTask)('inkcode-plan-folder', module_15.startPlanFolderWatcher);

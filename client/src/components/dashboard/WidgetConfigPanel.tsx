@@ -129,6 +129,7 @@ function RecordsDataTab({ w, set, ds, setDs, cols, fileId, fileName, fileSheets,
           <Num label="แสดงทีละ (รายการ)" value={c.pageSize ?? 20} onChange={(v) => setC({ pageSize: v })} min={5} max={200} />
           <Toggle checked={c.showRev !== false} onChange={(v) => setC({ showRev: v })} label="บอกว่าแถวไหนแก้ไข / เพิ่มใน Rev ล่าสุด" />
           <Toggle checked={!!c.searchAll} onChange={(v) => setC({ searchAll: v })} label="ค้นหาจากทุกคอลัมน์ (คอลัมน์ที่เพิ่มภายหลังค้นได้เอง)" />
+          <Toggle checked={c.cardStyle === 'table'} onChange={(v) => setC({ cardStyle: v ? 'table' : undefined })} label="แสดงเป็นตาราง (คอลัมน์ = หัวข้อการ์ด + รายละเอียดที่แสดง)" />
           <Toggle checked={c.cardStyle === 'boxes'} onChange={(v) => setC({ cardStyle: v ? 'boxes' : undefined })} label="การ์ดแบบกล่องสี (หัวข้อ · วันที่ · ผู้แก้ไข · รายละเอียด) + ปุ่มดูรายละเอียด" />
           {c.cardStyle === 'boxes' && <Toggle checked={!!c.ack} onChange={(v) => setC({ ack: v })} label="ปุ่ม รับทราบ (เลือกชื่อพนักงาน) + สรุปการรับทราบรายวัน" />}
           <FilterEditor ds={ds} setDs={setDs} cols={cols} />
@@ -239,7 +240,7 @@ function DataTab({ w, fileId, fileName, fileSheets, set }: { w: Widget; fileId: 
           {xCol && isDateish(xCol.dataType) && t !== 'histogram' && t !== 'xchart' && (
             <Field label="จัดกลุ่มวันที่">
               <Select value={ds.xBucket ?? 'none'} onChange={(e) => setDs({ xBucket: e.target.value as DataSource['xBucket'] })}>
-                <option value="none">รายวัน (ตามค่า)</option><option value="week">รายสัปดาห์</option><option value="month">รายเดือน</option><option value="quarter">รายไตรมาส</option><option value="year">รายปี</option>
+                <option value="none">รายวัน (ตามค่า)</option><option value="monthday">รายวัน แสดงเป็นวันที่ 1, 2, 3 … (วันที่ไม่มีข้อมูล = 0)</option><option value="week">รายสัปดาห์</option><option value="month">รายเดือน</option><option value="quarter">รายไตรมาส</option><option value="year">รายปี</option>
               </Select>
             </Field>
           )}
@@ -344,6 +345,7 @@ function StyleTab({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }) 
           <Field label="ข้อความก่อนเลือก"><TextInput value={c.placeholder ?? ''} onChange={(e) => setC({ placeholder: e.target.value })} placeholder="เลือก…" /></Field>
           <Toggle checked={c.showLabel !== false} onChange={(v) => setC({ showLabel: v })} label="แสดงชื่อตัวกรอง" />
           {(c.mode ?? 'dropdown_search') === 'date' && <Toggle checked={c.defaultToday !== false} onChange={(v) => setC({ defaultToday: v })} label="เปิดแดชบอร์ดมาแล้วตั้งเป็นวันนี้ (ดึงเฉพาะข้อมูลวันนี้ เร็วขึ้น)" />}
+          {c.mode === 'date' && c.defaultToday !== false && <Toggle checked={c.defaultPeriod === 'month'} onChange={(v) => setC({ defaultPeriod: v ? 'month' : undefined })} label="เปิดมาเป็นตั้งแต่ต้นเดือนถึงวันนี้ (แทนเฉพาะวันนี้)" />}
           <div className="space-y-2 rounded-xl border border-line p-2.5">
             <p className="text-[13px] font-medium">ตัวอักษร / สี</p>
             <div className="grid grid-cols-2 gap-2">
