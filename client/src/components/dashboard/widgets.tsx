@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Maximize2 } from 'lucide-react';
+import { ChevronRight, Maximize2 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import {
   AreaChart as AreaIcon, BarChart3, BellRing, Circle, Donut, Filter, Gauge, Grid3x3, History, ImageIcon, LayoutList, LineChart as LineIcon, PieChart as PieIcon, ScanSearch,
@@ -102,7 +102,6 @@ function KpiBody({ w, data, onOpen }: { w: Widget; data: WidgetData; onOpen?: ()
       </p>
       <p className="mt-2 truncate text-xs opacity-70">
         {target !== null ? <span style={{ color: hit ? 'rgb(var(--c-success))' : 'rgb(var(--c-danger))' }}>{hit ? '▲ ถึงเป้า' : '▼ ต่ำกว่าเป้า'} {fmtNumber(target, c.decimals ?? 0)}</span> : `จาก ${data.totalRows.toLocaleString()} แถว`}
-        {onOpen && <span className="ml-1.5 font-medium" style={{ color: c.color || primary }}>· แตะเพื่อดูแต่ละรายการ ›</span>}
       </p>
     </>
   );
@@ -236,7 +235,14 @@ export function WidgetView({ w: given, refreshKey, editing, phone }: { w: Widget
   return (
     <div className={`flex h-full w-full flex-col overflow-hidden${w.type !== 'shape' && themed ? ' ds-widget' : ''}`} style={w.type === 'shape' ? { opacity: s.opacity ?? 1 } : frame}>
       {showTitle && (
-        <div className="relative mb-2 shrink-0" style={{ textAlign: s.titleAlign ?? 'left', paddingRight: canExpand ? 36 : undefined }}>
+        <div className="relative mb-2 shrink-0" style={{ textAlign: s.titleAlign ?? 'left', paddingRight: canExpand ? 36 : canDrill ? 104 : undefined }}>
+          {canDrill && (
+            <button type="button" onClick={() => setDrillOpen(true)} onMouseDown={(e) => e.stopPropagation()} title="ดูแต่ละรายการ"
+              className="absolute right-0 top-0 inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-white shadow-sm hover:opacity-90"
+              style={{ background: cfg.color || 'rgb(var(--c-primary))' }}>
+              ดูรายละเอียด <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          )}
           {canExpand && (
             <button type="button" onClick={() => setExpanded(true)} title="ดูเต็มจอ" aria-label="ดูกราฟเต็มจอ"
               className="absolute right-0 top-0 grid h-7 w-7 cursor-zoom-in place-items-center rounded-lg bg-surface/90 text-muted opacity-60 shadow-sm ring-1 ring-line hover:opacity-100">
