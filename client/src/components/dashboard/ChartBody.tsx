@@ -147,7 +147,13 @@ export function ChartBody({ w, data }: { w: Widget; data: WidgetData }) {
     return (
       <ResponsiveContainer>
         <PieChart margin={cfg.labels ? { top: 26, right: 30, bottom: 6, left: 30 } : undefined}>
-          {tooltip}{legend}
+          {tooltip}
+          {legend && cfg.legendPercent ? (
+            // legendPercent: "name 42%" in the legend (a clean ring without labels around it)
+            <Legend verticalAlign={legendPos === 'top' ? 'top' : 'bottom'} align={legendPos === 'left' ? 'left' : legendPos === 'right' ? 'right' : 'center'}
+              layout={legendPos === 'left' || legendPos === 'right' ? 'vertical' : 'horizontal'} wrapperStyle={{ fontSize: 12, color: colors.text }} iconType="circle" iconSize={8}
+              formatter={(v: any) => { const d = pd.find((x) => x.name === v); return <span style={{ color: colors.text }}>{v} <b>{d ? Math.round((d.value / total) * 100) : 0}%</b></span>; }} />
+          ) : legend}
           <Pie data={pd} dataKey="value" nameKey="name" innerRadius={type === 'doughnut' ? `${cfg.innerRadius ?? 55}%` : 0} outerRadius="80%" paddingAngle={type === 'doughnut' ? 2 : 0}
             label={lab} labelLine={false} isAnimationActive={animate} stroke={colors.surface}>
             {pd.map((_, i) => <Cell key={i} fill={pal[i % pal.length]} />)}
@@ -290,12 +296,12 @@ export function ChartBody({ w, data }: { w: Widget; data: WidgetData }) {
 
   return (
     <ResponsiveContainer>
-      <ComposedChart data={rows} margin={cfg.labels ? { top: 22, right: 12, bottom: 4, left: 4 } : undefined} layout={horizontal ? 'vertical' : 'horizontal'} barCategoryGap={type === 'histogram' ? 1 : `${cfg.barGap ?? 22}%`} barGap={cfg.seriesGap ?? 4}>
+      <ComposedChart data={rows} margin={cfg.labels ? (horizontal ? { top: 8, right: 48, bottom: 4, left: 4 } : { top: 22, right: 12, bottom: 4, left: 4 }) : undefined} layout={horizontal ? 'vertical' : 'horizontal'} barCategoryGap={type === 'histogram' ? 1 : `${cfg.barGap ?? 22}%`} barGap={cfg.seriesGap ?? 4}>
         {cfg.areaGradient && (
           <defs>
             {data.series.map((s, i) => (
               <linearGradient key={s.key} id={gradientId(i)} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={colorOf(i)} stopOpacity={0.45} />
+                <stop offset="0%" stopColor={colorOf(i)} stopOpacity={cfg.areaOpacity ?? 0.45} />
                 <stop offset="100%" stopColor={colorOf(i)} stopOpacity={0.04} />
               </linearGradient>
             ))}

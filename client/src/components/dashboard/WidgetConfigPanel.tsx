@@ -426,6 +426,9 @@ function StyleTab({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }) 
         <div className="space-y-3">
           <Num label="ทศนิยม" value={c.decimals ?? 2} onChange={(v) => setC({ decimals: v })} min={0} max={6} />
           <Toggle checked={!!c.colLines} onChange={(v) => setC({ colLines: v })} label="เส้นแบ่งคอลัมน์ (เส้นแนวตั้ง)" />
+          <Toggle checked={!!c.rank} onChange={(v) => setC({ rank: v })} label="ลำดับที่ 1, 2, 3 … หน้าชื่อ" />
+          <Toggle checked={!!c.dataBars} onChange={(v) => setC({ dataBars: v })} label="แถบเทียบค่าในคอลัมน์แรก" />
+          {(c.rank || c.dataBars) && <Field label="สีลำดับ / แถบ"><ColorInput value={c.accent} onChange={(v) => setC({ accent: v ?? '' })} allowEmpty /></Field>}
         </div>
       )}
       {(w.type === 'records' || w.type === 'revision') && <Num label="ขนาดตัวอักษร" value={c.fontSize ?? 14} onChange={(v) => setC({ fontSize: v })} min={10} max={32} />}

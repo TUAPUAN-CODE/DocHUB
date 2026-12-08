@@ -156,6 +156,7 @@ export function ChartFormat({ w, set }: Props) {
         <Group title="โดนัท">
           <N label="ขนาดรูตรงกลาง (%)" value={c.innerRadius ?? 55} onChange={(v) => setC({ innerRadius: v })} min={10} max={90} />
           <Toggle checked={!!c.centerTotal} onChange={(v) => setC({ centerTotal: v })} label="แสดงผลรวมตรงกลาง" />
+          <Toggle checked={!!c.legendPercent} onChange={(v) => setC({ legendPercent: v })} label="แสดง % ในคำอธิบายสี" />
         </Group>
       )}
 

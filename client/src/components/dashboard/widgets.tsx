@@ -113,6 +113,7 @@ function KpiBody({ w, data, onOpen }: { w: Widget; data: WidgetData; onOpen?: ()
 
 /** summary table: click a heading to sort by it (again = reverse, third time = original order); total row at the bottom */
 function TableBody({ w, data }: { w: Widget; data: WidgetData }) {
+  const primary = useTheme((s) => s.draft.colors.primary);
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
   const idx = data.categories.map((_, i) => i);
   if (sort) {
@@ -130,6 +131,11 @@ function TableBody({ w, data }: { w: Widget; data: WidgetData }) {
   const lines = !!w.config.colLines;
   const vline: React.CSSProperties | undefined = lines ? { borderLeft: '1px solid rgb(var(--c-border))' } : undefined;
   const pad = lines ? 'px-2' : 'pr-2';
+  // rank: 1, 2, 3 … badges before each name · dataBars: a bar in the first value column, as long as the value against the largest one
+  const rank = !!w.config.rank;
+  const bars = !!w.config.dataBars;
+  const accent: string = w.config.accent || primary;
+  const max = Math.max(0, ...(data.series[0]?.values ?? []).map((v) => v ?? 0));
   return (
     <div className="h-full overflow-auto">
       <table className="w-full text-[13px]" style={lines ? { borderCollapse: 'collapse' } : undefined}>
@@ -138,10 +144,33 @@ function TableBody({ w, data }: { w: Widget; data: WidgetData }) {
           {data.series.map((s) => <th key={s.key} style={vline} className={`cursor-pointer select-none py-1.5 ${pad} text-right font-medium hover:opacity-100`} onMouseDown={(e) => e.stopPropagation()} onClick={() => click(s.key)} title="คลิกเพื่อเรียง">{s.name}{arrow(s.key)}</th>)}
         </tr></thead>
         <tbody>
-          {idx.map((i) => (
+          {idx.map((i, n) => (
             <tr key={data.categories[i]} className="border-t border-current/10" style={{ borderColor: 'rgb(var(--c-border))' }}>
-              <td className={`py-1.5 ${lines ? 'pl-1 pr-3' : 'pr-3'}`}>{data.categories[i]}</td>
-              {data.series.map((s) => <td key={s.key} style={vline} className={`py-1.5 ${pad} text-right tabular-nums`}>{fmtNumber(s.values[i] ?? null, w.config.decimals ?? 2)}</td>)}
+              <td className={`py-1.5 ${lines ? 'pl-1 pr-3' : 'pr-3'}`}>
+                {rank ? (
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold tabular-nums"
+                      style={n === 0 ? { background: accent, color: '#fff' } : { background: `${accent}1F`, color: accent }}>{n + 1}</span>
+                    <span className="min-w-0 truncate" title={data.categories[i]}>{data.categories[i]}</span>
+                  </span>
+                ) : data.categories[i]}
+              </td>
+              {data.series.map((s, si) => {
+                const v = s.values[i] ?? null;
+                const bar = bars && si === 0 && v !== null && max > 0;
+                return (
+                  <td key={s.key} style={vline} className={`py-1.5 ${pad} text-right tabular-nums`}>
+                    {bar ? (
+                      <span className="flex items-center justify-end gap-2">
+                        <span className="h-1.5 min-w-[24px] flex-1 overflow-hidden rounded-full" style={{ background: `${accent}1A` }}>
+                          <span className="block h-full rounded-full" style={{ width: `${Math.max(4, (v / max) * 100)}%`, background: accent }} />
+                        </span>
+                        <span className="shrink-0">{fmtNumber(v, w.config.decimals ?? 2)}</span>
+                      </span>
+                    ) : fmtNumber(v, w.config.decimals ?? 2)}
+                  </td>
+                );
+              })}
             </tr>
           ))}
           {showTotal && (
