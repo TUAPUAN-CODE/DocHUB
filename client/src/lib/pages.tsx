@@ -31,6 +31,7 @@ export const NAV: NavPage[] = [
   { key: 'rftReport', to: '/rft/report', label: 'RFT Report ITC-SK', icon: <LayoutDashboard className={i} />, notInNav: true },
   { key: 'netweightQc', to: '/netweight', label: 'Netweight QC', icon: <Scale className={i} />, notInNav: true },
   { key: 'defectRate', to: '/defect-rate', label: 'Defect Rate Cup3', icon: <TrendingDown className={i} />, notInNav: true },
+  { key: 'defectRateCup2', to: '/defect-rate-cup2', label: 'Defect Rate Cup2', icon: <TrendingDown className={i} />, notInNav: true },
   { key: 'search', to: '/traceback', label: 'Search', icon: <Search className={i} /> },
   { key: 'dashboards', to: '/dashboards', label: 'แดชบอร์ด', icon: <LayoutDashboard className={i} />, notInNav: true },
   { key: 'guide', to: '/guide', label: 'คู่มือ', icon: <BookOpen className={i} /> },

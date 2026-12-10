@@ -26,6 +26,7 @@ const PAGE_APPS: { key: string; name: string; to: string; color: string; descrip
   { key: 'rftReport', name: 'RFT Report ITC-SK', to: '/rft/report', color: '#16A34A', description: 'รายงาน %RFT รายเดือน/รายวัน แยก Can Cup Pouch Spout Sachet, PF1-2, WH และโหมด Present' },
   { key: 'netweightQc', name: 'Netweight QC', to: '/netweight', color: '#0EA5E9', description: 'ค่า Netweight ที่ QC ชั่ง พร้อม Line, ลูกค้า, Code ผลิต — ดูและดาวน์โหลด CSV' },
   { key: 'defectRate', name: 'Defect Rate (LNW, OVF) Cup3', to: '/defect-rate', color: '#DC2626', description: 'กราฟเส้น %LNW / %Over NW / %Defect rate รายวันของ Cup 3 ลูกค้า Mars พร้อมตาราง' },
+  { key: 'defectRateCup2', name: 'Defect Rate (LNW, OVF) Cup2', to: '/defect-rate-cup2', color: '#DC2626', description: 'กราฟเส้น %LNW / %Over NW / %Defect rate รายวันของ Cup 2 พร้อมตาราง (รวมจากไฟล์ Defect Rate (LNW, OVF) Cup2)' },
 ];
 
 interface AppRow {

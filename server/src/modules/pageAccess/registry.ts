@@ -42,6 +42,7 @@ export const PAGES: PageDef[] = [
   { key: 'rftReport', label: 'RFT Report ITC-SK', kind: 'page', defaults: BUILDERS, floor: 'master', notInNav: true, hint: 'หน้ารายงาน %RFT (Can/Cup/Pouch/Spout/Sachet, PF1-2, WH, ITC-SK, รายวัน) และโหมด Present' },
   { key: 'netweightQc', label: 'Netweight QC', kind: 'page', defaults: BUILDERS, floor: 'master', notInNav: true, hint: 'ค่า Netweight ที่ QC ชั่ง พร้อม Line / ลูกค้า / Code ผลิต (อ่านจากฐานเครื่องชั่ง, อ่านอย่างเดียว)' },
   { key: 'defectRate', label: 'Defect Rate (LNW, OVF) Cup3', kind: 'page', defaults: BUILDERS, floor: 'master', notInNav: true, hint: 'กราฟเส้น + ตาราง LNW / Over NW / Total Defect ของ Cup 3 ลูกค้า Mars (อ่านจากฐานเครื่องชั่ง)' },
+  { key: 'defectRateCup2', label: 'Defect Rate (LNW, OVF) Cup2', kind: 'page', defaults: BUILDERS, floor: 'master', notInNav: true, hint: 'กราฟเส้น + ตาราง LNW / Over NW / Total Defect ของ Cup 2 (รวมรายวันจากไฟล์ Defect Rate (LNW, OVF) Cup2 ที่กรอกไว้)' },
   { key: 'search', label: 'Search', kind: 'page', defaults: ALL },
   { key: 'dashboards', label: 'แดชบอร์ด', kind: 'page', defaults: ALL, notInNav: true, hint: 'แดชบอร์ดแต่ละอันเป็นแอปในหน้า Application' },
   { key: 'guide', label: 'คู่มือ', kind: 'page', defaults: ALL },

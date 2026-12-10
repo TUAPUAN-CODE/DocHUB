@@ -1,0 +1,25 @@
+# Defect Rate (LNW, OVF) Cup2
+
+ตารางกรอกข้อมูล + หน้า Dashboard ของ Defect Rate Cup 2 (ทำตามไฟล์ Excel "Defect LNW OVF Cup2 Mars" ของ QC)
+
+## ไฟล์กรอกข้อมูล (หน้าไฟล์ทั้งหมด)
+- โฟลเดอร์ **Defect Rate (LNW, OVF) Cup2** → ไฟล์ **Defect Rate (LNW, OVF) Cup2** → ชีต **Cup2** (ลงให้เองตอนเปิดระบบ: `database/seed/defect_rate_cup2.sql`, โครงสร้างอย่างเดียว ไม่มีข้อมูล)
+- ชีตเดียวเก็บทุกเดือน (Excel แยกชีตตามเดือน) — กรอกทีละแถว หรือ copy จาก Excel มาวางได้ (วันที่ `01.09.2026` / `01/09/2026` ได้ทั้งคู่)
+- คอลัมน์ที่กรอก: Date · ลูกค้า · Code SAP · Short Code · Line · Shift (DS/NS) · PD Quantity · LNW · OVF
+- คอลัมน์ที่คำนวณอัตโนมัติ (กรอกเองไม่ได้): สูตรเดียวกับ Excel
+
+| คอลัมน์ | สูตร Excel | สูตรในระบบ |
+|---|---|---|
+| Total Defect | `=SUM(H:I)` | `SUM(LNW, OVF)` |
+| PPM | `=J/G*1000000` | `Total Defect / PD Quantity * 1000000` (ทศนิยม 1 ตำแหน่ง) |
+| %LNW | `=H/G` | `COALESCE(LNW,0) / PD Quantity * 100` (ทศนิยม 3 ตำแหน่ง) |
+| %Over NW | `=I/G` | `COALESCE(OVF,0) / PD Quantity * 100` |
+| %Defect rate | `=J/G` | `Total Defect / PD Quantity * 100` |
+
+ช่อง % เก็บเป็นเปอร์เซ็นต์ตรง ๆ (1.445 = 1.445%) เพราะคอลัมน์ตัวเลขของระบบยังไม่มีรูปแบบ % · LNW/OVF ว่าง นับเป็น 0 เหมือน Excel · ถ้า PD Quantity ว่างหรือเป็น 0 ช่องอัตราจะว่าง (ไม่ขึ้น error)
+ทดสอบสูตรกับค่าจาก Excel: `server/src/modules/defectCup2/defectCup2.test.ts`
+
+## หน้า Dashboard
+- แอป **Defect Rate (LNW, OVF) Cup2** ในหน้า Application → `/defect-rate-cup2` (สิทธิ์หน้า `defectRateCup2` — Master/Admin เหมือนหน้า Cup3, ปรับได้ที่จัดการสิทธิ์)
+- รวมทุกแถวของวันเดียวกันในไฟล์ (ทุกลูกค้า/Code/กะ) แล้วคำนวณ %LNW / %Over NW / %Defect rate / PPM จากผลรวม → กราฟเส้น + ตาราง (เหมือนหน้า Cup3) + ปุ่มเปิดไฟล์กรอกข้อมูล
+- API: `GET /api/defect-rate-cup2?from=yyyy-MM-dd&to=yyyy-MM-dd` (`server/src/modules/defectCup2`) หาชีตจากรหัสที่ seed ให้ หรือจากชื่อไฟล์ + ชื่อชีต; คอลัมน์หาจากชื่อ (Date, PD Quantity, LNW, OVF) — อย่าเปลี่ยนชื่อสี่คอลัมน์นี้
