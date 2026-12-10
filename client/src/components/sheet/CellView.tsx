@@ -2,7 +2,7 @@ import { KeyboardEvent, ReactNode, useEffect, useMemo, useRef, useState } from '
 import { Check, Search } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { DateTimeInput } from '../ui/DateTimeInput';
-import { fmtDate, fmtDateTime, fmtNumber, fromLocalInput, optionLabel, toLocalInput } from '@/lib/format';
+import { fmtColNumber, fmtDate, fmtDateTime, fmtNumber, fromLocalInput, optionLabel, toLocalInput } from '@/lib/format';
 import { searchLookupOptions, useLookupOptions, parentValueFor } from '@/lib/lookup';
 import type { CellValue, Column, SelectOption } from '@/types';
 import { Popover } from '../ui/Popover';
@@ -22,7 +22,7 @@ export function CellDisplay({ col, value }: { col: Column; value: CellValue | un
   switch (col.dataType) {
     case 'int':
     case 'float':
-      return <span className="block text-right tabular-nums">{fmtNumber(value as number, col.validation?.decimals)}</span>;
+      return <span className="block text-right tabular-nums">{fmtColNumber(col, value as number)}</span>;
     case 'date':
       return <span className="tabular-nums">{fmtDate(String(value))}</span>;
     case 'datetime':

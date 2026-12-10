@@ -15,6 +15,8 @@ exports.validationSchema = zod_1.z
     min: zod_1.z.number().nullish(),
     max: zod_1.z.number().nullish(),
     decimals: zod_1.z.number().int().min(0).max(10).nullish(),
+    /** number column holding a ratio that the grid shows as a percentage (0.01445 → 1.445%) */
+    percent: zod_1.z.boolean().nullish(),
     maxLength: zod_1.z.number().int().min(1).max(20000).nullish(),
     maxDigits: zod_1.z.number().int().min(1).max(30).nullish(),
     pattern: zod_1.z.string().max(500).nullish(),

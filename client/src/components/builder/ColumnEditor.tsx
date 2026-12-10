@@ -143,6 +143,7 @@ function ColumnDetails({ c, set, siblings, fileId, fileName, sheetId, onAddDraft
           <Field label="ค่าสูงสุด"><TextInput inputMode="decimal" value={v.max ?? ''} onChange={(e) => setV({ max: num(e.target.value) })} /></Field>
           <Field label="จำนวนหลักสูงสุด" hint="ไม่นับเครื่องหมาย/จุดทศนิยม/ลูกน้ำ — ใช้กับการพิมพ์ สแกน และนำเข้า"><TextInput inputMode="numeric" value={v.maxDigits ?? ''} onChange={(e) => setV({ maxDigits: num(e.target.value) })} /></Field>
           {c.dataType === 'float' && <Field label="จำนวนทศนิยม"><TextInput inputMode="numeric" value={v.decimals ?? ''} onChange={(e) => setV({ decimals: num(e.target.value) })} /></Field>}
+          {c.dataType === 'float' && <Field label="แสดงเป็นเปอร์เซ็นต์" hint="สำหรับคอลัมน์สูตรที่ได้อัตราส่วนเหมือน Excel (0.01445 แสดง 1.445%) — ทศนิยมที่แสดง = จำนวนทศนิยม − 2 (ตั้งทศนิยมอย่างน้อย 3)"><Checkbox checked={!!v.percent} onChange={(x) => setV({ percent: x || null })} label="แสดงเป็น %" /></Field>}
         </>
       )}
       {(c.dataType === 'varchar' || c.dataType === 'text') && (

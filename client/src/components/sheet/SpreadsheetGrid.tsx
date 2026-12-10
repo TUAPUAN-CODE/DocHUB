@@ -15,6 +15,7 @@ import { Anchor, MenuItemDef, MenuList, Popover } from '../ui/Popover';
 import { CellDisplay, CellEditor, Move } from './CellView';
 import { alertColor, tint } from '@/modules/alerts/level';
 import { toUrls, uploadImages } from './ImageCell';
+import { addPastedRows } from './pasteRows';
 import { useMinuteTick } from '@/modules/alerts/useMinuteTick';
 import type { CellChange, SheetView } from './useSheetView';
 
@@ -292,35 +293,9 @@ export function SpreadsheetGrid({ view, canWrite, canManage, onOpenRow, onCellHi
   const pasteAdds = !!view.detail?.settings?.pasteAddRows && !view.detail?.union;
   const [pasting, setPasting] = useState(false);
   const addRowsFromPaste = async (lines: string[][], c1: number) => {
-    const sheetId = view.sheetId;
-    if (!sheetId || pasting) return;
-    let data = lines.filter((l) => l.some((v) => v.trim() !== ''));
-    const head = data[0];
-    // a copied header line (the column names) is not data
-    if (head && head.some((v) => v.trim() !== '') && head.every((v, j) => v.trim() === '' || (!!cols[c1 + j] && v.trim().toLowerCase() === cols[c1 + j].name.trim().toLowerCase()))) data = data.slice(1);
-    if (!data.length) return;
-    const body = data.map((line, i) => {
-      const values: Record<string, unknown> = {};
-      line.forEach((v, j) => { const col = cols[c1 + j]; if (col && !isReadOnlyCol(col) && v.trim() !== '') values[col.id] = v; });
-      return { rowNo: i + 1, values };
-    });
-    const chunks: (typeof body)[] = [];
-    for (let i = 0; i < body.length; i += 500) chunks.push(body.slice(i, i + 500));
+    if (!view.sheetId || pasting) return;
     setPasting(true);
-    try {
-      // check everything first: a bad line stops the whole paste, nothing is half-added
-      const errors: { rowNo: number; columnName: string; message: string }[] = [];
-      for (const ch of chunks) errors.push(...(await rowsApi.importRows(sheetId, { rows: ch, dryRun: true })).errors);
-      if (errors.length) {
-        const first = errors.slice(0, 3).map((e) => `แถวที่ ${e.rowNo} “${e.columnName}”: ${e.message}`).join(' · ');
-        toast.error(first, `วางไม่สำเร็จ — ไม่มีแถวใดถูกเพิ่ม (พบ ${new Set(errors.map((e) => e.rowNo)).size} แถวที่ผิด)`);
-        return;
-      }
-      let inserted = 0;
-      for (const ch of chunks) inserted += (await rowsApi.importRows(sheetId, { rows: ch })).inserted;
-      await view.loadRows(true);
-      toast.success(`วางแล้ว ${inserted.toLocaleString()} แถว`, 'ช่องสูตร (Total Defect, PPM, %…) คำนวณให้อัตโนมัติ');
-    } catch (e) { toast.error(e, 'วางไม่สำเร็จ'); } finally { setPasting(false); }
+    try { if (await addPastedRows(view.sheetId, cols, lines, c1)) await view.loadRows(true); } finally { setPasting(false); }
   };
 
   const pasteText = (text: string) => {
@@ -752,7 +727,7 @@ export function SpreadsheetGrid({ view, canWrite, canManage, onOpenRow, onCellHi
             )}
           </>
         ) : (
-          <span className="whitespace-nowrap">คลิกเซลล์เพื่อเลือก · คลิกชื่อคอลัมน์เพื่อดูจำนวนแถว/ผลรวม (Ctrl+คลิก เลือกหลายคอลัมน์) · พิมพ์ทับได้เลยหรือดับเบิลคลิก/Enter เพื่อแก้ไข · Tab / ลูกศร ย้ายช่อง{draftOn ? ' · พิมพ์ในแถว * ล่างสุดเพื่อเพิ่มแถวใหม่' : ''} · Ctrl+Z ย้อนกลับ</span>
+          <span className="whitespace-nowrap">คลิกเซลล์เพื่อเลือก · คลิกชื่อคอลัมน์เพื่อดูจำนวนแถว/ผลรวม (Ctrl+คลิก เลือกหลายคอลัมน์) · พิมพ์ทับได้เลยหรือดับเบิลคลิก/Enter เพื่อแก้ไข · Tab / ลูกศร ย้ายช่อง{draftOn ? ' · พิมพ์ในแถว * ล่างสุดเพื่อเพิ่มแถวใหม่' : ''}{pasteAdds && canWrite ? ' · วางหลายแถวจาก Excel ที่ช่องแรกของแถว * (Ctrl+V) ได้' : ''} · Ctrl+Z ย้อนกลับ</span>
         )}
       </div>}
 

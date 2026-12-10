@@ -4,7 +4,7 @@ import { rowsApi } from '@/api/endpoints';
 import { useDebounce } from '@/hooks';
 import { cn } from '@/lib/cn';
 import { isDateish, isNumeric, isSelect, TYPE_META } from '@/lib/columnTypes';
-import { fmtDate, fmtNumber } from '@/lib/format';
+import { fmtColNumber, fmtDate, fmtNumber } from '@/lib/format';
 import type { Column, ColumnFilter, FilterOp, SortSpec } from '@/types';
 import { Button } from '../ui/Button';
 import { Checkbox, Select, TextInput } from '../ui/Inputs';
@@ -79,7 +79,7 @@ export function ColumnFilterMenu({ open, onClose, anchor, sheetId, column, filte
   };
   const label = (v: any) => {
     if (column.dataType === 'boolean') return v ? 'ใช่ (TRUE)' : 'ไม่ใช่ (FALSE)';
-    if (isNumeric(column.dataType)) return fmtNumber(v, column.validation?.decimals);
+    if (isNumeric(column.dataType)) return fmtColNumber(column, v);
     if (isDateish(column.dataType)) return fmtDate(String(v));
     return String(v);
   };

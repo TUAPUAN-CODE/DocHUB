@@ -38,6 +38,13 @@ export function fmtNumber(n: number | null | undefined, decimals?: number | null
   const d = decimals ?? (Number.isInteger(n) ? 0 : undefined);
   return n.toLocaleString('en-US', d === undefined ? { maximumFractionDigits: 6 } : { minimumFractionDigits: d, maximumFractionDigits: d });
 }
+/** A number column's value as the grid shows it: percent columns (validation.percent) hold a ratio and show it as a % with `decimals − 2` digits */
+export function fmtColNumber(col: Pick<Column, 'validation'>, n: number | null | undefined) {
+  if (n === null || n === undefined || Number.isNaN(n)) return '';
+  const v = col.validation;
+  if (v?.percent) return `${fmtNumber(n * 100, Math.max(0, (v.decimals ?? 5) - 2))}%`;
+  return fmtNumber(n, v?.decimals);
+}
 export function compactNumber(n: number | null | undefined) {
   if (n === null || n === undefined) return '–';
   return Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
@@ -51,7 +58,7 @@ export function displayValue(col: Column, v: CellValue): string {
   switch (col.dataType) {
     case 'int':
     case 'float':
-      return fmtNumber(v as number, col.validation?.decimals);
+      return fmtColNumber(col, v as number);
     case 'date':
       return fmtDate(String(v));
     case 'datetime':

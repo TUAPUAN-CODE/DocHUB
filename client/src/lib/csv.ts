@@ -68,7 +68,7 @@ export async function downloadXlsx(filename: string, sheetName: string, columns:
       if (a) added.getCell(i + 2).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${a.color.slice(1).toUpperCase()}` } };
     });
   }
-  columns.forEach((c, i) => { if (c.dataType === 'date') ws.getColumn(i + 2).numFmt = 'yyyy-mm-dd'; else if (c.dataType === 'datetime') ws.getColumn(i + 2).numFmt = 'yyyy-mm-dd hh:mm'; });
+  columns.forEach((c, i) => { if (c.validation?.percent) ws.getColumn(i + 2).numFmt = `0.${'0'.repeat(Math.max(0, (c.validation.decimals ?? 5) - 2))}%`; else if (c.dataType === 'date') ws.getColumn(i + 2).numFmt = 'yyyy-mm-dd'; else if (c.dataType === 'datetime') ws.getColumn(i + 2).numFmt = 'yyyy-mm-dd hh:mm'; });
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: columns.length + 1 } };
   const buf = await wb.xlsx.writeBuffer();
   const a = document.createElement('a');

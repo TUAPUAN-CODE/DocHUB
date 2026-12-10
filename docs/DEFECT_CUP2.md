@@ -12,11 +12,11 @@
 |---|---|---|
 | Total Defect | `=SUM(H:I)` | `SUM(LNW, OVF)` |
 | PPM | `=J/G*1000000` | `Total Defect / PD Quantity * 1000000` (ทศนิยม 1 ตำแหน่ง) |
-| %LNW | `=H/G` | `COALESCE(LNW,0) / PD Quantity * 100` (ทศนิยม 3 ตำแหน่ง) |
-| %Over NW | `=I/G` | `COALESCE(OVF,0) / PD Quantity * 100` |
-| %Defect rate | `=J/G` | `Total Defect / PD Quantity * 100` |
+| %LNW | `=H/G` | `COALESCE(LNW,0) / PD Quantity` (แสดงเป็น %) |
+| %Over NW | `=I/G` | `COALESCE(OVF,0) / PD Quantity` |
+| %Defect rate | `=J/G` | `Total Defect / PD Quantity` |
 
-ช่อง % เก็บเป็นเปอร์เซ็นต์ตรง ๆ (1.445 = 1.445%) เพราะคอลัมน์ตัวเลขของระบบยังไม่มีรูปแบบ % · LNW/OVF ว่าง นับเป็น 0 เหมือน Excel · ถ้า PD Quantity ว่างหรือเป็น 0 ช่องอัตราจะว่าง (ไม่ขึ้น error)
+ช่อง % เก็บเป็นอัตราส่วนเหมือน Excel (0.01445) และแสดงเป็น % (1.445%) ด้วยการตั้งค่าคอลัมน์ `validation.percent` (เปิด/ปิดได้ในหน้าตั้งค่าคอลัมน์ชนิดทศนิยม; จำนวนทศนิยมที่แสดง = ทศนิยมของคอลัมน์ − 2) · ส่งออก Excel ก็เป็นรูปแบบ % · LNW/OVF ว่าง นับเป็น 0 เหมือน Excel · ถ้า PD Quantity ว่างหรือเป็น 0 ช่องอัตราจะว่าง (ไม่ขึ้น error)
 ทดสอบสูตรกับค่าจาก Excel: `server/src/modules/defectCup2/defectCup2.test.ts`
 
 ## วางหลายแถวจาก Excel

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion';
 import {
   ChevronLeft, ChevronRight, ChevronsUp, Columns3, Copy, SlidersHorizontal, Download, Expand, History, Lock, MoreHorizontal, Pencil, Pin, PinOff, Plus, Redo2, RotateCcw, Search, Share2, Shrink, Trash2, Undo2, Upload, ZoomIn, ZoomOut,
-  ScanLine, Merge, Boxes, Cpu, Tag, ListChecks, CornerLeftUp, FileSpreadsheet,
+  ScanLine, Merge, Boxes, Cpu, Tag, ListChecks, CornerLeftUp, FileSpreadsheet, ClipboardPaste,
 } from 'lucide-react';
 import { apiError } from '@/api/client';
 import { linesApi } from '@/modules/scan/api';
@@ -33,6 +33,7 @@ import { LinkHeaderDialog } from '@/modules/lines/LinkHeaderDialog';
 import { DeviceBindingsDialog } from '@/modules/devices/DeviceBindingsDialog';
 import { UnionBanner } from '@/components/sheet/UnionBanner';
 import { ImportModal } from '@/components/sheet/ImportModal';
+import { PasteRowsModal } from '@/components/sheet/PasteRowsModal';
 import { RowViewModal } from '@/components/sheet/RowViewModal';
 import { SpreadsheetGrid } from '@/components/sheet/SpreadsheetGrid';
 import { pendingTotal, revisionsApi, RevList } from '@/modules/revisions/api';
@@ -189,7 +190,7 @@ export default function FilePage() {
       .finally(() => { if (live) { const n = new URLSearchParams(sp); n.delete('row'); setSp(n, { replace: true }); } });
     return () => { live = false; };
   }, [linkRow, sheetId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [modal, setModal] = useState<'columns' | 'trash' | 'rollback' | 'import' | 'filterbar' | 'share' | 'rename' | 'dup' | 'scanmix' | 'scan' | 'mix' | 'lines' | 'devices' | 'revisions' | null>(null);
+  const [modal, setModal] = useState<'columns' | 'trash' | 'rollback' | 'import' | 'filterbar' | 'share' | 'rename' | 'dup' | 'scanmix' | 'scan' | 'mix' | 'lines' | 'devices' | 'revisions' | 'paste' | null>(null);
   const [more, setMore] = useState(false);
   const [freeze, setFreeze] = useState(false);
   const [full, setFull] = useState(false);
@@ -418,6 +419,7 @@ export default function FilePage() {
               {canWrite && isInkWorksheet && <Button size="sm" variant="secondary" icon={<FileSpreadsheet className="h-4 w-4" />} onClick={() => setPlanOpen(true)}>นำเข้าแผนผลิต (Excel)</Button>}
               {canWrite && selRows.length > 0 && <Button size="sm" variant="secondary" className="!text-danger" icon={<Trash2 className="h-4 w-4" />} onClick={() => void deleteRows(selRows)}>{selRows.length > 1 ? `ลบ ${selRows.length} แถวที่เลือก` : 'ลบแถวที่เลือก'}</Button>}
               {canWrite && !singleFull && <Button size="sm" variant="secondary" icon={<Upload className="h-4 w-4" />} aria-label="นำเข้า" title="นำเข้า" onClick={() => setModal('import')}><Lbl>นำเข้า</Lbl></Button>}
+              {canWrite && !union && !!view.detail?.settings?.pasteAddRows && <Button size="sm" variant="secondary" icon={<ClipboardPaste className="h-4 w-4" />} aria-label="วางจาก Excel" title="วางหลายแถวที่ copy จาก Excel" onClick={() => setModal('paste')}><Lbl>วางจาก Excel</Lbl></Button>}
               {canWrite && !!view.detail?.settings?.scanProfiles?.length && <Button size="sm" variant="secondary" icon={<ScanLine className="h-4 w-4" />} onClick={() => setModal('scan')}>สแกน</Button>}
               {canWrite && !!view.detail?.settings?.mix && <Button size="sm" variant="secondary" icon={<Merge className="h-4 w-4" />} onClick={() => setModal('mix')}>ผสม</Button>}
               {!!view.detail?.settings?.lines && selRows.length === 1 && <Button size="sm" variant="secondary" icon={<Boxes className="h-4 w-4" />} onClick={() => { setLinesRow(null); setModal('lines'); }}>รายการในแถว</Button>}
@@ -542,6 +544,7 @@ export default function FilePage() {
             cfg={view.detail.settings.lines} canWrite={canWrite} onDone={() => void view.loadRows(true)} headerColumns={view.columns} />}
           <DeviceBindingsDialog open={modal === 'devices'} onClose={() => setModal(null)} sheetId={sheetId} profiles={view.detail.settings?.scanProfiles ?? []} columns={view.allColumns} />
           <FilterBarSettings open={modal === 'filterbar'} onClose={() => setModal(null)} sheetId={sheetId} columns={view.columns} selected={barSel} onSaved={() => void view.loadDetail()} />
+          <PasteRowsModal open={modal === 'paste'} onClose={() => setModal(null)} sheetId={sheetId} columns={view.columns} onDone={() => void view.loadRows(true)} />
           <ImportModal open={modal === 'import'} onClose={() => setModal(null)} sheetId={sheetId} sheetName={view.detail.sheet.name} fileName={f.name} columns={view.detail.columns}
             onDone={() => void view.loadRows(true)} />
           <SheetTrashModal open={modal === 'trash'} onClose={() => setModal(null)} sheetId={sheetId} columns={view.allColumns} onRestored={() => void view.loadRows(true)} />

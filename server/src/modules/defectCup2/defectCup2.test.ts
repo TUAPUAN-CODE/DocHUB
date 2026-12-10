@@ -38,25 +38,28 @@ function fill(input: { pd?: number; lnw?: number; ovf?: number }) {
   return out;
 }
 
+/** What the grid shows: % columns hold the ratio like Excel (0.01445) and are displayed as 1.445% — compare the displayed numbers with the Excel's */
+const shown = (r: Record<string, number | null>) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k.startsWith('%') && v !== null ? +(v * 100).toFixed(3) : v]));
+
 test('seed has the 14 columns of the QC Excel, in order, and the names the dashboard reads', () => {
   assert.deepEqual(defs.map((d) => d.column_name), ['Date', 'ลูกค้า', 'Code SAP', 'Short Code', 'Line', 'Shift', 'PD Quantity', 'LNW', 'OVF', 'Total Defect', 'PPM', '%LNW', '%Over NW', '%Defect rate']);
   for (const n of Object.values(CUP2.cols)) assert.ok(byName.has(n), n);
   assert.ok(SEED.includes(CUP2.fileId) && SEED.includes(CUP2.sheetId));
 });
 
-test('formulas give the Excel results (sheet 09.Sep of the QC file; % columns are stored ×100)', () => {
+test('formulas give the Excel results (sheet 09.Sep of the QC file; % columns hold the ratio and show as %)', () => {
   // 01.09 CW3: PD 2630, LNW 38, OVF 0 → Excel 38 · 14,448.7 · 1.445% · 0.000% · 1.445%
-  assert.deepEqual(fill({ pd: 2630, lnw: 38, ovf: 0 }), { 'Total Defect': 38, PPM: 14448.7, '%LNW': 1.445, '%Over NW': 0, '%Defect rate': 1.445 });
+  assert.deepEqual(shown(fill({ pd: 2630, lnw: 38, ovf: 0 })), { 'Total Defect': 38, PPM: 14448.7, '%LNW': 1.445, '%Over NW': 0, '%Defect rate': 1.445 });
   // 01.09 CW1: 41364 / 75 / 10 → 85 · 2,054.9 · 0.181% · 0.024% · 0.205%
-  assert.deepEqual(fill({ pd: 41364, lnw: 75, ovf: 10 }), { 'Total Defect': 85, PPM: 2054.9, '%LNW': 0.181, '%Over NW': 0.024, '%Defect rate': 0.205 });
+  assert.deepEqual(shown(fill({ pd: 41364, lnw: 75, ovf: 10 })), { 'Total Defect': 85, PPM: 2054.9, '%LNW': 0.181, '%Over NW': 0.024, '%Defect rate': 0.205 });
   // 07.09 CW3: 46012 / 113 / 20 → 133 · 2,890.6 · 0.246% · 0.043% · 0.289%
-  assert.deepEqual(fill({ pd: 46012, lnw: 113, ovf: 20 }), { 'Total Defect': 133, PPM: 2890.6, '%LNW': 0.246, '%Over NW': 0.043, '%Defect rate': 0.289 });
+  assert.deepEqual(shown(fill({ pd: 46012, lnw: 113, ovf: 20 })), { 'Total Defect': 133, PPM: 2890.6, '%LNW': 0.246, '%Over NW': 0.043, '%Defect rate': 0.289 });
   // 10.09 spread joy: 14946 / 62 / 5 → 67 · 4,482.8 · 0.415% · 0.033% · 0.448%
-  assert.deepEqual(fill({ pd: 14946, lnw: 62, ovf: 5 }), { 'Total Defect': 67, PPM: 4482.8, '%LNW': 0.415, '%Over NW': 0.033, '%Defect rate': 0.448 });
+  assert.deepEqual(shown(fill({ pd: 14946, lnw: 62, ovf: 5 })), { 'Total Defect': 67, PPM: 4482.8, '%LNW': 0.415, '%Over NW': 0.033, '%Defect rate': 0.448 });
 });
 
 test('no defects → zeros; no PD Quantity → the ratios stay empty instead of an error; a blank OVF counts as 0', () => {
-  assert.deepEqual(fill({ pd: 687, lnw: 0, ovf: 0 }), { 'Total Defect': 0, PPM: 0, '%LNW': 0, '%Over NW': 0, '%Defect rate': 0 });
-  assert.deepEqual(fill({ lnw: 5, ovf: 1 }), { 'Total Defect': 6, PPM: null, "%LNW": null, "%Over NW": null, "%Defect rate": null });
-  assert.deepEqual(fill({ pd: 5916, lnw: 6 }), { 'Total Defect': 6, PPM: 1014.2, '%LNW': 0.101, '%Over NW': 0, '%Defect rate': 0.101 });
+  assert.deepEqual(shown(fill({ pd: 687, lnw: 0, ovf: 0 })), { 'Total Defect': 0, PPM: 0, '%LNW': 0, '%Over NW': 0, '%Defect rate': 0 });
+  assert.deepEqual(shown(fill({ lnw: 5, ovf: 1 })), { 'Total Defect': 6, PPM: null, "%LNW": null, "%Over NW": null, "%Defect rate": null });
+  assert.deepEqual(shown(fill({ pd: 5916, lnw: 6 })), { 'Total Defect': 6, PPM: 1014.2, '%LNW': 0.101, '%Over NW': 0, '%Defect rate': 0.101 });
 });
