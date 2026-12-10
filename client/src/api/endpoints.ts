@@ -73,7 +73,9 @@ export interface SheetSettings { timeLinks?: TimeLinkCfg[]; filterColumns?: stri
   /** columns every viewer's grid leaves out (they stay in the data and in forms' initial values), e.g. the line sheet's date / machine that the document header already has */
   hiddenColumnIds?: string[];
   /** the sheet keeps ONE row (e.g. the header of a form file: 1 file = 1 document); more rows are refused by the server */
-  singleRow?: boolean }
+  singleRow?: boolean;
+  /** pasting lines below the last row (or into the blank row *) adds them as new rows — a log that people copy from Excel (e.g. Defect Rate Cup2) */
+  pasteAddRows?: boolean }
 export interface SheetDetail {
   union?: UnionStatus | null;
   settings?: SheetSettings;

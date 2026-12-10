@@ -288,12 +288,58 @@ export function SpreadsheetGrid({ view, canWrite, canManage, onOpenRow, onCellHi
     return toTsv(grid);
   };
 
+  /** sheets with settings.pasteAddRows (e.g. the Defect Rate Cup2 log): pasting lines below the last row — or into the blank row * — adds them as new rows, like Excel */
+  const pasteAdds = !!view.detail?.settings?.pasteAddRows && !view.detail?.union;
+  const [pasting, setPasting] = useState(false);
+  const addRowsFromPaste = async (lines: string[][], c1: number) => {
+    const sheetId = view.sheetId;
+    if (!sheetId || pasting) return;
+    let data = lines.filter((l) => l.some((v) => v.trim() !== ''));
+    const head = data[0];
+    // a copied header line (the column names) is not data
+    if (head && head.some((v) => v.trim() !== '') && head.every((v, j) => v.trim() === '' || (!!cols[c1 + j] && v.trim().toLowerCase() === cols[c1 + j].name.trim().toLowerCase()))) data = data.slice(1);
+    if (!data.length) return;
+    const body = data.map((line, i) => {
+      const values: Record<string, unknown> = {};
+      line.forEach((v, j) => { const col = cols[c1 + j]; if (col && !isReadOnlyCol(col) && v.trim() !== '') values[col.id] = v; });
+      return { rowNo: i + 1, values };
+    });
+    const chunks: (typeof body)[] = [];
+    for (let i = 0; i < body.length; i += 500) chunks.push(body.slice(i, i + 500));
+    setPasting(true);
+    try {
+      // check everything first: a bad line stops the whole paste, nothing is half-added
+      const errors: { rowNo: number; columnName: string; message: string }[] = [];
+      for (const ch of chunks) errors.push(...(await rowsApi.importRows(sheetId, { rows: ch, dryRun: true })).errors);
+      if (errors.length) {
+        const first = errors.slice(0, 3).map((e) => `แถวที่ ${e.rowNo} “${e.columnName}”: ${e.message}`).join(' · ');
+        toast.error(first, `วางไม่สำเร็จ — ไม่มีแถวใดถูกเพิ่ม (พบ ${new Set(errors.map((e) => e.rowNo)).size} แถวที่ผิด)`);
+        return;
+      }
+      let inserted = 0;
+      for (const ch of chunks) inserted += (await rowsApi.importRows(sheetId, { rows: ch })).inserted;
+      await view.loadRows(true);
+      toast.success(`วางแล้ว ${inserted.toLocaleString()} แถว`, 'ช่องสูตร (Total Defect, PPM, %…) คำนวณให้อัตโนมัติ');
+    } catch (e) { toast.error(e, 'วางไม่สำเร็จ'); } finally { setPasting(false); }
+  };
+
   const pasteText = (text: string) => {
     if (!bounds || !canWrite) return;
-    if (bounds.r1 >= rows.length) return toast.info('วางลงแถวใหม่ (*) ไม่ได้', 'วางในแถวที่มีอยู่ หรือนำเข้าไฟล์เพื่อเพิ่มหลายแถว');
-    const grid = parseTsv(text);
+    let grid = parseTsv(text);
     if (!grid.length) return;
     const single = grid.length === 1 && grid[0].length === 1;
+    if (pasteAdds && !single && !pasting) {
+      // lines that fit on existing rows overwrite them (as before); the rest — all of them when the cursor is in the blank row * — become new rows
+      const room = Math.max(0, rows.length - bounds.r1);
+      const extra = grid.slice(room);
+      grid = grid.slice(0, room);
+      if (extra.length) void addRowsFromPaste(extra, bounds.c1);
+      if (!grid.length) return;
+    } else if (pasteAdds && single && bounds.r1 >= rows.length) {
+      const col = cols[bounds.c1];
+      if (col && !isReadOnlyCol(col)) setDraftValues({ [col.id]: grid[0][0] === '' ? null : grid[0][0] });
+      return;
+    } else if (bounds.r1 >= rows.length) return toast.info('วางลงแถวใหม่ (*) ไม่ได้', 'วางในแถวที่มีอยู่ หรือนำเข้าไฟล์เพื่อเพิ่มหลายแถว');
     const rEnd = single ? Math.min(bounds.r2, rows.length - 1) : Math.min(rows.length - 1, bounds.r1 + grid.length - 1);
     const cEnd = single ? bounds.c2 : Math.min(cols.length - 1, bounds.c1 + Math.max(...grid.map((g) => g.length)) - 1);
     const changes: CellChange[] = [];
