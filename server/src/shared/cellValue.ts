@@ -28,6 +28,8 @@ export interface Validation {
   min?: number | null;
   max?: number | null;
   decimals?: number | null;
+  /** number column holding a ratio that the grid shows as a percentage (0.01445 → 1.445%) */
+  percent?: boolean | null;
   maxLength?: number | null;
   /** numbers: at most this many digits (sign, decimal point and thousands separators are not counted) — applies to typing, scanning and import alike */
   maxDigits?: number | null;

@@ -30,7 +30,6 @@ const ConnectorsPage = lazy(() => import('@/modules/connectors/ConnectorsPage'))
 const AutoPlanPage = lazy(() => import('@/modules/inkcode/AutoPlanPage'));
 const RftCheckPage = lazy(() => import('@/modules/rft/RftCheckPage'));
 const DefectRatePage = lazy(() => import('@/modules/defect/DefectRatePage'));
-const DefectRateCup2Page = lazy(() => import('@/modules/defect/DefectRateCup2Page'));
 const NetweightPage = lazy(() => import('@/modules/netweight/NetweightPage'));
 const RftReportPage = lazy(() => import('@/modules/rft/RftReportPage'));
 const TracebackPage = lazy(() => import('@/pages/TracebackPage'));
@@ -124,7 +123,7 @@ export default function App() {
           <Route path="devices" element={<RequirePage page="devices"><DevicesPage /></RequirePage>} />
           <Route path="rft/report" element={<RequirePage page="rftReport"><RftReportPage /></RequirePage>} />
           <Route path="defect-rate" element={<RequirePage page="defectRate"><DefectRatePage /></RequirePage>} />
-          <Route path="defect-rate-cup2" element={<RequirePage page="defectRateCup2"><DefectRateCup2Page /></RequirePage>} />
+          <Route path="defect-rate-cup2" element={<Navigate to="/defect-rate?cup=2" replace />} />
           <Route path="netweight" element={<RequirePage page="netweightQc"><NetweightPage /></RequirePage>} />
           <Route path="rft/check" element={<RequirePage page="rftCheck"><RftCheckPage /></RequirePage>} />
           <Route path="inkcode/plan" element={<RequirePage page="inkcodePlan"><AutoPlanPage /></RequirePage>} />

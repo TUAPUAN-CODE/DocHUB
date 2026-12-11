@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { ah, badRequest, ok, parse } from '../../shared/http';
 import { requirePage } from '../pageAccess/service';
-import { defectByDay, enabled, options, readings, summary } from './service';
+import { enabled, options, readings, summary } from './service';
 
 const router = Router();
 router.use('/netweight', requirePage('netweightQc'));
@@ -24,16 +24,6 @@ router.get('/netweight/readings', ah(async (req, res) => {
   const q = parse(filter.extend({ limit: z.coerce.number().int().min(1).max(5000).default(1000), offset: z.coerce.number().int().min(0).default(0) }), req.query);
   checkRange(q);
   ok(res, await readings(q, q.limit, q.offset));
-}));
-
-/** Defect Rate (LNW, OVF) of Cup 3 for the Mars customers: one row per day */
-router.get('/defect-rate', requirePage('defectRate'), ah(async (req, res) => {
-  guard();
-  const q = parse(z.object({ from: date, to: date }), req.query);
-  const days = (Date.parse(q.to) - Date.parse(q.from)) / 86_400_000;
-  if (!(days >= 0)) throw badRequest('วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่ม');
-  if (days + 1 > 122) throw badRequest('เลือกได้ไม่เกิน 122 วันต่อครั้ง');
-  ok(res, { line: 'Cup 3', customer: 'Mars', rows: await defectByDay(q.from, q.to, 'Cup 3', 'Mars') });
 }));
 
 export default router;

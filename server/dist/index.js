@@ -96,7 +96,7 @@ const module_16 = __importDefault(require("./modules/ai/module"));
 const module_17 = __importStar(require("./modules/connectors/module"));
 const module_18 = __importDefault(require("./modules/rft/module"));
 const module_19 = __importDefault(require("./modules/netweight/module"));
-const module_20 = __importDefault(require("./modules/defectCup2/module"));
+const module_20 = __importDefault(require("./modules/defectRate/module"));
 const module_21 = __importStar(require("./modules/delayReport/module"));
 require("./modules/alerts/module");
 const module_22 = __importDefault(require("./modules/scan/module"));

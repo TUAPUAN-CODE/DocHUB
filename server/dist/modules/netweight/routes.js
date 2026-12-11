@@ -27,16 +27,5 @@ router.get('/netweight/readings', (0, http_1.ah)(async (req, res) => {
     checkRange(q);
     (0, http_1.ok)(res, await (0, service_2.readings)(q, q.limit, q.offset));
 }));
-/** Defect Rate (LNW, OVF) of Cup 3 for the Mars customers: one row per day */
-router.get('/defect-rate', (0, service_1.requirePage)('defectRate'), (0, http_1.ah)(async (req, res) => {
-    guard();
-    const q = (0, http_1.parse)(zod_1.z.object({ from: date, to: date }), req.query);
-    const days = (Date.parse(q.to) - Date.parse(q.from)) / 86_400_000;
-    if (!(days >= 0))
-        throw (0, http_1.badRequest)('วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่ม');
-    if (days + 1 > 122)
-        throw (0, http_1.badRequest)('เลือกได้ไม่เกิน 122 วันต่อครั้ง');
-    (0, http_1.ok)(res, { line: 'Cup 3', customer: 'Mars', rows: await (0, service_2.defectByDay)(q.from, q.to, 'Cup 3', 'Mars') });
-}));
 exports.default = router;
 //# sourceMappingURL=routes.js.map
