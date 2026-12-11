@@ -30,7 +30,7 @@ const startDefault = () => { const d = new Date(); d.setDate(1); d.setMonth(d.ge
 
 /**
  * Defect Rate (LNW, OVF) of Cup 2 / Cup 3 / Cup 9 in one dashboard (switch buttons): line chart + table, with the Base Line 0.2% on the chart.
- * Cup 2 / 9 = the rows typed into their sheet of the file "Defect Rate (LNW, OVF)", added up per day.
+ * Cup 2 / 9 = the rows typed into the file "Defect Rate (LNW, OVF) CupN", added up per day.
  * Cup 3 = the scale database + the rows typed into its sheet.
  */
 export default function DefectRatePage() {
@@ -152,7 +152,7 @@ export default function DefectRatePage() {
                 </tr>
               );
             })}
-            {!data.length && <tr><td colSpan={cols + 1} className="p-4 text-center text-muted">{busy ? 'กำลังโหลด…' : `ไม่พบข้อมูลในช่วงนี้ — กรอกข้อมูลในไฟล์ Defect Rate (LNW, OVF) แท็บ Cup${cup}`}</td></tr>}
+            {!data.length && <tr><td colSpan={cols + 1} className="p-4 text-center text-muted">{busy ? 'กำลังโหลด…' : `ไม่พบข้อมูลในช่วงนี้ — กรอกข้อมูลในไฟล์ Defect Rate (LNW, OVF) Cup${cup}`}</td></tr>}
           </tbody>
         </table>
       </div>

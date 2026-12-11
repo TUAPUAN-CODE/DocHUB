@@ -20,7 +20,7 @@ router.get('/defect-rate', (0, service_1.requirePage)('defectRate'), (0, http_1.
     const r = await (0, service_2.defectRate)(q.cup, q.from, q.to);
     // no sheet (or a deleted column) and no scale database to fall back on: say what is missing
     if (!r.sheetId && r.db !== 'ok')
-        throw (0, http_1.badRequest)(`ไม่พบชีต Cup${q.cup} ในไฟล์ "Defect Rate (LNW, OVF)" หรือคอลัมน์ Date / PD Quantity / LNW / OVF ถูกลบ — ตรวจในหน้าไฟล์ทั้งหมด`);
+        throw (0, http_1.badRequest)(`ไม่พบชีต Cup${q.cup} ในไฟล์ "Defect Rate (LNW, OVF) Cup${q.cup}" หรือคอลัมน์ Date / PD Quantity / LNW / OVF ถูกลบ — ตรวจในหน้าไฟล์ทั้งหมด`);
     (0, http_1.ok)(res, { ...r, line: `Cup ${q.cup}` });
 }));
 exports.default = router;

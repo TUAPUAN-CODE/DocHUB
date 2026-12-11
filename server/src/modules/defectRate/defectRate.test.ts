@@ -9,6 +9,7 @@ import { COLS, CUPS, FILE, mergeDays } from './service';
 
 /** The columns of the seeds (Cup2: defect_rate_cup2.sql; Cup3 / Cup9: zz_defect_rate_cups_sheets.sql), read back out of the SQL */
 const seed = (f: string) => fs.readFileSync(path.resolve(__dirname, '../../../../database/seed', f), 'utf8');
+const SPLIT = seed('zz_defect_rate_cups_split.sql');
 const SQL = seed('defect_rate_cup2.sql') + seed('zz_defect_rate_cups_sheets.sql');
 const ROW = /\('([0-9a-f-]{36})', '([0-9a-f-]{36})', N'((?:[^']|'')*)', N'(\w+)', \d+, \d+, \d, (NULL|N'(?:[^']|'')*'),/g;
 const unq = (s: string) => s.replace(/''/g, "'");
@@ -69,11 +70,18 @@ for (const [cup, c] of Object.entries(CUPS)) {
   });
 }
 
-test('the seeds name the file / sheets the dashboard looks for', () => {
+test('the seeds give each cup its own file "Defect Rate (LNW, OVF) CupN" in the folder, holding that cup\'s sheet', () => {
   assert.ok(SQL.includes(FILE.id));
-  assert.ok(SQL.includes(`N'${FILE.name}'`) && SQL.includes(`N'${FILE.legacyName}'`));
   for (const c of Object.values(CUPS)) assert.ok(SQL.includes(`N'${c.sheetName}'`), c.sheetName);
   assert.equal(new Set(Object.values(CUPS).map((c) => c.sheetId)).size, 3);
+  // the split seed moves the Cup3 / Cup9 sheets (same ids) into files named after the cup, and the Cup2 file gets its name back
+  assert.ok(SPLIT.includes(CUPS['3'].sheetId) && SPLIT.includes(CUPS['9'].sheetId));
+  assert.ok(SPLIT.includes(`N'${FILE.fileName('2')}'`));
+  assert.ok(SPLIT.includes("N'Defect Rate (LNW, OVF) ' + @cup"));
+  for (const c of ['Cup3', 'Cup9']) assert.ok(SPLIT.includes(`N'${c}'`), c);
+  assert.ok(!SPLIT.includes('DROP ') && !SPLIT.includes('DELETE '));
+  // seeds run in file-name order: the split must come after the one that created the sheets
+  assert.ok(['zz_defect_rate_cups_sheets.sql', 'zz_defect_rate_cups_split.sql'].sort()[1] === 'zz_defect_rate_cups_split.sql');
 });
 
 test('mergeDays: scale-database days and entered days are added up per day; an entered row counts its PD Quantity as the sampled base too', () => {

@@ -8,7 +8,8 @@ exports.defectRate = defectRate;
 const db_1 = require("../../config/db");
 const logger_1 = require("../../shared/logger");
 const service_1 = require("../netweight/service");
-exports.FILE = { id: '5d0c6f0e-2c7a-4b7e-9f3a-c2a0d3e1b201', name: 'Defect Rate (LNW, OVF)', legacyName: 'Defect Rate (LNW, OVF) Cup2' };
+/** one file per cup in the folder "Defect Rate (LNW, OVF)": "Defect Rate (LNW, OVF) Cup2" / "… Cup3" / "… Cup9" (before zz_defect_rate_cups_split.sql the three sheets shared the file "Defect Rate (LNW, OVF)") */
+exports.FILE = { id: '5d0c6f0e-2c7a-4b7e-9f3a-c2a0d3e1b201', folder: 'Defect Rate (LNW, OVF)', oneFileName: 'Defect Rate (LNW, OVF)', fileName: (cup) => `Defect Rate (LNW, OVF) Cup${cup}` };
 exports.CUPS = {
     '2': { sheetId: '5d0c6f0e-2c7a-4b7e-9f3a-c2a0d3e1b202', sheetName: 'Cup2' },
     '3': { sheetId: '2cf9edfa-3a09-57a3-895b-0e5a8fd5e624', sheetName: 'Cup3' },
@@ -20,7 +21,7 @@ async function cupSheet(cup) {
     const r = await (0, db_1.q1)(`SELECT TOP 1 s.sheet_id, s.file_id FROM Sheets s JOIN Files f ON f.file_id = s.file_id
      WHERE f.is_deleted = 0 AND s.is_deleted = 0
        AND (s.sheet_id = @sid OR (f.file_name IN (@f1, @f2) AND s.sheet_name = @s))
-     ORDER BY CASE WHEN s.sheet_id = @sid THEN 0 ELSE 1 END, f.created_at`, { sid: db_1.T.uuid(c.sheetId), f1: exports.FILE.name, f2: exports.FILE.legacyName, s: c.sheetName });
+     ORDER BY CASE WHEN s.sheet_id = @sid THEN 0 ELSE 1 END, f.created_at`, { sid: db_1.T.uuid(c.sheetId), f1: exports.FILE.fileName(cup), f2: exports.FILE.oneFileName, s: c.sheetName });
     return r ? { sheetId: String(r.sheet_id).toLowerCase(), fileId: String(r.file_id).toLowerCase() } : null;
 }
 const addDay = (s) => new Date(Date.parse(`${s}T00:00:00Z`) + 86_400_000);

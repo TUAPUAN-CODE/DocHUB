@@ -17,7 +17,7 @@ router.get('/defect-rate', requirePage('defectRate'), ah(async (req, res) => {
   if (days + 1 > max) throw badRequest(`เลือกได้ไม่เกิน ${max} วันต่อครั้ง`);
   const r = await defectRate(q.cup, q.from, q.to);
   // no sheet (or a deleted column) and no scale database to fall back on: say what is missing
-  if (!r.sheetId && r.db !== 'ok') throw badRequest(`ไม่พบชีต Cup${q.cup} ในไฟล์ "Defect Rate (LNW, OVF)" หรือคอลัมน์ Date / PD Quantity / LNW / OVF ถูกลบ — ตรวจในหน้าไฟล์ทั้งหมด`);
+  if (!r.sheetId && r.db !== 'ok') throw badRequest(`ไม่พบชีต Cup${q.cup} ในไฟล์ "Defect Rate (LNW, OVF) Cup${q.cup}" หรือคอลัมน์ Date / PD Quantity / LNW / OVF ถูกลบ — ตรวจในหน้าไฟล์ทั้งหมด`);
   ok(res, { ...r, line: `Cup ${q.cup}` });
 }));
 

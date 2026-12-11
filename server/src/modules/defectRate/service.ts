@@ -3,14 +3,15 @@ import { logger } from '../../shared/logger';
 import { defectByDay, enabled as scaleDbEnabled } from '../netweight/service';
 
 /**
- * Defect Rate (LNW, OVF) of Cup 2 / Cup 3 / Cup 9. The numbers are typed (or pasted from the QC Excel) into the sheets Cup2 / Cup3 / Cup9 of the file
- * "Defect Rate (LNW, OVF)" (seeds defect_rate_cup2.sql + zz_defect_rate_cups_sheets.sql); this only adds the rows of each day together.
+ * Defect Rate (LNW, OVF) of Cup 2 / Cup 3 / Cup 9. The numbers are typed (or pasted from the QC Excel) into the sheets Cup2 / Cup3 / Cup9 of the files
+ * "Defect Rate (LNW, OVF) Cup2 / Cup3 / Cup9" (seeds defect_rate_cup2.sql, zz_defect_rate_cups_sheets.sql, zz_defect_rate_cups_split.sql); this only adds the rows of each day together.
  * Cup 3 also has the scale database (netweight): its days and the entered days are added together.
  *   Total defect = LNW + OVF · %LNW = LNW / PD · %Over NW = OVF / PD · %Defect rate = Total / PD · PPM = Total / PD × 1,000,000
  * A sheet is found by its seeded id, or — when the seed was skipped because a file of that name already existed — by file name + sheet name.
  */
 export type Cup = '2' | '3' | '9';
-export const FILE = { id: '5d0c6f0e-2c7a-4b7e-9f3a-c2a0d3e1b201', name: 'Defect Rate (LNW, OVF)', legacyName: 'Defect Rate (LNW, OVF) Cup2' };
+/** one file per cup in the folder "Defect Rate (LNW, OVF)": "Defect Rate (LNW, OVF) Cup2" / "… Cup3" / "… Cup9" (before zz_defect_rate_cups_split.sql the three sheets shared the file "Defect Rate (LNW, OVF)") */
+export const FILE = { id: '5d0c6f0e-2c7a-4b7e-9f3a-c2a0d3e1b201', folder: 'Defect Rate (LNW, OVF)', oneFileName: 'Defect Rate (LNW, OVF)', fileName: (cup: Cup) => `Defect Rate (LNW, OVF) Cup${cup}` };
 export const CUPS: Record<Cup, { sheetId: string; sheetName: string }> = {
   '2': { sheetId: '5d0c6f0e-2c7a-4b7e-9f3a-c2a0d3e1b202', sheetName: 'Cup2' },
   '3': { sheetId: '2cf9edfa-3a09-57a3-895b-0e5a8fd5e624', sheetName: 'Cup3' },
@@ -33,7 +34,7 @@ export async function cupSheet(cup: Cup): Promise<{ sheetId: string; fileId: str
      WHERE f.is_deleted = 0 AND s.is_deleted = 0
        AND (s.sheet_id = @sid OR (f.file_name IN (@f1, @f2) AND s.sheet_name = @s))
      ORDER BY CASE WHEN s.sheet_id = @sid THEN 0 ELSE 1 END, f.created_at`,
-    { sid: T.uuid(c.sheetId), f1: FILE.name, f2: FILE.legacyName, s: c.sheetName },
+    { sid: T.uuid(c.sheetId), f1: FILE.fileName(cup), f2: FILE.oneFileName, s: c.sheetName },
   );
   return r ? { sheetId: String(r.sheet_id).toLowerCase(), fileId: String(r.file_id).toLowerCase() } : null;
 }

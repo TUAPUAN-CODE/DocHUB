@@ -13,6 +13,7 @@ const service_1 = require("../formula/service");
 const service_2 = require("./service");
 /** The columns of the seeds (Cup2: defect_rate_cup2.sql; Cup3 / Cup9: zz_defect_rate_cups_sheets.sql), read back out of the SQL */
 const seed = (f) => node_fs_1.default.readFileSync(node_path_1.default.resolve(__dirname, '../../../../database/seed', f), 'utf8');
+const SPLIT = seed('zz_defect_rate_cups_split.sql');
 const SQL = seed('defect_rate_cup2.sql') + seed('zz_defect_rate_cups_sheets.sql');
 const ROW = /\('([0-9a-f-]{36})', '([0-9a-f-]{36})', N'((?:[^']|'')*)', N'(\w+)', \d+, \d+, \d, (NULL|N'(?:[^']|'')*'),/g;
 const unq = (s) => s.replace(/''/g, "'");
@@ -72,12 +73,20 @@ for (const [cup, c] of Object.entries(service_2.CUPS)) {
         strict_1.default.deepEqual(shown(fill(c.sheetId, { pd: 5916, lnw: 6 })), { 'Total Defect': 6, PPM: 1014.2, '%LNW': 0.101, '%Over NW': 0, '%Defect rate': 0.101 });
     });
 }
-(0, node_test_1.test)('the seeds name the file / sheets the dashboard looks for', () => {
+(0, node_test_1.test)('the seeds give each cup its own file "Defect Rate (LNW, OVF) CupN" in the folder, holding that cup\'s sheet', () => {
     strict_1.default.ok(SQL.includes(service_2.FILE.id));
-    strict_1.default.ok(SQL.includes(`N'${service_2.FILE.name}'`) && SQL.includes(`N'${service_2.FILE.legacyName}'`));
     for (const c of Object.values(service_2.CUPS))
         strict_1.default.ok(SQL.includes(`N'${c.sheetName}'`), c.sheetName);
     strict_1.default.equal(new Set(Object.values(service_2.CUPS).map((c) => c.sheetId)).size, 3);
+    // the split seed moves the Cup3 / Cup9 sheets (same ids) into files named after the cup, and the Cup2 file gets its name back
+    strict_1.default.ok(SPLIT.includes(service_2.CUPS['3'].sheetId) && SPLIT.includes(service_2.CUPS['9'].sheetId));
+    strict_1.default.ok(SPLIT.includes(`N'${service_2.FILE.fileName('2')}'`));
+    strict_1.default.ok(SPLIT.includes("N'Defect Rate (LNW, OVF) ' + @cup"));
+    for (const c of ['Cup3', 'Cup9'])
+        strict_1.default.ok(SPLIT.includes(`N'${c}'`), c);
+    strict_1.default.ok(!SPLIT.includes('DROP ') && !SPLIT.includes('DELETE '));
+    // seeds run in file-name order: the split must come after the one that created the sheets
+    strict_1.default.ok(['zz_defect_rate_cups_sheets.sql', 'zz_defect_rate_cups_split.sql'].sort()[1] === 'zz_defect_rate_cups_split.sql');
 });
 (0, node_test_1.test)('mergeDays: scale-database days and entered days are added up per day; an entered row counts its PD Quantity as the sampled base too', () => {
     const db = [{ day: '2026-11-02', pd: 1000, lnw: 4, ovf: 1, readings: 200 }, { day: '2026-11-03', pd: 500, lnw: 0, ovf: 0, readings: 100 }];
