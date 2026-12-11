@@ -22,4 +22,7 @@ const widgetData_1 = require("./widgetData");
     strict_1.default.equal(long.length, 93);
     strict_1.default.equal(long[long.length - 1], '2026-12-08');
 });
+(0, node_test_1.test)('dayLabels: full = DD/MM/YYYY for every day', () => {
+    strict_1.default.deepEqual((0, widgetData_1.dayLabels)(['2026-12-05', '2026-12-06'], true), ['05/12/2026', '06/12/2026']);
+});
 //# sourceMappingURL=widgetData.test.js.map

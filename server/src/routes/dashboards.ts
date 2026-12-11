@@ -16,7 +16,7 @@ const WIDGET_TYPES = ['bar', 'line', 'area', 'pie', 'doughnut', 'scatter', 'kpi'
 const dataSourceSchema = z.object({
   sheetId: z.string().regex(/^[0-9a-fA-F-]{36}$/).transform((s) => s.toLowerCase()),
   xColumnId: z.string().max(60).nullish().transform((s) => s?.toLowerCase() ?? null),
-  xBucket: z.enum(['none', 'day', 'week', 'month', 'quarter', 'year', 'monthday']).optional(),
+  xBucket: z.enum(['none', 'day', 'week', 'month', 'quarter', 'year', 'monthday', 'daydmy']).optional(),
   series: z
     .array(
       z.object({

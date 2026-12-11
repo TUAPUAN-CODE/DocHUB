@@ -149,7 +149,7 @@ export type WidgetType = 'bar' | 'line' | 'area' | 'pie' | 'doughnut' | 'scatter
   | 'heatmap' | 'pareto' | 'histogram' | 'xchart' | 'xbar' | 'pct' | 'slicer' | 'card' | 'condition' | 'records' | 'revision';
 export type Agg = 'sum' | 'avg' | 'count' | 'count_distinct' | 'min' | 'max' | 'none';
 export interface DataSource {
-  sheetId: string; xColumnId?: string | null; xBucket?: 'none' | 'day' | 'week' | 'month' | 'quarter' | 'year' | 'monthday';
+  sheetId: string; xColumnId?: string | null; xBucket?: 'none' | 'day' | 'week' | 'month' | 'quarter' | 'year' | 'monthday' | 'daydmy';
   series: { columnId?: string | null; aggregation: Agg; label?: string | null }[];
   groupByColumnId?: string | null; groupValues?: string[]; filters?: ColumnFilter[]; sort?: 'x_asc' | 'x_desc' | 'value_asc' | 'value_desc'; limit?: number;
   kind?: 'histogram' | 'xchart' | 'xbar' | null; bins?: number;

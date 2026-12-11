@@ -240,7 +240,7 @@ function DataTab({ w, fileId, fileName, fileSheets, set }: { w: Widget; fileId: 
           {xCol && isDateish(xCol.dataType) && t !== 'histogram' && t !== 'xchart' && (
             <Field label="จัดกลุ่มวันที่">
               <Select value={ds.xBucket ?? 'none'} onChange={(e) => setDs({ xBucket: e.target.value as DataSource['xBucket'] })}>
-                <option value="none">รายวัน (ตามค่า)</option><option value="monthday">รายวัน แสดงเป็นวันที่ 1, 2, 3 … (วันที่ไม่มีข้อมูล = 0)</option><option value="week">รายสัปดาห์</option><option value="month">รายเดือน</option><option value="quarter">รายไตรมาส</option><option value="year">รายปี</option>
+                <option value="none">รายวัน (ตามค่า)</option><option value="monthday">รายวัน แสดงเป็นวันที่ 1, 2, 3 … (วันที่ไม่มีข้อมูล = 0)</option><option value="daydmy">รายวัน แสดงเป็น DD/MM/YYYY (วันที่ไม่มีข้อมูล = 0)</option><option value="week">รายสัปดาห์</option><option value="month">รายเดือน</option><option value="quarter">รายไตรมาส</option><option value="year">รายปี</option>
               </Select>
             </Field>
           )}
@@ -348,7 +348,7 @@ function StyleTab({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }) 
           {c.mode === 'date' && c.defaultToday !== false && (
             <Field label="ช่วงวันที่ตอนเปิด">
               <Segmented size="sm" value={c.defaultPeriod ?? 'today'} onChange={(v) => setC({ defaultPeriod: v === 'today' ? undefined : v })}
-                options={[{ value: 'today', label: 'วันนี้' }, { value: '7d', label: '7 วันล่าสุด' }, { value: 'month', label: 'ต้นเดือน–วันนี้' }]} />
+                options={[{ value: 'today', label: 'วันนี้' }, { value: 'yesterday', label: 'เมื่อวาน' }, { value: '7d', label: '7 วันล่าสุด' }, { value: 'month', label: 'ต้นเดือน–วันนี้' }]} />
             </Field>
           )}
           <div className="space-y-2 rounded-xl border border-line p-2.5">

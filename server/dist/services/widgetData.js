@@ -132,7 +132,9 @@ function daySpan(keys, filters, xColumnId) {
     return out.reverse();
 }
 /** "1", "2", … inside one month; "28/11", "1/12" when the span crosses months */
-function dayLabels(days) {
+function dayLabels(days, full = false) {
+    if (full)
+        return days.map((d) => `${d.slice(8)}/${d.slice(5, 7)}/${d.slice(0, 4)}`);
     const oneMonth = new Set(days.map((d) => d.slice(0, 7))).size <= 1;
     return days.map((d) => (oneMonth ? String(Number(d.slice(8))) : `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`));
 }
@@ -314,13 +316,13 @@ async function computeWidgetData(user, ds) {
         default:
             categories.sort(xCompare);
     }
-    const perDay = bucket === 'monthday' && (xCol.data_type === 'date' || xCol.data_type === 'datetime');
+    const perDay = (bucket === 'monthday' || bucket === 'daydmy') && (xCol.data_type === 'date' || xCol.data_type === 'datetime');
     if (perDay)
         categories = daySpan(categories, ds.filters, ds.xColumnId);
     else
         categories = categories.slice(0, (0, http_1.clamp)(ds.limit ?? 50, 1, 500));
     return {
-        categories: perDay ? dayLabels(categories) : categories,
+        categories: perDay ? dayLabels(categories, bucket === 'daydmy') : categories,
         series: seriesKeys.map((s) => ({
             key: s.key,
             name: s.name,

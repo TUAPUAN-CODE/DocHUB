@@ -68,8 +68,8 @@ const DRILLS: Record<string, ReturnType<typeof drill>> = {
   'kpi-count': drill('วันที่', 'รายการในช่วงที่กรอง ล่าสุดก่อน'),
   'kpi-over': drill('เกินมาตรฐาน (ชม.)', 'เวลาที่เกินมาตรฐานของแต่ละรายการ (DCS ลบมาตรฐาน, ไม่เกิน = 0) เรียงมาก→น้อย'),
 };
-const kpi = (key: string, title: string, x: number, color: string, series: Record<string, unknown>, extra: Record<string, unknown>, subtitle: string) =>
-  widget(key, 'kpi', title, [x, 208, 296, 136], { decimals: 0, color, prefix: '', ...extra, drill: DRILLS[key] }, ds(null, { series: [series] }), sub(subtitle, { titleSize: 14 }));
+const kpi = (key: string, title: string, x: number, color: string, series: Record<string, unknown>, extra: Record<string, unknown>, subtitle: string, w = 400) =>
+  widget(key, 'kpi', title, [x, 208, w, 136], { decimals: 0, color, prefix: '', ...extra, drill: DRILLS[key] }, ds(null, { series: [series] }), sub(subtitle, { titleSize: 14 }));
 const top5 = (key: string, column: string, title: string, subtitle: string, label: string, box: [number, number, number, number], accent: string, series = [KG, N], decimals = 0) =>
   widget(key, 'table', title, box, { decimals, categoryLabel: label, showTotal: false, colLines: false, rank: true, dataBars: true, accent },
     ds(col(column), { series, sort: 'value_desc', limit: 5, filters: [live, { columnId: col(column), op: 'not_empty' }] }), sub(subtitle));
@@ -77,20 +77,18 @@ const top5 = (key: string, column: string, title: string, subtitle: string, labe
 const widgets = [
   widget('title', 'text', '', [24, 16, 1232, 72], { text: 'Delay Cold Storage  —  รายงานวัตถุดิบ Delay ในห้องเย็น', fontSize: 24, fontWeight: 700, align: 'left', color: '#FFFFFF', valign: 'middle' }, null,
     { showTitle: false, bg: 'linear-gradient(115deg, #0B3B40 0%, #0F5257 45%, #12807C 100%)', borderWidth: 0, shadow: 'md', padding: 24, radius: 18 }),
-  slicer('date', 'วันที่', 24, 392, { mode: 'date', defaultPeriod: '7d', label: 'ช่วงวันที่ (เปิดมาเป็น 7 วันล่าสุด)' }),
+  slicer('date', 'วันที่', 24, 392, { mode: 'date', defaultPeriod: 'yesterday', label: 'ช่วงวันที่ (เปิดมาเป็นเมื่อวาน)' }),
   slicer('room', 'ห้องเย็น', 432, 264, { mode: 'dropdown_search', multi: true, label: 'ห้องเย็น', placeholder: 'ทุกห้อง' }),
   slicer('line', 'Line', 712, 248, { mode: 'dropdown_search', multi: true, label: 'Line', placeholder: 'ทุกไลน์' }),
   slicer('reason', 'สาเหตุ', 976, 280, { mode: 'dropdown_search', multi: true, label: 'สาเหตุ', placeholder: 'ทุกสาเหตุ' }),
 
   kpi('kpi-kg', 'น้ำหนัก Delay รวม', 24, TEAL, KG, { suffix: ' กก.' }, 'ทุกห้อง ช่วงที่เลือก'),
-  kpi('kpi-count', 'จำนวนรายการ Delay', 336, BLUE, N, { suffix: ' รายการ' }, 'ครั้งที่ QC บันทึก'),
-  widget('kpi-peak', 'table', 'วันที่ Delay สูงสุด', [648, 208, 296, 136], { decimals: 0, categoryLabel: 'วันที่', showTotal: false },
-    ds(col('วันที่'), { series: [KG, N], sort: 'value_desc', limit: 1 }), sub('วันที่น้ำหนักรวมมากที่สุด', { titleSize: 14 })),
-  kpi('kpi-over', 'เกินมาตรฐานเฉลี่ย', 960, ORANGE, { columnId: col('เกินมาตรฐาน (ชม.)'), aggregation: 'avg', label: 'ชม.' }, { decimals: 1, suffix: ' ชม.' }, 'DCS − มาตรฐาน'),
+  kpi('kpi-count', 'จำนวนรายการ Delay', 440, BLUE, N, { suffix: ' รายการ' }, 'ครั้งที่ QC บันทึก'),
+  kpi('kpi-over', 'เกินมาตรฐานเฉลี่ย', 856, ORANGE, { columnId: col('เกินมาตรฐาน (ชม.)'), aggregation: 'avg', label: 'ชม.' }, { decimals: 1, suffix: ' ชม.' }, 'DCS − มาตรฐาน'),
 
   widget('chart', 'area', 'จำนวน Delay ต่อวัน แยกตามห้องเย็น', [24, 360, 1232, 376],
-    { legend: true, legendPos: 'top', grid: true, gridColor: GRID, labels: false, decimals: 0, yMin: 0, curve: 'monotone', areaGradient: true, areaOpacity: 0.16, lineWidth: 2.5, colorByName },
-    ds(col('วันที่'), { series: [{ columnId: null, aggregation: 'count', label: 'จำนวน (ครั้ง)' }], xBucket: 'monthday', groupByColumnId: col('ห้องเย็น'), groupValues: COLD_ROOMS, sort: 'x_asc' }), sub('จำนวนครั้งที่ QC บันทึก Delay ในแต่ละวัน')),
+    { legend: true, legendPos: 'top', grid: true, gridColor: GRID, labels: false, decimals: 0, yMin: 0, curve: 'monotone', areaGradient: true, areaOpacity: 0.16, lineWidth: 2.5, colorByName, yTitle: 'จำนวนคัน', lastDays: 7, lastDaysEnd: 1 },
+    ds(col('วันที่'), { series: [{ columnId: null, aggregation: 'count', label: 'จำนวนคัน' }], xBucket: 'daydmy', groupByColumnId: col('ห้องเย็น'), groupValues: COLD_ROOMS, sort: 'x_asc' }), sub('จำนวนคันที่ QC บันทึก Delay ในแต่ละวัน · 7 วันย้อนหลังนับถึงเมื่อวาน (ไม่ตามตัวกรองวันที่)')),
 
   widget('daily', 'bar', 'น้ำหนัก Delay รายวัน (กก.) แยกตามห้องเย็น', [24, 752, 608, 376],
     { legend: true, legendPos: 'top', grid: true, gridColor: GRID, labels: false, decimals: 0, yMin: 0, stacked: true, barRadius: 4, barMaxSize: 44, colorByName },
@@ -258,3 +256,26 @@ SELECT N'icon set' AS result;
 `;
 fs.writeFileSync(path.join(SEEDS, ICON_SEED), iconSql, 'utf8');
 console.log(`✓ ${ICON_SEED}`);
+
+/* v9: the date filter opens on yesterday; the three KPI cards share the row (the "วันที่ Delay สูงสุด" card is gone); the daily trend line keeps its own
+   period (7 days up to yesterday, config.lastDays) and shows DD/MM/YYYY under a "จำนวนคัน" axis. Idempotent. */
+const V9_SEED = 'zz_delay_cold_storage_v9_yesterday.sql';
+const V9_KEYS = ['date', 'kpi-kg', 'kpi-count', 'kpi-over', 'chart'];
+const v9Sql = `-- DocHUB seed: dashboard "${COLD_NAMES.dashboard}" — date filter opens on yesterday, KPI row of three cards, trend line = 7 days to yesterday with DD/MM/YYYY and a "จำนวนคัน" axis
+-- — generated by server/scripts/buildColdDelaySeed.ts (do not edit by hand). Removes the card "วันที่ Delay สูงสุด" and sets title / config / style / data source / place
+-- of the widgets above. Skipped when the seeded dashboard is not there. Idempotent.
+SET NOCOUNT ON;
+SET QUOTED_IDENTIFIER ON;
+IF NOT EXISTS (SELECT 1 FROM Dashboards WHERE dashboard_id = '${DASH}')
+BEGIN SELECT N'skipped (no seeded dashboard)' AS result; RETURN; END;
+
+DELETE FROM DashboardWidgets WHERE widget_id = '${id('widget:kpi-peak')}' AND dashboard_id = '${DASH}';
+
+${widgets.filter((w) => V9_KEYS.some((k) => w.widget_id === id(`widget:${k}`))).map((w) => `UPDATE DashboardWidgets SET title = ${lit(w.title)}, config = ${lit(w.config)}, style_config = ${lit(w.style_config)}, data_source = ${w.data_source ? lit(w.data_source) : 'NULL'},
+  pos_x = ${w.pos_x}, pos_y = ${w.pos_y}, width = ${w.width}, height = ${w.height}, updated_at = SYSUTCDATETIME()
+WHERE widget_id = '${w.widget_id}' AND dashboard_id = '${DASH}';`).join('\n')}
+
+SELECT N'updated' AS result;
+`;
+fs.writeFileSync(path.join(SEEDS, V9_SEED), v9Sql, 'utf8');
+console.log(`✓ ${V9_SEED}`);
