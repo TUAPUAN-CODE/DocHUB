@@ -29,8 +29,9 @@
 
 ## หน้า Dashboard
 - แอป **Defect Rate (LNW, OVF)** ในหน้า Application → `/defect-rate` (สิทธิ์หน้า `defectRate` — Master/Admin, ปรับได้ที่จัดการสิทธิ์; `/defect-rate-cup2` ส่งต่อมาที่ `/defect-rate?cup=2`)
-- ปุ่มสลับ **Cup2 / Cup3 / Cup9** (พารามิเตอร์ `?cup=`) · กราฟเส้น LNW / Over NW / Total Defect (%) + เส้นประ **Base Line 0.2%** ในทุก Cup · ตาราง Date, ฐาน, LNW, OVF, Total Defect, PPM, %LNW, %Over NW, %Defect rate (เกิน 0.2% เป็นสีแดง) + ปุ่มเปิดตารางกรอกข้อมูลของ Cup นั้น
-- Cup2 / Cup9 = รวมทุกแถวของวันเดียวกันในชีต (ทุกลูกค้า/Code/กะ) แล้วคำนวณ %LNW / %Over NW / %Defect rate / PPM จากผลรวม
-- **Cup3 = ฐานเครื่องชั่ง (Mars) + แถวที่กรอกในชีต Cup3** บวกรวมกันรายวัน; แถวที่กรอกนับ PD Quantity เป็นฐานทั้ง "จำนวนที่สุ่ม" และ "PD Quantity"; ถ้าไม่ได้ตั้งค่าฐานเครื่องชั่งหรืออ่านไม่สำเร็จ แสดงเฉพาะที่กรอกพร้อมข้อความแจ้ง (Cup3 เลือกได้ไม่เกิน 122 วัน, Cup2/Cup9 ไม่เกิน 366 วัน)
+- ปุ่มสลับ **Cup2 / Cup3 ตรวจใน Line / Cup3 ตรวจ WH / Cup9** (พารามิเตอร์ `?cup=2 | 3 | 3wh | 9`) · กราฟเส้น LNW / Over NW / Total Defect (%) + เส้นประ **Base Line 0.2%** ในทุกมุมมอง · ตาราง Date, ฐาน, LNW, OVF, Total Defect, PPM, %LNW, %Over NW, %Defect rate (เกิน 0.2% เป็นสีแดง) + ปุ่มเปิดตารางกรอกข้อมูล
+- **Cup3 ตรวจใน Line** (`cup=3`) = ดึงจากฐานเครื่องชั่ง (Mars) อย่างเดียว — **ไม่รวม** ตารางที่ QC กรอก (เลือก "จำนวนที่สุ่ม" หรือ "PD Quantity" เป็นฐานได้; ไม่เกิน 122 วันต่อครั้ง; ถ้ายังไม่ได้ตั้งค่าฐานเครื่องชั่งจะขึ้นข้อความแจ้ง)
+- **Cup3 ตรวจ WH** (`cup=3wh`) = แถวที่กรอกในชีต Cup3 ของไฟล์ "Defect Rate (LNW, OVF) Cup3" อย่างเดียว — ไม่ใช้ฐานเครื่องชั่ง
+- Cup2 / Cup9 = รวมทุกแถวของวันเดียวกันในชีต (ทุกลูกค้า/Code/กะ) แล้วคำนวณ %LNW / %Over NW / %Defect rate / PPM จากผลรวม (ไม่เกิน 366 วันต่อครั้ง)
 - API: `GET /api/defect-rate?cup=2|3|9&from=yyyy-MM-dd&to=yyyy-MM-dd` (`server/src/modules/defectRate`) หาชีตจากรหัสที่ seed ให้ หรือจากชื่อไฟล์ + ชื่อชีต; คอลัมน์หาจากชื่อ (Date, PD Quantity, LNW, OVF) — อย่าเปลี่ยนชื่อสี่คอลัมน์นี้
 - ชื่อแอปที่แอดมินเคยตั้งทับไว้ในหน้า Application (ตาราง Apps) จะไม่เปลี่ยนตาม — ถ้ายังเห็นชื่อ Cup3 ให้แก้ชื่อในหน้าจัดการแอป

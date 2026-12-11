@@ -88,14 +88,11 @@ for (const [cup, c] of Object.entries(service_2.CUPS)) {
     // seeds run in file-name order: the split must come after the one that created the sheets
     strict_1.default.ok(['zz_defect_rate_cups_sheets.sql', 'zz_defect_rate_cups_split.sql'].sort()[1] === 'zz_defect_rate_cups_split.sql');
 });
-(0, node_test_1.test)('mergeDays: scale-database days and entered days are added up per day; an entered row counts its PD Quantity as the sampled base too', () => {
-    const db = [{ day: '2026-11-02', pd: 1000, lnw: 4, ovf: 1, readings: 200 }, { day: '2026-11-03', pd: 500, lnw: 0, ovf: 0, readings: 100 }];
-    const entered = [{ day: '2026-11-03', pd: 300, lnw: 2, ovf: 1 }, { day: '2026-11-01', pd: 800, lnw: 1, ovf: 0 }];
-    strict_1.default.deepEqual((0, service_2.mergeDays)(db, entered), [
-        { day: '2026-11-01', pd: 800, lnw: 1, ovf: 0, readings: 800, src: 'entered' },
-        { day: '2026-11-02', pd: 1000, lnw: 4, ovf: 1, readings: 200, src: 'db' },
-        { day: '2026-11-03', pd: 800, lnw: 2, ovf: 1, readings: 400, src: 'both' },
-    ]);
-    strict_1.default.deepEqual((0, service_2.mergeDays)([], []), []);
+(0, node_test_1.test)('four views: Cup3 ตรวจใน Line (3) reads the scale database only — no sheet; Cup3 ตรวจ WH (3wh) reads the typed Cup3 sheet only', () => {
+    strict_1.default.equal((0, service_2.sheetCupOf)('3'), null);
+    strict_1.default.equal((0, service_2.sheetCupOf)('3wh'), '3');
+    strict_1.default.equal((0, service_2.sheetCupOf)('2'), '2');
+    strict_1.default.equal((0, service_2.sheetCupOf)('9'), '9');
+    strict_1.default.equal(service_2.FILE.fileName('3'), 'Defect Rate (LNW, OVF) Cup3');
 });
 //# sourceMappingURL=defectRate.test.js.map

@@ -1,33 +1,35 @@
 import { q, q1, T } from '../../config/db';
-import { logger } from '../../shared/logger';
+import { badRequest } from '../../shared/http';
 import { defectByDay, enabled as scaleDbEnabled } from '../netweight/service';
 
 /**
- * Defect Rate (LNW, OVF) of Cup 2 / Cup 3 / Cup 9. The numbers are typed (or pasted from the QC Excel) into the sheets Cup2 / Cup3 / Cup9 of the files
- * "Defect Rate (LNW, OVF) Cup2 / Cup3 / Cup9" (seeds defect_rate_cup2.sql, zz_defect_rate_cups_sheets.sql, zz_defect_rate_cups_split.sql); this only adds the rows of each day together.
- * Cup 3 also has the scale database (netweight): its days and the entered days are added together.
+ * Defect Rate (LNW, OVF) dashboards. Four views:
+ *   '2'   Cup2            — rows typed into the sheet Cup2 of the file "Defect Rate (LNW, OVF) Cup2"
+ *   '3'   Cup3 ตรวจใน Line — the scale database only (netweight), never the typed table
+ *   '3wh' Cup3 ตรวจ WH     — rows typed into the sheet Cup3 of the file "Defect Rate (LNW, OVF) Cup3" only (never the scale database)
+ *   '9'   Cup9            — rows typed into the sheet Cup9
+ * Typed rows of the same day are added together.
  *   Total defect = LNW + OVF · %LNW = LNW / PD · %Over NW = OVF / PD · %Defect rate = Total / PD · PPM = Total / PD × 1,000,000
  * A sheet is found by its seeded id, or — when the seed was skipped because a file of that name already existed — by file name + sheet name.
  */
-export type Cup = '2' | '3' | '9';
+export type Cup = '2' | '3' | '3wh' | '9';
+/** the cups that have a data-entry sheet */
+export type SheetCup = '2' | '3' | '9';
+export const sheetCupOf = (cup: Cup): SheetCup | null => (cup === '3' ? null : cup === '3wh' ? '3' : cup);
 /** one file per cup in the folder "Defect Rate (LNW, OVF)": "Defect Rate (LNW, OVF) Cup2" / "… Cup3" / "… Cup9" (before zz_defect_rate_cups_split.sql the three sheets shared the file "Defect Rate (LNW, OVF)") */
-export const FILE = { id: '5d0c6f0e-2c7a-4b7e-9f3a-c2a0d3e1b201', folder: 'Defect Rate (LNW, OVF)', oneFileName: 'Defect Rate (LNW, OVF)', fileName: (cup: Cup) => `Defect Rate (LNW, OVF) Cup${cup}` };
-export const CUPS: Record<Cup, { sheetId: string; sheetName: string }> = {
+export const FILE = { id: '5d0c6f0e-2c7a-4b7e-9f3a-c2a0d3e1b201', folder: 'Defect Rate (LNW, OVF)', oneFileName: 'Defect Rate (LNW, OVF)', fileName: (cup: SheetCup) => `Defect Rate (LNW, OVF) Cup${cup}` };
+export const CUPS: Record<SheetCup, { sheetId: string; sheetName: string }> = {
   '2': { sheetId: '5d0c6f0e-2c7a-4b7e-9f3a-c2a0d3e1b202', sheetName: 'Cup2' },
   '3': { sheetId: '2cf9edfa-3a09-57a3-895b-0e5a8fd5e624', sheetName: 'Cup3' },
   '9': { sheetId: '7ca98ae7-f60b-5240-8dd6-09c30c7cc86f', sheetName: 'Cup9' },
 };
 export const COLS = { date: 'Date', pd: 'PD Quantity', lnw: 'LNW', ovf: 'OVF' };
 
-/** one day; readings = the base of "% of the sampled count": the scale database's readings (Cup 3) + the PD Quantity of the entered rows */
-export interface DefectDay { day: string; pd: number; lnw: number; ovf: number; readings: number; src: 'db' | 'entered' | 'both' }
-export interface DefectResult {
-  cup: Cup; fileId: string | null; sheetId: string | null; rows: DefectDay[];
-  /** Cup 3: 'ok' | 'off' (no scale database in .env) | 'error' */
-  db: 'ok' | 'off' | 'error' | 'none'; dbMessage: string | null;
-}
+/** one day; readings = the base of "% of the sampled count" (scale database: the readings; typed rows: the PD Quantity) */
+export interface DefectDay { day: string; pd: number; lnw: number; ovf: number; readings: number; src: 'db' | 'entered' }
+export interface DefectResult { cup: Cup; fileId: string | null; sheetId: string | null; rows: DefectDay[] }
 
-export async function cupSheet(cup: Cup): Promise<{ sheetId: string; fileId: string } | null> {
+export async function cupSheet(cup: SheetCup): Promise<{ sheetId: string; fileId: string } | null> {
   const c = CUPS[cup];
   const r = await q1(
     `SELECT TOP 1 s.sheet_id, s.file_id FROM Sheets s JOIN Files f ON f.file_id = s.file_id
@@ -42,7 +44,7 @@ export async function cupSheet(cup: Cup): Promise<{ sheetId: string; fileId: str
 const addDay = (s: string) => new Date(Date.parse(`${s}T00:00:00Z`) + 86_400_000);
 
 /** the rows typed into the sheet, added up per day (null: the sheet or one of its four columns is not there) */
-export async function enteredByDay(cup: Cup, from: string, to: string): Promise<{ fileId: string; sheetId: string; rows: { day: string; pd: number; lnw: number; ovf: number }[] } | null> {
+export async function enteredByDay(cup: SheetCup, from: string, to: string): Promise<{ fileId: string; sheetId: string; rows: { day: string; pd: number; lnw: number; ovf: number }[] } | null> {
   const sheet = await cupSheet(cup);
   if (!sheet) return null;
   const { sheetId, fileId } = sheet;
@@ -72,32 +74,15 @@ export async function enteredByDay(cup: Cup, from: string, to: string): Promise<
   return { fileId, sheetId, rows: rows.map((x: any) => ({ day: String(x.day), pd: Number(x.pd), lnw: Number(x.lnw), ovf: Number(x.ovf) })) };
 }
 
-/** Days of the scale database (Cup 3, Mars) and of the entered rows added together, oldest first. An entered row has one base (PD Quantity), used for both bases. */
-export function mergeDays(
-  db: { day: string; pd: number; lnw: number; ovf: number; readings: number }[],
-  entered: { day: string; pd: number; lnw: number; ovf: number }[],
-): DefectDay[] {
-  const m = new Map<string, DefectDay>();
-  for (const x of db) m.set(x.day, { day: x.day, pd: x.pd, lnw: x.lnw, ovf: x.ovf, readings: x.readings, src: 'db' });
-  for (const x of entered) {
-    const cur = m.get(x.day);
-    if (!cur) m.set(x.day, { day: x.day, pd: x.pd, lnw: x.lnw, ovf: x.ovf, readings: x.pd, src: 'entered' });
-    else { cur.pd += x.pd; cur.lnw += x.lnw; cur.ovf += x.ovf; cur.readings += x.pd; cur.src = 'both'; }
-  }
-  return [...m.values()].sort((a, b) => a.day.localeCompare(b.day));
-}
-
 export async function defectRate(cup: Cup, from: string, to: string): Promise<DefectResult> {
-  const entered = await enteredByDay(cup, from, to);
-  let db: DefectResult['db'] = 'none';
-  let dbMessage: string | null = null;
-  let dbRows: { day: string; pd: number; lnw: number; ovf: number; readings: number }[] = [];
-  if (cup === '3') {
-    if (!scaleDbEnabled()) { db = 'off'; dbMessage = 'ยังไม่ได้ตั้งค่าฐานเครื่องชั่ง — แสดงเฉพาะข้อมูลที่กรอกในตาราง'; }
-    else {
-      try { dbRows = await defectByDay(from, to, 'Cup 3', 'Mars'); db = 'ok'; }
-      catch (e) { db = 'error'; dbMessage = 'อ่านฐานเครื่องชั่งไม่สำเร็จ — แสดงเฉพาะข้อมูลที่กรอกในตาราง'; logger.warn(`defect rate Cup3: scale database failed: ${(e as Error).message}`); }
-    }
+  const sc = sheetCupOf(cup);
+  if (!sc) {
+    // Cup3 ตรวจใน Line: the scale database only
+    if (!scaleDbEnabled()) throw badRequest('ยังไม่ได้ตั้งค่าฐานเครื่องชั่ง — ติดต่อผู้ดูแลระบบ');
+    const rows = await defectByDay(from, to, 'Cup 3', 'Mars');
+    return { cup, fileId: null, sheetId: null, rows: rows.map((x) => ({ ...x, src: 'db' as const })) };
   }
-  return { cup, fileId: entered?.fileId ?? null, sheetId: entered?.sheetId ?? null, rows: mergeDays(dbRows, entered?.rows ?? []), db, dbMessage };
+  const entered = await enteredByDay(sc, from, to);
+  if (!entered) throw badRequest(`ไม่พบชีต Cup${sc} ในไฟล์ "${FILE.fileName(sc)}" หรือคอลัมน์ Date / PD Quantity / LNW / OVF ถูกลบ — ตรวจในหน้าไฟล์ทั้งหมด`);
+  return { cup, fileId: entered.fileId, sheetId: entered.sheetId, rows: entered.rows.map((x) => ({ ...x, readings: x.pd, src: 'entered' as const })) };
 }

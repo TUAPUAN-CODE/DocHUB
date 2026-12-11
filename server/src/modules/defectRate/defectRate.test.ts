@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { normalizeValue, toColumnDef } from '../../shared/cellValue';
 import { compileFormula, evaluate, FValue, topoOrder } from '../formula';
 import { fromF } from '../formula/service';
-import { COLS, CUPS, FILE, mergeDays } from './service';
+import { COLS, CUPS, FILE, sheetCupOf } from './service';
 
 /** The columns of the seeds (Cup2: defect_rate_cup2.sql; Cup3 / Cup9: zz_defect_rate_cups_sheets.sql), read back out of the SQL */
 const seed = (f: string) => fs.readFileSync(path.resolve(__dirname, '../../../../database/seed', f), 'utf8');
@@ -84,13 +84,10 @@ test('the seeds give each cup its own file "Defect Rate (LNW, OVF) CupN" in the 
   assert.ok(['zz_defect_rate_cups_sheets.sql', 'zz_defect_rate_cups_split.sql'].sort()[1] === 'zz_defect_rate_cups_split.sql');
 });
 
-test('mergeDays: scale-database days and entered days are added up per day; an entered row counts its PD Quantity as the sampled base too', () => {
-  const db = [{ day: '2026-11-02', pd: 1000, lnw: 4, ovf: 1, readings: 200 }, { day: '2026-11-03', pd: 500, lnw: 0, ovf: 0, readings: 100 }];
-  const entered = [{ day: '2026-11-03', pd: 300, lnw: 2, ovf: 1 }, { day: '2026-11-01', pd: 800, lnw: 1, ovf: 0 }];
-  assert.deepEqual(mergeDays(db, entered), [
-    { day: '2026-11-01', pd: 800, lnw: 1, ovf: 0, readings: 800, src: 'entered' },
-    { day: '2026-11-02', pd: 1000, lnw: 4, ovf: 1, readings: 200, src: 'db' },
-    { day: '2026-11-03', pd: 800, lnw: 2, ovf: 1, readings: 400, src: 'both' },
-  ]);
-  assert.deepEqual(mergeDays([], []), []);
+test('four views: Cup3 ตรวจใน Line (3) reads the scale database only — no sheet; Cup3 ตรวจ WH (3wh) reads the typed Cup3 sheet only', () => {
+  assert.equal(sheetCupOf('3'), null);
+  assert.equal(sheetCupOf('3wh'), '3');
+  assert.equal(sheetCupOf('2'), '2');
+  assert.equal(sheetCupOf('9'), '9');
+  assert.equal(FILE.fileName('3'), 'Defect Rate (LNW, OVF) Cup3');
 });

@@ -1,13 +1,14 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.COLS = exports.CUPS = exports.FILE = void 0;
+exports.COLS = exports.CUPS = exports.FILE = exports.sheetCupOf = void 0;
 exports.cupSheet = cupSheet;
 exports.enteredByDay = enteredByDay;
-exports.mergeDays = mergeDays;
 exports.defectRate = defectRate;
 const db_1 = require("../../config/db");
-const logger_1 = require("../../shared/logger");
+const http_1 = require("../../shared/http");
 const service_1 = require("../netweight/service");
+const sheetCupOf = (cup) => (cup === '3' ? null : cup === '3wh' ? '3' : cup);
+exports.sheetCupOf = sheetCupOf;
 /** one file per cup in the folder "Defect Rate (LNW, OVF)": "Defect Rate (LNW, OVF) Cup2" / "… Cup3" / "… Cup9" (before zz_defect_rate_cups_split.sql the three sheets shared the file "Defect Rate (LNW, OVF)") */
 exports.FILE = { id: '5d0c6f0e-2c7a-4b7e-9f3a-c2a0d3e1b201', folder: 'Defect Rate (LNW, OVF)', oneFileName: 'Defect Rate (LNW, OVF)', fileName: (cup) => `Defect Rate (LNW, OVF) Cup${cup}` };
 exports.CUPS = {
@@ -54,47 +55,18 @@ async function enteredByDay(cup, from, to) {
      ORDER BY 1`, { s: db_1.T.uuid(sheetId), cd, cp, cl, co, from: db_1.T.dt(new Date(`${from}T00:00:00Z`)), to: db_1.T.dt(addDay(to)) });
     return { fileId, sheetId, rows: rows.map((x) => ({ day: String(x.day), pd: Number(x.pd), lnw: Number(x.lnw), ovf: Number(x.ovf) })) };
 }
-/** Days of the scale database (Cup 3, Mars) and of the entered rows added together, oldest first. An entered row has one base (PD Quantity), used for both bases. */
-function mergeDays(db, entered) {
-    const m = new Map();
-    for (const x of db)
-        m.set(x.day, { day: x.day, pd: x.pd, lnw: x.lnw, ovf: x.ovf, readings: x.readings, src: 'db' });
-    for (const x of entered) {
-        const cur = m.get(x.day);
-        if (!cur)
-            m.set(x.day, { day: x.day, pd: x.pd, lnw: x.lnw, ovf: x.ovf, readings: x.pd, src: 'entered' });
-        else {
-            cur.pd += x.pd;
-            cur.lnw += x.lnw;
-            cur.ovf += x.ovf;
-            cur.readings += x.pd;
-            cur.src = 'both';
-        }
-    }
-    return [...m.values()].sort((a, b) => a.day.localeCompare(b.day));
-}
 async function defectRate(cup, from, to) {
-    const entered = await enteredByDay(cup, from, to);
-    let db = 'none';
-    let dbMessage = null;
-    let dbRows = [];
-    if (cup === '3') {
-        if (!(0, service_1.enabled)()) {
-            db = 'off';
-            dbMessage = 'ยังไม่ได้ตั้งค่าฐานเครื่องชั่ง — แสดงเฉพาะข้อมูลที่กรอกในตาราง';
-        }
-        else {
-            try {
-                dbRows = await (0, service_1.defectByDay)(from, to, 'Cup 3', 'Mars');
-                db = 'ok';
-            }
-            catch (e) {
-                db = 'error';
-                dbMessage = 'อ่านฐานเครื่องชั่งไม่สำเร็จ — แสดงเฉพาะข้อมูลที่กรอกในตาราง';
-                logger_1.logger.warn(`defect rate Cup3: scale database failed: ${e.message}`);
-            }
-        }
+    const sc = (0, exports.sheetCupOf)(cup);
+    if (!sc) {
+        // Cup3 ตรวจใน Line: the scale database only
+        if (!(0, service_1.enabled)())
+            throw (0, http_1.badRequest)('ยังไม่ได้ตั้งค่าฐานเครื่องชั่ง — ติดต่อผู้ดูแลระบบ');
+        const rows = await (0, service_1.defectByDay)(from, to, 'Cup 3', 'Mars');
+        return { cup, fileId: null, sheetId: null, rows: rows.map((x) => ({ ...x, src: 'db' })) };
     }
-    return { cup, fileId: entered?.fileId ?? null, sheetId: entered?.sheetId ?? null, rows: mergeDays(dbRows, entered?.rows ?? []), db, dbMessage };
+    const entered = await enteredByDay(sc, from, to);
+    if (!entered)
+        throw (0, http_1.badRequest)(`ไม่พบชีต Cup${sc} ในไฟล์ "${exports.FILE.fileName(sc)}" หรือคอลัมน์ Date / PD Quantity / LNW / OVF ถูกลบ — ตรวจในหน้าไฟล์ทั้งหมด`);
+    return { cup, fileId: entered.fileId, sheetId: entered.sheetId, rows: entered.rows.map((x) => ({ ...x, readings: x.pd, src: 'entered' })) };
 }
 //# sourceMappingURL=service.js.map
