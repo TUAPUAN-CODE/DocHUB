@@ -9,15 +9,19 @@ import { PageHeader } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
 import { toast } from '@/store/ui';
 
-/** '3' = Cup3 ตรวจใน Line (scale database) · '3wh' = Cup3 ตรวจ WH (typed table) */
-type Cup = '2' | '3' | '3wh' | '9';
+/** '3' = Cup3 Appetizer (scale database) · '3wh' = Cup3 Sharejoy (typed table) · the others = typed tables */
+type Cup = '2' | '3' | '3wh' | '9' | '10' | '11';
 type Basis = 'pd' | 'readings';
 interface Day { day: string; pd: number; lnw: number; ovf: number; readings: number }
 interface Result { rows: Day[]; fileId: string | null; sheetId: string | null }
 
-const CUPS: { value: Cup; label: string }[] = [{ value: '2', label: 'Cup2' }, { value: '3', label: 'Cup3 ตรวจใน Line' }, { value: '3wh', label: 'Cup3 ตรวจ WH' }, { value: '9', label: 'Cup9' }];
-const FILE_NAME: Record<Cup, string> = { '2': 'Defect Rate (LNW, OVF) Cup2', '3': '', '3wh': 'Defect Rate (LNW, OVF) Cup3', '9': 'Defect Rate (LNW, OVF) Cup9' };
-const TITLE: Record<Cup, string> = { '2': 'Cup2', '3': 'Cup3 ตรวจใน Line', '3wh': 'Cup3 ตรวจ WH', '9': 'Cup9' };
+const TITLE: Record<Cup, string> = { '2': 'Cup2 Sharejoy', '3wh': 'Cup3 Sharejoy', '3': 'Cup3 Appetizer', '9': 'Cup9 Appetizer', '10': 'Cup10 Nuto/Selection', '11': 'Cup11 Nuto/Selection' };
+const ORDER: Cup[] = ['2', '3wh', '3', '9', '10', '11'];
+const CUPS: { value: Cup; label: string }[] = ORDER.map((value) => ({ value, label: TITLE[value] }));
+const FILE_NAME: Record<Cup, string> = {
+  '2': 'Defect Rate (LNW, OVF) Cup2 Sharejoy', '3': '', '3wh': 'Defect Rate (LNW, OVF) Cup3 Sharejoy', '9': 'Defect Rate (LNW, OVF) Cup9 Appetizer',
+  '10': 'Defect Rate (LNW, OVF) Cup10 Nuto-Selection', '11': 'Defect Rate (LNW, OVF) Cup11 Nuto-Selection',
+};
 /** the target line drawn on every chart (% of the base) */
 const BASE_LINE = 0.2;
 
@@ -31,13 +35,13 @@ const startDefault = () => { const d = new Date(); d.setDate(1); d.setMonth(d.ge
 
 /**
  * Defect Rate (LNW, OVF) in one dashboard (switch buttons), line chart + table, with the Base Line 0.2% on the chart:
- *  Cup2 / Cup3 ตรวจ WH / Cup9 = the rows typed into the sheet of that cup (file "Defect Rate (LNW, OVF) CupN"), added up per day;
- *  Cup3 ตรวจใน Line = the scale database only.
+ *  Cup2 Sharejoy / Cup3 Sharejoy / Cup9 Appetizer / Cup10 / Cup11 Nuto/Selection = the rows typed into the sheet of that cup, added up per day;
+ *  Cup3 Appetizer = the scale database only.
  */
 export default function DefectRatePage() {
   const [sp, setSp] = useSearchParams();
   const cupParam = sp.get('cup');
-  const cup: Cup = cupParam === '2' || cupParam === '3wh' || cupParam === '9' ? cupParam : '3';
+  const cup: Cup = ORDER.find((c) => c === cupParam) ?? '3';
   const [from, setFrom] = useState(startDefault());
   const [to, setTo] = useState(iso(new Date()));
   const [basis, setBasis] = useState<Basis>('readings');
@@ -155,7 +159,7 @@ export default function DefectRatePage() {
       </div>
       <p className="text-xs text-muted">
         Total Defect = LNW + OVF · %LNW = LNW ÷ {baseName} · %Over NW = OVF ÷ {baseName} · %Defect rate = Total Defect ÷ {baseName} · PPM = Total Defect ÷ {baseName} × 1,000,000 · เส้นประสีน้ำเงิน = Base Line 0.2% (%Defect rate ที่เกินเส้นแสดงเป็นสีแดง) · แถวสีเหลือง = วันล่าสุด · ลูกศร = เทียบ %Defect rate กับวันก่อนหน้า
-        {cup === '3' ? ' · ข้อมูลจากฐานเครื่องชั่งเท่านั้น (ไม่รวมตารางที่ QC กรอก — ดูได้ที่ Cup3 ตรวจ WH) · PD Quantity จากฐานนับครั้งเดียวในวันที่ใบสั่งผลิตถูกชั่งเป็นครั้งแรก' : ' · รวมทุกแถวของวันเดียวกัน (ทุกลูกค้า/Code/กะ)'}
+        {cup === '3' ? ' · ข้อมูลจากฐานเครื่องชั่งเท่านั้น (ไม่รวมตารางที่ QC กรอก — ดูได้ที่ Cup3 Sharejoy) · PD Quantity จากฐานนับครั้งเดียวในวันที่ใบสั่งผลิตถูกชั่งเป็นครั้งแรก' : ' · รวมทุกแถวของวันเดียวกัน (ทุกลูกค้า/Code/กะ)'}
       </p>
     </div>
   );

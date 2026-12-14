@@ -5,12 +5,13 @@ import { test } from 'node:test';
 import { normalizeValue, toColumnDef } from '../../shared/cellValue';
 import { compileFormula, evaluate, FValue, topoOrder } from '../formula';
 import { fromF } from '../formula/service';
-import { COLS, CUPS, FILE, sheetCupOf } from './service';
+import { COLS, CUP_VALUES, CUPS, FILE, LABEL, sheetCupOf } from './service';
 
-/** The columns of the seeds (Cup2: defect_rate_cup2.sql; Cup3 / Cup9: zz_defect_rate_cups_sheets.sql), read back out of the SQL */
+/** The columns of the seeds (Cup2: defect_rate_cup2.sql; Cup3 / Cup9: zz_defect_rate_cups_sheets.sql; Cup10 / Cup11: zz_defect_rate_cups_v3_names.sql), read back out of the SQL */
 const seed = (f: string) => fs.readFileSync(path.resolve(__dirname, '../../../../database/seed', f), 'utf8');
 const SPLIT = seed('zz_defect_rate_cups_split.sql');
-const SQL = seed('defect_rate_cup2.sql') + seed('zz_defect_rate_cups_sheets.sql');
+const V3 = seed('zz_defect_rate_cups_v3_names.sql');
+const SQL = seed('defect_rate_cup2.sql') + seed('zz_defect_rate_cups_sheets.sql') + V3;
 const ROW = /\('([0-9a-f-]{36})', '([0-9a-f-]{36})', N'((?:[^']|'')*)', N'(\w+)', \d+, \d+, \d, (NULL|N'(?:[^']|'')*'),/g;
 const unq = (s: string) => s.replace(/''/g, "'");
 const allCols = [...SQL.matchAll(ROW)].map((m) => ({
@@ -73,10 +74,10 @@ for (const [cup, c] of Object.entries(CUPS)) {
 test('the seeds give each cup its own file "Defect Rate (LNW, OVF) CupN" in the folder, holding that cup\'s sheet', () => {
   assert.ok(SQL.includes(FILE.id));
   for (const c of Object.values(CUPS)) assert.ok(SQL.includes(`N'${c.sheetName}'`), c.sheetName);
-  assert.equal(new Set(Object.values(CUPS).map((c) => c.sheetId)).size, 3);
+  assert.equal(new Set(Object.values(CUPS).map((c) => c.sheetId)).size, 5);
   // the split seed moves the Cup3 / Cup9 sheets (same ids) into files named after the cup, and the Cup2 file gets its name back
   assert.ok(SPLIT.includes(CUPS['3'].sheetId) && SPLIT.includes(CUPS['9'].sheetId));
-  assert.ok(SPLIT.includes(`N'${FILE.fileName('2')}'`));
+  assert.ok(SPLIT.includes(`N'${FILE.oldFileName('2')}'`));
   assert.ok(SPLIT.includes("N'Defect Rate (LNW, OVF) ' + @cup"));
   for (const c of ['Cup3', 'Cup9']) assert.ok(SPLIT.includes(`N'${c}'`), c);
   assert.ok(!SPLIT.includes('DROP ') && !SPLIT.includes('DELETE '));
@@ -84,10 +85,23 @@ test('the seeds give each cup its own file "Defect Rate (LNW, OVF) CupN" in the 
   assert.ok(['zz_defect_rate_cups_sheets.sql', 'zz_defect_rate_cups_split.sql'].sort()[1] === 'zz_defect_rate_cups_split.sql');
 });
 
-test('four views: Cup3 ตรวจใน Line (3) reads the scale database only — no sheet; Cup3 ตรวจ WH (3wh) reads the typed Cup3 sheet only', () => {
+test('six views: Cup3 Appetizer (3) reads the scale database only — no sheet; Cup3 Sharejoy (3wh) reads the typed Cup3 sheet only', () => {
   assert.equal(sheetCupOf('3'), null);
   assert.equal(sheetCupOf('3wh'), '3');
-  assert.equal(sheetCupOf('2'), '2');
-  assert.equal(sheetCupOf('9'), '9');
-  assert.equal(FILE.fileName('3'), 'Defect Rate (LNW, OVF) Cup3');
+  for (const c of ['2', '9', '10', '11'] as const) assert.equal(sheetCupOf(c), c);
+  assert.deepEqual(CUP_VALUES.map((c) => LABEL[c]), ['Cup2 Sharejoy', 'Cup3 Appetizer', 'Cup3 Sharejoy', 'Cup9 Appetizer', 'Cup10 Nuto/Selection', 'Cup11 Nuto/Selection']);
+  assert.equal(FILE.fileName('3'), 'Defect Rate (LNW, OVF) Cup3 Sharejoy');
+  assert.equal(FILE.oldFileName('3'), 'Defect Rate (LNW, OVF) Cup3');
+});
+
+test('v3 seed: renames only the default file names, adds the Cup10 / Cup11 files with their sheets, runs after the split, deletes nothing', () => {
+  for (const c of ['2', '3', '9'] as const) {
+    assert.ok(V3.includes(`'${CUPS[c].sheetId}', N'${FILE.oldFileName(c)}', N'${FILE.fileName(c)}'`), c);
+  }
+  for (const c of ['10', '11'] as const) {
+    assert.ok(V3.includes(`N'${FILE.fileName(c)}'`), c);
+    assert.ok(V3.includes(`VALUES ('${CUPS[c].sheetId}', `) && V3.includes(`N'${CUPS[c].sheetName}', 0`), c);
+  }
+  assert.ok(!V3.includes('DROP ') && !V3.includes('DELETE '));
+  assert.ok(['zz_defect_rate_cups_split.sql', 'zz_defect_rate_cups_v3_names.sql'].sort()[1] === 'zz_defect_rate_cups_v3_names.sql');
 });
