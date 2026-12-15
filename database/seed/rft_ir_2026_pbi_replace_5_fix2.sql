@@ -235,7 +235,7 @@ SELECT NEWID() AS cell_id, r.row_id, r.sheet_id, col.column_id,
 INTO #cel
 FROM #rid r
 CROSS APPLY OPENJSON(r.j) kv
-CROSS APPLY (SELECT TOP 1 c.column_id, c.data_type FROM Columns c WHERE c.sheet_id = r.sheet_id AND c.column_name = kv.[key] ORDER BY c.display_order) col;
+CROSS APPLY (SELECT TOP 1 c.column_id, c.data_type FROM Columns c WHERE c.sheet_id = r.sheet_id AND c.column_name = kv.[key] COLLATE DATABASE_DEFAULT ORDER BY c.display_order) col;
 DELETE FROM #cel WHERE vt IS NULL AND vi IS NULL AND vf IS NULL AND vd IS NULL;
 INSERT INTO Cells (cell_id, row_id, column_id, value_text, value_int, value_float, value_date, updated_by)
 SELECT cell_id, row_id, column_id, vt, vi, vf, vd, @u FROM #cel;
