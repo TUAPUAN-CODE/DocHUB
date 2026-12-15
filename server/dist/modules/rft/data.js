@@ -8,22 +8,29 @@ const db_1 = require("../../config/db");
 const cellWriter_1 = require("../../services/cellWriter");
 const rowQuery_1 = require("../../services/rowQuery");
 const model_1 = require("./model");
+/** sheet null = every sheet of the file (IR QC DATA files have one sheet per area: IR Seal / IR Packing / … — all hold the same columns) */
 exports.DATA_SHEETS = [
-    { key: 'pd', like: 'IR LINE %', sheet: 'IR QC Line', kind: 'ir_line' },
-    { key: 'label', like: 'IR ปิดฉลาก %', sheet: 'IR QC ปิดฉลาก', kind: 'ir_wh' },
-    { key: 'load', like: 'IR Load %', sheet: 'IR QC Load', kind: 'ir_wh' },
-    { key: 'sap', like: 'Product Quantity % SAP', sheet: 'SAP', kind: 'sap' },
+    { key: 'pd', like: ['IR LINE %', 'NRFT %'], sheet: null, kind: 'ir_line' },
+    { key: 'label', like: 'IR ปิดฉลาก %', sheet: null, kind: 'ir_wh' },
+    { key: 'load', like: 'IR Load %', sheet: null, kind: 'ir_wh' },
+    { key: 'sap', like: ['SAP Quantity %', 'Product Quantity % SAP'], sheet: 'SAP', kind: 'sap' },
     { key: 'daily', like: 'ยอดผลิตรายวัน %', sheet: 'ยอดผลิตรายวัน', kind: 'daily' },
 ];
 const MAX_PAGES = 30; // 30,000 rows per sheet is far more than a month holds
 /** every data sheet of a kind inside the RFT folder (optionally one year: names carry yyyy-MM) */
 async function findSheets(def, year) {
-    const rows = await (0, db_1.q)(`WITH t AS (SELECT folder_id FROM Folders WHERE folder_name = @root AND parent_id IS NULL AND is_deleted = 0
-                                 UNION ALL SELECT c.folder_id FROM Folders c JOIN t ON c.parent_id = t.folder_id WHERE c.is_deleted = 0)
-                        SELECT f.file_name, s.sheet_id FROM Files f JOIN Sheets s ON s.file_id = f.file_id AND s.is_deleted = 0
-                        WHERE f.is_deleted = 0 AND f.folder_id IN (SELECT folder_id FROM t) AND f.file_name LIKE @like AND s.sheet_name = @sh
-                          AND (@yr IS NULL OR f.file_name LIKE @yr) ORDER BY f.file_name`, { root: db_1.T.text(model_1.RFT_NAMES.root), like: db_1.T.text(def.like), sh: db_1.T.text(def.sheet), yr: db_1.T.text(year ? `%${year}-%` : null) });
-    return rows.map((r) => ({ fileName: String(r.file_name), sheetId: String(r.sheet_id).toLowerCase(), def }));
+    const likes = Array.isArray(def.like) ? def.like : [def.like];
+    const out = [];
+    for (const like of likes) {
+        const rows = await (0, db_1.q)(`WITH t AS (SELECT folder_id FROM Folders WHERE folder_name = @root AND parent_id IS NULL AND is_deleted = 0
+                                   UNION ALL SELECT c.folder_id FROM Folders c JOIN t ON c.parent_id = t.folder_id WHERE c.is_deleted = 0)
+                          SELECT f.file_name, s.sheet_id FROM Files f JOIN Sheets s ON s.file_id = f.file_id AND s.is_deleted = 0
+                          WHERE f.is_deleted = 0 AND f.folder_id IN (SELECT folder_id FROM t) AND f.file_name LIKE @like AND (@sh IS NULL OR s.sheet_name = @sh)
+                            AND (@yr IS NULL OR f.file_name LIKE @yr) ORDER BY f.file_name, s.sort_order`, { root: db_1.T.text(model_1.RFT_NAMES.root), like: db_1.T.text(like), sh: db_1.T.text(def.sheet), yr: db_1.T.text(year ? `%${year}-%` : null) });
+        for (const r of rows)
+            out.push({ fileName: String(r.file_name), sheetId: String(r.sheet_id).toLowerCase(), def });
+    }
+    return out;
 }
 /** a sheet of DocHUB as rows (header = the column names, so the Excel parsers read it unchanged) */
 async function sheetAsRows(sheetId) {

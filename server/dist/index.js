@@ -165,13 +165,16 @@ const server = http_1.default.createServer(app);
 (0, module_12.attachWorkspaceProxyUpgrade)(server);
 (0, db_1.getPool)()
     .then(() => (0, migrate_1.applyMigrations)())
-    .then(() => (0, migrate_1.applySeeds)().catch((e) => logger_1.logger.error(`Seeds skipped: ${e?.message}`)))
     .then(() => (0, rootAccount_1.ensureRootAccount)().catch((e) => logger_1.logger.error(`Root account not checked: ${e?.message}`)))
     .then(() => (0, bootstrap_1.ensureMdInPipe)().catch((e) => logger_1.logger.error(`MD in pipe: ไม่ได้สร้างไฟล์ F3QCPFB7 (จะลองใหม่ตอนเปิดระบบครั้งหน้า): ${e?.message}`)))
     .then(() => (0, module_2.ensureTypedBaselines)().catch((e) => logger_1.logger.error(`Doc types: first Revs not checked: ${e?.message}`)))
     .then(() => {
     module_6.default.startTrafficFlush();
-    server.listen(env_1.env.port, '0.0.0.0', () => logger_1.logger.info(`DataSheet Pro API listening on http://0.0.0.0:${env_1.env.port} (LAN: http://172.48.0.116:${env_1.env.port})`));
+    server.listen(env_1.env.port, '0.0.0.0', () => {
+        logger_1.logger.info(`DataSheet Pro API listening on http://0.0.0.0:${env_1.env.port} (LAN: http://172.48.0.116:${env_1.env.port})`);
+        // seeds can be large (data seeds of tens of thousands of rows): they run after the server is up, so the web never waits for them
+        void (0, migrate_1.applySeeds)().catch((e) => logger_1.logger.error(`Seeds skipped: ${e?.message}`)).then(() => logger_1.logger.info('Seeds done'));
+    });
     // jobs that must run on ONE server: whoever holds the lease runs them, another server takes over if it stops (see services/leader.ts)
     (0, leader_1.leaderTask)('trash-purge', () => { void (0, purge_1.purgeExpiredTrash)(); const t = setInterval(() => void (0, purge_1.purgeExpiredTrash)(), 6 * 3600_000); return () => clearInterval(t); });
     (0, leader_1.leaderTask)('line-alerts', module_29.startLineWorker);

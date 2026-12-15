@@ -151,8 +151,31 @@ const lines_1 = require("./lines");
     strict_1.default.deepEqual((0, parse_1.periodOfFileName)('IR LINE PF1 2026-01'), { year: 2026, month: 1 });
     strict_1.default.equal(detectKind('IR LINE PF2 2026-03'), 'ir_line');
     strict_1.default.equal(detectKind('IR Load 2026-03'), 'ir_wh');
-    strict_1.default.deepEqual(targetOf('ir_line', 'NRFT2026-05-PF2.xlsx', 'PF2', null), { file: 'IR LINE PF2 2026-05', sheet: 'IR QC Line' });
-    strict_1.default.deepEqual(targetOf('ir_wh', 'IR-PD2026-05-หลุดไป WH.xlsx', null, null), { file: 'IR ปิดฉลาก 2026-05', sheet: 'IR QC ปิดฉลาก' });
-    strict_1.default.deepEqual(targetOf('ir_wh', 'NRFT2026-05-WH.xlsx', null, null), { file: 'IR Load 2026-05', sheet: 'IR QC Load' });
+    strict_1.default.deepEqual(targetOf('ir_line', 'NRFT2026-05-PF2.xlsx', 'PF2', null), { file: 'IR LINE PF2 2026-05', sheet: null });
+    strict_1.default.deepEqual(targetOf('ir_wh', 'IR-PD2026-05-หลุดไป WH.xlsx', null, null), { file: 'IR ปิดฉลาก 2026-05', sheet: null });
+    strict_1.default.deepEqual(targetOf('ir_wh', 'NRFT2026-05-WH.xlsx', null, null), { file: 'IR Load 2026-05', sheet: null });
+});
+(0, node_test_1.default)('per-line %RFT: SAP batch code → line via the SAP Line map, IR line names resolved', async () => {
+    const { lineEvents, buildLineReport, NO_LINE, detailRows, pareto } = await Promise.resolve().then(() => __importStar(require('./lineReport')));
+    const { DEFAULT_LINES, mergeRegistry } = await Promise.resolve().then(() => __importStar(require('./lines')));
+    const lines = mergeRegistry(DEFAULT_LINES);
+    const sap = [
+        { postingDate: '2026-11-02', quantity: 1000, plant: 'PF1', pkg: 'Cup', line: '1_', shift: 'DS' },
+        { postingDate: '2026-11-03', quantity: 500, plant: 'PF1', pkg: 'Cup', line: 'ZZ', shift: 'NS' },
+    ];
+    const pd = [{ nrft: 'Y', prodDate: '2026-11-02', plant: 'PF1', pkg: 'Cup', line: 'Cup 1', nrftQty: 20, prodShift: 'DS', problem: 'LNW', irNo: 'PPF-261102-001', checkpoint: 'บรรจุ' }];
+    const label = [{ nrft: 'Y', reportDate: '2026-11-03', plant: 'PF1', pkg: 'Cup', line: '1', pkgText: 'CUP', rework: 30, reportShift: 'DS', problem: 'CO' }];
+    const ev = lineEvents(pd, label, [], sap, [{ plant: 'PF1', pkg: 'Cup', code: '1_', line: 'Cup1' }], lines);
+    const rep = buildLineReport(ev, { from: '2026-11-01', to: '2026-11-30' }, 'month');
+    const cup1 = rep.lines.find((l) => l.line === 'Cup1');
+    strict_1.default.equal(cup1.production, 1000);
+    strict_1.default.equal(cup1.nrftTotal, 50);
+    strict_1.default.equal(cup1.rftPct, 0.95);
+    strict_1.default.equal(rep.lines.find((l) => l.line === NO_LINE).production, 500);
+    strict_1.default.deepEqual(rep.buckets, ['2026-11']);
+    strict_1.default.equal(rep.unmappedCodes[0].code, 'ZZ');
+    const p = pareto(detailRows(pd, label, [], lines, 'all'), { from: '2026-11-01', to: '2026-11-30' }, 'problem');
+    strict_1.default.deepEqual(p.map((x) => [x.key, x.qty]), [['CO', 30], ['LNW', 20]]);
+    strict_1.default.equal(p[1].cum, 1);
 });
 //# sourceMappingURL=rft.test.js.map

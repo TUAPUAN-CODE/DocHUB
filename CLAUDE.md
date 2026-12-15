@@ -30,10 +30,12 @@ request 2026-11), and the bone check log F3QCPF51 (`bone_f3qcpf51.sql` + `bone_f
 is a structure-only seed (no data). So is DelayHUB's Delay report `delay_report_f3pfpf67.sql` (its rows come every day from
 DelayHUB through the connector set up from `.env`, docs/DELAY_REPORT.md). The RFT IR logs of 2026 (months 1–11:
 IR LINE PF1/PF2, IR Load, IR ปิดฉลาก — `database/seed/rft_ir_2026_*.sql`, one seed per monthly file, owner's request 2026-12-15)
-are published as seeds too; they were generated once from the factory's Excel files. Do not add other company data there without the owner asking for it.
+are published as seeds too; they were generated once from the factory's Excel files. So are the SAP goods receipts of 2026 (`rft_sap_2026_*.sql`, months 1–11,
+split in parts of 4000 rows to stay under the 120 s request timeout) and the settings file RFT ตั้งค่า + its sheet "SAP Line"
+(`rft_00_settings.sql`: batch digit 6 + plant + PKG → line, used by the per-line %RFT page). Do not add other company data there without the owner asking for it.
 
-- `database/seed/*.sql` run at start-up after the migrations, once per database (`AppliedSeeds`), each in its own
-  transaction; a failing seed is logged and the server still starts (`applySeeds` in `server/src/scripts/migrate.ts`).
+- `database/seed/*.sql` run after the server is listening (in the background, so large data seeds never keep the web down), once per
+  database (`AppliedSeeds`), each in its own transaction; a failing seed is logged and the server still starts (`applySeeds` in `server/src/scripts/migrate.ts`).
 - Seeds are generated, not hand-written: `server/scripts/exportSeedSql.ts --file-id <id>` dumps one file (sheets, rows,
   cells, history, revisions, dashboards) from a test database. Keep its ids; it re-credits rows to the target's first admin.
 - Changing a seed that already ran does nothing on existing databases: ship new data under a new file name.

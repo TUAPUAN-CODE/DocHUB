@@ -24,11 +24,11 @@ function targetOf(kind, name, plantHint, fileDate) {
         return null;
     const ym = `${per.year}-${pad(per.month)}`;
     if (kind === 'ir_line')
-        return plantHint ? { file: (0, model_1.irLineFile)(plantHint, ym), sheet: 'IR QC Line' } : null;
+        return plantHint ? { file: (0, model_1.irLineFile)(plantHint, ym), sheet: null } : null;
     if (kind === 'ir_wh')
-        return /IR-PD|ปิดฉลาก/i.test(name) ? { file: (0, model_1.irLabelFile)(ym), sheet: 'IR QC ปิดฉลาก' } : { file: (0, model_1.irLoadFile)(ym), sheet: 'IR QC Load' };
+        return /IR-PD|ปิดฉลาก/i.test(name) ? { file: (0, model_1.irLabelFile)(ym), sheet: null } : { file: (0, model_1.irLoadFile)(ym), sheet: null };
     if (kind === 'sap')
-        return { file: `Product Quantity ${ym} SAP`, sheet: 'SAP' };
+        return { file: `SAP Quantity ${ym}`, sheet: 'SAP' };
     return { file: `ยอดผลิตรายวัน ${ym}`, sheet: 'ยอดผลิตรายวัน' };
 }
 //# sourceMappingURL=naming.js.map

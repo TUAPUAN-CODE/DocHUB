@@ -130,15 +130,16 @@ attachWorkspaceProxyUpgrade(server);
 
 getPool()
   .then(() => applyMigrations())
-  .then(() => applySeeds().catch((e) => logger.error(`Seeds skipped: ${e?.message}`)))
   .then(() => ensureRootAccount().catch((e) => logger.error(`Root account not checked: ${e?.message}`)))
   .then(() => ensureMdInPipe().catch((e) => logger.error(`MD in pipe: ไม่ได้สร้างไฟล์ F3QCPFB7 (จะลองใหม่ตอนเปิดระบบครั้งหน้า): ${e?.message}`)))
   .then(() => ensureTypedBaselines().catch((e) => logger.error(`Doc types: first Revs not checked: ${e?.message}`)))
   .then(() => {
     monitorModule.startTrafficFlush();
-    server.listen(env.port, '0.0.0.0', () =>
-      logger.info(`DataSheet Pro API listening on http://0.0.0.0:${env.port} (LAN: http://172.48.0.116:${env.port})`)
-    );
+    server.listen(env.port, '0.0.0.0', () => {
+      logger.info(`DataSheet Pro API listening on http://0.0.0.0:${env.port} (LAN: http://172.48.0.116:${env.port})`);
+      // seeds can be large (data seeds of tens of thousands of rows): they run after the server is up, so the web never waits for them
+      void applySeeds().catch((e) => logger.error(`Seeds skipped: ${e?.message}`)).then(() => logger.info('Seeds done'));
+    });
     // jobs that must run on ONE server: whoever holds the lease runs them, another server takes over if it stops (see services/leader.ts)
     leaderTask('trash-purge', () => { void purgeExpiredTrash(); const t = setInterval(() => void purgeExpiredTrash(), 6 * 3600_000); return () => clearInterval(t); });
     leaderTask('line-alerts', startLineWorker);

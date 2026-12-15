@@ -9,6 +9,7 @@ import { PageHeader } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
 import { toast } from '@/store/ui';
 import { Pareto, Point, ProdSource, reportApi, RftReport, RftSources } from './api';
+import RftLinesView from './RftLinesView';
 
 const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 const DEFAULT_TARGET = 0.97;
@@ -16,8 +17,9 @@ const fmtPct = (v: number | null | undefined) => (v === null || v === undefined 
 const fmtNum = (v: number | null | undefined) => (v === null || v === undefined ? '–' : Math.round(v).toLocaleString());
 const COLORS = ['#16A34A', '#2563EB', '#F59E0B', '#DC2626', '#7C3AED'];
 
-type PageDef = { key: string; title: string; kind: 'pkg' | 'plants' | 'wh' | 'whRate' | 'all' | 'daily'; scope?: string };
+type PageDef = { key: string; title: string; kind: 'pkg' | 'plants' | 'wh' | 'whRate' | 'all' | 'daily' | 'lines'; scope?: string };
 const PAGES: PageDef[] = [
+  { key: 'lines', title: '%RFT รายไลน์ · Summary', kind: 'lines' },
   { key: 'can', title: '%RFT-Can', kind: 'pkg', scope: 'Can' },
   { key: 'cup', title: '%RFT-Cup', kind: 'pkg', scope: 'Cup' },
   { key: 'pouch', title: '%RFT-Pouch', kind: 'pkg', scope: 'Pouch' },
@@ -181,9 +183,9 @@ export default function RftReportPage() {
   const year = Number(sp.get('y')) || now.getFullYear();
   const monthParam = sp.get('m');
   const month = monthParam === null ? now.getMonth() + 1 : monthParam === '0' ? null : Number(monthParam);
-  const source = (sp.get('src') === 'sap' ? 'sap' : 'daily') as ProdSource;
+  const source = (sp.get('src') === 'daily' ? 'daily' : 'sap') as ProdSource;
   const present = sp.get('present') === '1';
-  const [pageKey, setPageKey] = useState(PAGES[8].key);
+  const [pageKey, setPageKey] = useState(PAGES[0].key);
   const [rep, setRep] = useState<RftReport | null>(null);
   const [srcs, setSrcs] = useState<RftSources | null>(null);
   const [loading, setLoading] = useState(false);
@@ -200,7 +202,7 @@ export default function RftReportPage() {
   }, [year, month, source]);
 
   // Present: slides rotate every 12 s; a daily page needs a month so it is shown only then
-  const slides = useMemo(() => PAGES.filter((p) => p.kind !== 'daily' || month), [month]);
+  const slides = useMemo(() => PAGES.filter((p) => (p.kind !== 'daily' || month) && p.kind !== 'lines'), [month]);
   useEffect(() => {
     if (!present || !playing) return;
     const t = setInterval(() => setPageKey((k) => { const i = slides.findIndex((p) => p.key === k); return slides[(i + 1) % slides.length].key; }), 12_000);
@@ -216,7 +218,7 @@ export default function RftReportPage() {
     <div className="flex flex-wrap items-end gap-2">
       <label className="text-xs text-muted">ปี<Select value={year} onChange={(e) => set('y', e.target.value)} className="mt-0.5 block text-base">{years.map((y) => <option key={y} value={y}>{y}</option>)}</Select></label>
       <label className="text-xs text-muted">เดือน<Select value={month ?? 0} onChange={(e) => set('m', e.target.value)} className="mt-0.5 block text-base"><option value={0}>ทั้งปี</option>{MONTHS.map((n, i) => <option key={n} value={i + 1}>{n}</option>)}</Select></label>
-      <label className="text-xs text-muted">แหล่งยอดผลิต<Select value={source} onChange={(e) => set('src', e.target.value)} className="mt-0.5 block text-base"><option value="daily">ไฟล์ยอดผลิตรายวัน (PF1/PF2)</option><option value="sap">Quantity SAP (รายเดือน)</option></Select></label>
+      <label className="text-xs text-muted">แหล่งยอดผลิต<Select value={source} onChange={(e) => set('src', e.target.value)} className="mt-0.5 block text-base"><option value="sap">SAP Quantity</option><option value="daily">ไฟล์ยอดผลิตรายวัน (PF1/PF2)</option></Select></label>
       <Button variant="secondary" onClick={() => { const n = new URLSearchParams(sp); n.set('present', '1'); setSp(n); void document.documentElement.requestFullscreen?.().catch(() => undefined); }}><Maximize2 className="mr-1 h-4 w-4" />Present</Button>
     </div>
   );
@@ -240,7 +242,7 @@ export default function RftReportPage() {
             <Button variant="secondary" onClick={() => { const n = new URLSearchParams(sp); n.delete('present'); setSp(n); if (document.fullscreenElement) void document.exitFullscreen?.(); }}>ปิด Present</Button>
           </div>
         </div>
-        {rep ? <PageBody page={page} rep={rep} month={month} large /> : <div className="p-6 text-muted">กำลังโหลด…</div>}
+        {page.kind === 'lines' ? <RftLinesView year={year} month={month} /> : rep ? <PageBody page={page} rep={rep} month={month} large /> : <div className="p-6 text-muted">กำลังโหลด…</div>}
         <div className="mt-auto flex justify-center gap-1.5 pt-3">{slides.map((p) => <button key={p.key} type="button" aria-label={p.title} onClick={() => setPageKey(p.key)} className={cn('h-2.5 w-2.5 rounded-full', p.key === pageKey ? 'bg-emerald-600' : 'bg-ink/20')} />)}</div>
       </div>
     );
@@ -253,7 +255,7 @@ export default function RftReportPage() {
         {PAGES.map((p) => <button key={p.key} type="button" onClick={() => setPageKey(p.key)} className={cn('shrink-0 rounded-lg border px-3 py-1.5 text-sm', p.key === pageKey ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-line bg-surface')}>{p.title}</button>)}
       </div>
       {status}
-      {loading && !rep ? <div className="p-6 text-muted">กำลังโหลด…</div> : rep && <PageBody page={page} rep={rep} month={month} />}
+      {page.kind === 'lines' ? <RftLinesView year={year} month={month} /> : loading && !rep ? <div className="p-6 text-muted">กำลังโหลด…</div> : rep && <PageBody page={page} rep={rep} month={month} />}
     </div>
   );
 }

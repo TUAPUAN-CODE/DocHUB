@@ -20,6 +20,8 @@ const naming_1 = require("./naming");
 const parse_1 = require("./parse");
 const registry_1 = require("./registry");
 const report_1 = require("./report");
+const lineReport_1 = require("./lineReport");
+const db_2 = require("../../config/db");
 const router = (0, express_1.Router)();
 const checkPage = (0, service_1.requirePage)('rftCheck');
 const reportPage = (0, service_1.requirePage)('rftReport');
@@ -97,8 +99,8 @@ router.post('/rft/check-data', checkPage, (0, http_1.ah)(async (req, res) => {
         for (const f of await (0, data_1.findSheets)(d, y)) {
             const rows = await (0, data_1.sheetAsRows)(f.sheetId);
             const r = rows.length <= 1
-                ? { ...(0, diagnose_1.checkSheets)([{ name: d.sheet, rows: [rows[0]], firstRow: 0 }], f.fileName, d.kind, { lines }), status: 'ok', issues: [{ severity: 'info', code: 'empty', message: 'ยังไม่มีข้อมูลกรอก', count: 1, examples: [] }] }
-                : (0, diagnose_1.checkSheets)([{ name: d.sheet, rows, firstRow: 0 }], f.fileName, d.kind, { lines });
+                ? { ...(0, diagnose_1.checkSheets)([{ name: d.sheet ?? f.fileName, rows: [rows[0]], firstRow: 0 }], f.fileName, d.kind, { lines }), status: 'ok', issues: [{ severity: 'info', code: 'empty', message: 'ยังไม่มีข้อมูลกรอก', count: 1, examples: [] }] }
+                : (0, diagnose_1.checkSheets)([{ name: d.sheet ?? f.fileName, rows, firstRow: 0 }], f.fileName, d.kind, { lines });
             reports.push(r);
             await saveReport(r, req.user.id);
         }
@@ -121,7 +123,7 @@ async function sheetByNames(file, sheet) {
     const r = await (0, db_1.q)(`WITH t AS (SELECT folder_id FROM Folders WHERE folder_name = @root AND parent_id IS NULL AND is_deleted = 0
                               UNION ALL SELECT c.folder_id FROM Folders c JOIN t ON c.parent_id = t.folder_id WHERE c.is_deleted = 0)
                      SELECT TOP 1 s.sheet_id FROM Files f JOIN Sheets s ON s.file_id = f.file_id AND s.is_deleted = 0
-                     WHERE f.is_deleted = 0 AND f.folder_id IN (SELECT folder_id FROM t) AND f.file_name = @f AND s.sheet_name = @s`, { root: db_1.T.text(model_1.RFT_NAMES.root), f: db_1.T.text(file), s: db_1.T.text(sheet) });
+                     WHERE f.is_deleted = 0 AND f.folder_id IN (SELECT folder_id FROM t) AND f.file_name = @f AND (@s IS NULL OR s.sheet_name = @s) ORDER BY s.sort_order`, { root: db_1.T.text(model_1.RFT_NAMES.root), f: db_1.T.text(file), s: db_1.T.text(sheet) });
     return r.length ? String(r[0].sheet_id).toLowerCase() : null;
 }
 router.post('/rft/import-plan', checkPage, upload.array('files', 10), (0, http_1.ah)(async (req, res) => {
@@ -212,6 +214,21 @@ router.post('/rft/import-plan', checkPage, upload.array('files', 10), (0, http_1
 // ---------------------------------------------------------------------------------------------------------------------------------
 // The report pages
 // ---------------------------------------------------------------------------------------------------------------------------------
+/** the year's rows are read from many sheets (SAP alone is ~190k rows): keep them 3 minutes so switching views stays fast */
+const inputCache = new Map();
+function cachedInputs(year, fresh = false) {
+    const c = inputCache.get(year);
+    if (!fresh && c && Date.now() - c.at < 180_000)
+        return c.p;
+    const p = loadInputs(year);
+    inputCache.set(year, { at: Date.now(), p });
+    p.catch(() => inputCache.delete(year));
+    return p;
+}
+async function sapLineMap() {
+    const rows = (await (0, data_1.sheetObjects)(model_1.RFT_NAMES.settingsFile, 'SAP Line')) ?? [];
+    return rows.filter((r) => r['ไลน์'] && r['รหัส (digit 6)']).map((r) => ({ plant: String(r['Plant'] ?? ''), pkg: String(r['PKG'] ?? ''), code: String(r['รหัส (digit 6)']), line: String(r['ไลน์']) }));
+}
 async function loadInputs(year) {
     const read = async (key) => {
         const def = data_1.DATA_SHEETS.find((d) => d.key === key);
@@ -240,7 +257,7 @@ async function loadInputs(year) {
 router.get('/rft/report', reportPage, (0, http_1.ah)(async (req, res) => {
     const o = (0, http_1.parse)(zod_1.z.object({ year: zod_1.z.coerce.number().int().min(2000).max(2100), month: zod_1.z.coerce.number().int().min(1).max(12).optional(), source: zod_1.z.enum(['sap', 'daily']).default('sap') }), req.query);
     const lines = await registry();
-    const inputs = await loadInputs(o.year);
+    const inputs = await cachedInputs(o.year);
     (0, http_1.ok)(res, (0, report_1.buildReport)(inputs, lines, { source: o.source, year: o.year, month: o.month ?? null }));
 }));
 /** where the data comes from: lines (start-up / DelayHUB / sheet), rows per source of the year */
@@ -258,6 +275,52 @@ router.get('/rft/sources', reportPage, (0, http_1.ah)(async (req, res) => {
         counts[d.key] = { files: fs.length, rows };
     }
     (0, http_1.ok)(res, { year, lines: info.sources, counts });
+}));
+// ---------------------------------------------------------------------------------------------------------------------------------
+// %RFT per line (day / month / year), Pareto with the rows behind it, baselines kept in SystemSettings (edited on the page)
+// ---------------------------------------------------------------------------------------------------------------------------------
+const lineFilter = zod_1.z.object({
+    year: zod_1.z.coerce.number().int().min(2000).max(2100),
+    from: zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    plant: zod_1.z.string().max(10).optional(), pkg: zod_1.z.string().max(20).optional(), shift: zod_1.z.string().max(5).optional(), line: zod_1.z.string().max(60).optional(),
+    fresh: zod_1.z.coerce.boolean().optional(),
+});
+const range = (o) => ({ from: o.from ?? `${o.year}-01-01`, to: o.to ?? `${o.year}-12-31`, plant: o.plant || null, pkg: o.pkg || null, shift: o.shift || null, line: o.line || null });
+router.get('/rft/lines-report', reportPage, (0, http_1.ah)(async (req, res) => {
+    const o = (0, http_1.parse)(lineFilter.extend({ by: zod_1.z.enum(['day', 'month', 'year']).default('month') }), req.query);
+    const [inputs, lines, map] = await Promise.all([cachedInputs(o.year, o.fresh), registry(), sapLineMap()]);
+    const ev = (0, lineReport_1.lineEvents)(inputs.pd, inputs.label, inputs.load, inputs.sap, map, lines);
+    (0, http_1.ok)(res, { ...(0, lineReport_1.buildLineReport)(ev, range(o), o.by), targets: inputs.targets, mapped: map.length, baselines: await getBaselines() });
+}));
+router.get('/rft/pareto', reportPage, (0, http_1.ah)(async (req, res) => {
+    const o = (0, http_1.parse)(lineFilter.extend({ source: zod_1.z.enum(['pd', 'label', 'load', 'all']).default('all'), group: zod_1.z.enum(['problem', 'line', 'area', 'shift', 'pkg', 'plant']).default('problem'), key: zod_1.z.string().max(300).optional() }), req.query);
+    const [inputs, lines] = await Promise.all([cachedInputs(o.year, o.fresh), registry()]);
+    const rows = (0, lineReport_1.detailRows)(inputs.pd, inputs.label, inputs.load, lines, o.source);
+    const f = range(o);
+    const items = (0, lineReport_1.pareto)(rows, f, o.group);
+    const inF = (r) => r.date >= f.from && r.date <= f.to && (!f.plant || r.plant === f.plant) && (!f.pkg || r.pkg === f.pkg) && (!f.shift || r.shift === f.shift) && (!f.line || r.line === f.line);
+    const pick = (r) => { const g = o.group; const v = g === 'problem' ? r.problem : g === 'line' ? r.line : g === 'area' ? r.area : g === 'shift' ? r.shift : g === 'pkg' ? r.pkg : r.plant; return (v || '(ไม่ระบุ)') === o.key; };
+    const detail = o.key ? rows.filter((r) => inF(r) && pick(r)).sort((a, b) => b.qty - a.qty).slice(0, 500) : [];
+    (0, http_1.ok)(res, { items, detail });
+}));
+const BASE_KEY = 'rft.baselines';
+async function getBaselines() {
+    const r = await (0, db_2.q1)(`SELECT setting_value FROM SystemSettings WHERE setting_key = @k`, { k: BASE_KEY });
+    try {
+        const j = JSON.parse(String(r?.setting_value ?? '{}'));
+        return { default: typeof j.default === 'number' ? j.default : null, lines: j.lines ?? {} };
+    }
+    catch {
+        return { default: null, lines: {} };
+    }
+}
+router.get('/rft/baselines', reportPage, (0, http_1.ah)(async (_req, res) => (0, http_1.ok)(res, await getBaselines())));
+router.put('/rft/baselines', reportPage, (0, http_1.ah)(async (req, res) => {
+    const b = (0, http_1.parse)(zod_1.z.object({ default: zod_1.z.number().min(0).max(1).nullable(), lines: zod_1.z.record(zod_1.z.string().max(60), zod_1.z.number().min(0).max(1)) }), req.body);
+    await (0, db_1.q)(`MERGE SystemSettings AS t USING (SELECT @k AS setting_key) AS s ON t.setting_key = s.setting_key
+           WHEN MATCHED THEN UPDATE SET setting_value = @v, updated_by = @u, updated_at = SYSUTCDATETIME()
+           WHEN NOT MATCHED THEN INSERT (setting_key, setting_value, updated_by) VALUES (@k, @v, @u);`, { k: BASE_KEY, v: JSON.stringify(b), u: db_1.T.uuid(req.user.id) });
+    (0, http_1.ok)(res, b);
 }));
 exports.default = router;
 //# sourceMappingURL=routes.js.map

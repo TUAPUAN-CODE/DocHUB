@@ -121,7 +121,31 @@ test('monthly IR files: names, kinds and targets', async () => {
   assert.deepEqual(periodOfFileName('IR LINE PF1 2026-01'), { year: 2026, month: 1 });
   assert.equal(detectKind('IR LINE PF2 2026-03'), 'ir_line');
   assert.equal(detectKind('IR Load 2026-03'), 'ir_wh');
-  assert.deepEqual(targetOf('ir_line', 'NRFT2026-05-PF2.xlsx', 'PF2', null), { file: 'IR LINE PF2 2026-05', sheet: 'IR QC Line' });
-  assert.deepEqual(targetOf('ir_wh', 'IR-PD2026-05-หลุดไป WH.xlsx', null, null), { file: 'IR ปิดฉลาก 2026-05', sheet: 'IR QC ปิดฉลาก' });
-  assert.deepEqual(targetOf('ir_wh', 'NRFT2026-05-WH.xlsx', null, null), { file: 'IR Load 2026-05', sheet: 'IR QC Load' });
+  assert.deepEqual(targetOf('ir_line', 'NRFT2026-05-PF2.xlsx', 'PF2', null), { file: 'IR LINE PF2 2026-05', sheet: null });
+  assert.deepEqual(targetOf('ir_wh', 'IR-PD2026-05-หลุดไป WH.xlsx', null, null), { file: 'IR ปิดฉลาก 2026-05', sheet: null });
+  assert.deepEqual(targetOf('ir_wh', 'NRFT2026-05-WH.xlsx', null, null), { file: 'IR Load 2026-05', sheet: null });
+});
+
+test('per-line %RFT: SAP batch code → line via the SAP Line map, IR line names resolved', async () => {
+  const { lineEvents, buildLineReport, NO_LINE, detailRows, pareto } = await import('./lineReport');
+  const { DEFAULT_LINES, mergeRegistry } = await import('./lines');
+  const lines = mergeRegistry(DEFAULT_LINES);
+  const sap = [
+    { postingDate: '2026-11-02', quantity: 1000, plant: 'PF1', pkg: 'Cup', line: '1_', shift: 'DS' },
+    { postingDate: '2026-11-03', quantity: 500, plant: 'PF1', pkg: 'Cup', line: 'ZZ', shift: 'NS' },
+  ] as any[];
+  const pd = [{ nrft: 'Y', prodDate: '2026-11-02', plant: 'PF1', pkg: 'Cup', line: 'Cup 1', nrftQty: 20, prodShift: 'DS', problem: 'LNW', irNo: 'PPF-261102-001', checkpoint: 'บรรจุ' }] as any[];
+  const label = [{ nrft: 'Y', reportDate: '2026-11-03', plant: 'PF1', pkg: 'Cup', line: '1', pkgText: 'CUP', rework: 30, reportShift: 'DS', problem: 'CO' }] as any[];
+  const ev = lineEvents(pd, label, [], sap, [{ plant: 'PF1', pkg: 'Cup', code: '1_', line: 'Cup1' }], lines);
+  const rep = buildLineReport(ev, { from: '2026-11-01', to: '2026-11-30' }, 'month');
+  const cup1 = rep.lines.find((l) => l.line === 'Cup1')!;
+  assert.equal(cup1.production, 1000);
+  assert.equal(cup1.nrftTotal, 50);
+  assert.equal(cup1.rftPct, 0.95);
+  assert.equal(rep.lines.find((l) => l.line === NO_LINE)!.production, 500);
+  assert.deepEqual(rep.buckets, ['2026-11']);
+  assert.equal(rep.unmappedCodes[0].code, 'ZZ');
+  const p = pareto(detailRows(pd, label, [], lines, 'all'), { from: '2026-11-01', to: '2026-11-30' }, 'problem');
+  assert.deepEqual(p.map((x) => [x.key, x.qty]), [['CO', 30], ['LNW', 20]]);
+  assert.equal(p[1].cum, 1);
 });
