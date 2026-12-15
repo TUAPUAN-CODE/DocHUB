@@ -95,11 +95,13 @@ function lineEvents(pd, label, load, sap, map, lines) {
         prod.push({ date: r.postingDate, line: ln ? lineName(lines, ln, [r.pkg ?? 'Pouch']) : exports.NO_LINE, plant: r.plant, pkg: r.pkg, shift: r.shift ?? null, qty: r.quantity });
     }
     const ir = (rows) => rows.filter((r) => r.nrft === 'Y' && r.prodDate && r.nrftQty).map((r) => ({
-        date: r.prodDate, line: lineName(lines, r.line, [r.pkg ?? 'Pouch']), plant: r.plant, pkg: r.pkg, shift: r.prodShift, qty: r.nrftQty,
+        date: r.prodDate, line: lineName(lines, r.line, [r.pkg ?? 'Pouch']), plant: r.plant, pkg: pkgOf(r.line, r.pkg), shift: r.prodShift, qty: r.nrftQty,
     }));
     const whLine = (r) => whLineOf(lines, r);
+    // PKG = the line's (sheet ไลน์ › นับเป็น PKG) like the plant / PKG pages; the product code (digit 12) only when the line is unknown
+    const pkgOf = (line, pkg) => (line ? lines.resolve(line, pkg ? [pkg] : ['Pouch']).pkg : null) ?? pkg;
     const wh = (rows) => rows.filter((r) => r.nrft === 'Y' && r.reportDate && r.rework).map((r) => ({
-        date: r.reportDate, line: whLine(r), plant: r.plant, pkg: r.pkg, shift: r.reportShift, qty: r.rework,
+        date: r.reportDate, line: whLine(r), plant: r.plant, pkg: pkgOf(whLine(r) === exports.NO_LINE ? null : whLine(r), r.pkg), shift: r.reportShift, qty: r.rework,
     }));
     return { prod, pd: ir(pd), label: wh(label), load: wh(load), unmapped: [...unmapped.values()].sort((a, b) => b.qty - a.qty) };
 }
