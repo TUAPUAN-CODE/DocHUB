@@ -16,10 +16,13 @@ export const MONTH_CODES = 'ABCDEFGHJKLM';
 export const DAY_CODES = '123456789ABCDEFGHJKLMNOPRSTVWXZ';
 const PLANTS: Record<string, string> = { S: 'ITC SK', T: 'ITC SS' };
 
-/** Pouch sealer → line (SRDCS002 page 3). 12 / 13 (Auto E / F, Mars only) have no single-character code in the standard. */
+/**
+ * Pouch sealer → line (SRDCS002 page 3) + the letters the lines write in practice: A / D / E / F = Auto A / D / E / F
+ * (confirmed by the owner 2026-12-15; the standard's 12 / 13 = Auto E / F have no single-character code).
+ */
 export const POUCH_SEALERS: Record<string, string> = {
   '1': 'Auto C', '2': 'Pouch TN', '3': 'Pouch VS', '4': 'Auto D', '5': 'Auto A', '6': 'Extruder', '7': 'Auto B', '8': 'Pouch Jerky',
-  '9': 'Pouch PF2', B: 'Spout', C: 'FD',
+  '9': 'Pouch PF2', B: 'Spout', C: 'FD', A: 'Auto A', D: 'Auto D', E: 'Auto E', F: 'Auto F',
 };
 const CUP_SEALERS: Record<string, string> = { ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [String(n), `Cup${n}`])), A: 'Cup10', B: 'Cup11', C: 'Cup12', D: 'Cup13' };
 
