@@ -59,6 +59,27 @@ DAILY METAL DETECTOR SENSITIVITY TEST REPORT/      (เปลี่ยนชื�
    - seed `zz_md_f3qcpf06_pdf_v2.sql`: ถ้ารูปแบบเดิม (แนวนอน จาก `zz_md_f3qcpf06_pdf.sql`) ไม่มีใครแก้ → แทนที่ · ถ้าแก้ไว้ → เพิ่มแบบใหม่ต่อท้าย
    - ไฟล์ที่ออก Rev ไว้แล้วจะเห็นการเปลี่ยนรูปแบบรอออก Rev ถัดไป — ออก Rev หรือปล่อยไว้ก็ได้
 
+## DAILY METAL DETECTOR IN PIPE — ใบตรวจเครื่อง Metal Detector in pipe (F3QCPFB7)
+
+โฟลเดอร์แยกอีกชุดสำหรับเครื่อง in pipe (ไม่ปนกับใบตรวจสายพาน F3QCPF06) สร้างให้เองตอนเปิดระบบหลัง `git pull` (ครั้งเดียวต่อฐานข้อมูล — `server/src/modules/mdInPipe/bootstrap.ts`, บันทึกใน AppliedSeeds ชื่อ `code:md-in-pipe-f3qcpfb7`):
+
+```
+DAILY METAL DETECTOR IN PIPE/                       (Tag MD ระดับ แก้ไขข้อมูล เหมือนโฟลเดอร์ของ F3QCPF06)
+└── Data/
+    └── DAILY METAL IN PIPE DETECTOR SENSITIVITY TEST REPORT (F3QCPFB7)
+          ├── หัวเอกสาร   (1 ไฟล์ = 1 ใบ: วันที่ กะ เครื่อง ฝาล็อค Speed Test piece Belt stop Alarm ผู้ลงชื่อ)
+          └── รายการตรวจ  (เวลา · Fe · Non Fe · SUS · ความถี่ · โปรแกรม/Sensitivity · Code / วัตถุดิบ / วัตถุดิบ 2X / Batch / Batch 2X · MD Reject · Object · Cause/Corrective action · Remark · Checked By)
+```
+
+- **ทำจากสำเนาของไฟล์ F3QCPF06** จึงได้ทุกอย่างที่ใบตรวจเดิมมี: ช่อง **หมายเลขเครื่อง** และ **โปรแกรม / Sensitivity** ดึงจากชีต "รวมทุกโรงผลิต (ใช้เป็นตัวเลือก)" ของไฟล์
+  "Program และค่า Sensitivity ของเครื่อง Metal Detector" **ชุดเดียวกับ F3QCPF06** (เลือกเครื่องแล้วเห็นเฉพาะโปรแกรมของเครื่องนั้น — แก้ที่ชีตโปรแกรมที่เดียว ใช้ได้ทั้งสองใบ),
+  รายชื่อผู้ลงชื่อจาก Tag MD, สแกน QR สลีป DelayHUB, ค่าเริ่มต้น (วันนี้ / กะ / เวลา / F3), เวลาแบบเลือก 24 ชม., หัวเอกสารเก็บได้แถวเดียว
+- **ต่างจาก F3QCPF06**: ไม่มี Large test piece · Result · รอบ A · รอบ B · สรุปผล · MD Detect (NG) (ลบแบบกู้คืนได้จากถังขยะของชีต) · เพิ่ม **MD Reject** (✓ / x / - / ∙ เหมือน Object) และ **Remark**
+- **พิมพ์ PDF**: ส่งออก → **PDF — ใบตรวจ F3QCPFB7 (แบบฟอร์ม Excel A4 แนวตั้ง)** — ตามแบบฟอร์ม `F3QCPFB7-1-01.08.25` (หัวเอกสาร, ความถี่ F0–F7, ตาราง 29 บรรทัด, คำอธิบาย MD Reject, Checked By / Reviewed By, กล่องควบคุมเอกสาร แก้ไขครั้งที่ 1) · สร้างจาก `server/src/modules/mdInPipe/template.ts`
+- ถ้าไฟล์ต้นฉบับ F3QCPF06 ยังไม่มีบนเซิร์ฟเวอร์ (seed ยังไม่ลง) หรือขั้นตอนใดล้มเหลว ระบบลบสำเนาที่ทำค้างไว้ แล้วลองใหม่ตอนเปิดระบบครั้งหน้า (ดู log `MD in pipe:`) · ลบไฟล์ใหม่ทิ้งแล้วอยากให้สร้างอีก: ลบแถว `code:md-in-pipe-f3qcpfb7` ใน AppliedSeeds
+- เพิ่มเครื่อง in pipe ใหม่: เพิ่มแถวในชีตโปรแกรมของโรงผลิต (ตามหัวข้อ "แก้ตาราง Program / ค่า Sensitivity")
+- ทดสอบแล้ว: `npm test` (เลย์เอาต์ PDF / ลำดับคอลัมน์) · ยังไม่ได้ทดสอบกับ SQL Server จริง (ขั้นสร้างไฟล์ตอนเปิดระบบ) และยังไม่ได้ดูภาพ PDF บนเบราว์เซอร์ — ตรวจตอนเปิดระบบครั้งแรก
+
 ## MD Record Problem — บันทึกการแก้ไขเครื่อง Metal Detector (F3QCPP28)
 
 `DAILY METAL DETECTOR SENSITIVITY TEST REPORT / MD Record Problem / บันทึกการแก้ไขเครื่อง Metal Detector (F3QCPP28)` (แบบฟอร์มบันทึก)

@@ -51,6 +51,7 @@ import appsModule from './modules/apps/module';
 import dashAcksModule from './modules/dashAcks/module';
 import workspaceModule, { attachWorkspaceProxyUpgrade, workspaceProxy } from './modules/workspace/module';
 import { ensureRootAccount } from './scripts/rootAccount';
+import { ensureMdInPipe } from './modules/mdInPipe/bootstrap';
 import exportArchiveModule from './modules/exportArchive/module';
 import approvalsModule from './modules/approvals/module';
 import inkcodeModule, { startPlanFolderWatcher } from './modules/inkcode/module';
@@ -130,6 +131,7 @@ getPool()
   .then(() => applyMigrations())
   .then(() => applySeeds().catch((e) => logger.error(`Seeds skipped: ${e?.message}`)))
   .then(() => ensureRootAccount().catch((e) => logger.error(`Root account not checked: ${e?.message}`)))
+  .then(() => ensureMdInPipe().catch((e) => logger.error(`MD in pipe: ไม่ได้สร้างไฟล์ F3QCPFB7 (จะลองใหม่ตอนเปิดระบบครั้งหน้า): ${e?.message}`)))
   .then(() => ensureTypedBaselines().catch((e) => logger.error(`Doc types: first Revs not checked: ${e?.message}`)))
   .then(() => {
     monitorModule.startTrafficFlush();
