@@ -7,7 +7,7 @@ import { RFT_NAMES } from './model';
 /** The sheets staff fill in DocHUB under the folder RFT Report ITC-SK, found by file name + sheet name (see scripts/buildRft.ts) */
 export interface DataSheetDef { key: 'pd' | 'label' | 'load' | 'sap' | 'daily'; like: string; sheet: string; kind: SourceKind | 'daily' }
 export const DATA_SHEETS: DataSheetDef[] = [
-  { key: 'pd', like: 'NRFT %', sheet: 'IR QC Line', kind: 'ir_line' },
+  { key: 'pd', like: 'IR LINE %', sheet: 'IR QC Line', kind: 'ir_line' },
   { key: 'label', like: 'IR ปิดฉลาก %', sheet: 'IR QC ปิดฉลาก', kind: 'ir_wh' },
   { key: 'load', like: 'IR Load %', sheet: 'IR QC Load', kind: 'ir_wh' },
   { key: 'sap', like: 'Product Quantity % SAP', sheet: 'SAP', kind: 'sap' },

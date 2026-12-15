@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.normYN = exports.normShift = exports.normPlant = exports.pkgOfMaterial = exports.PKG_TYPES = exports.PKG_DIGITS = exports.IR_PREFIX_DEFAULTS = exports.IR_TEMPLATE = exports.PLANTS = exports.RFT_NAMES = void 0;
+exports.irLabelFile = exports.irLoadFile = exports.irLineFile = exports.normYN = exports.normShift = exports.normPlant = exports.pkgOfMaterial = exports.PKG_TYPES = exports.PKG_DIGITS = exports.IR_PREFIX_DEFAULTS = exports.IR_TEMPLATE = exports.PLANTS = exports.RFT_NAMES = void 0;
 /**
  * RFT Report ITC-SK — shared constants: folder names, IR number prefixes, PKG digit table, column lists of the Excel layouts.
  * The IR prefix table and the PKG table below are only the START-UP values: they are written once into the editable sheets
@@ -12,6 +12,11 @@ exports.RFT_NAMES = {
     pf2: 'PF2',
     wh: 'WH Load',
     sap: 'Quantity SAP',
+    /** folder of the monthly IR files: IR QC DATA / IR LINE / PF1 | PF2 / <ปี> / <เดือน>, IR QC DATA / IR Load | IR ปิดฉลาก / <ปี> / <เดือน> */
+    irData: 'IR QC DATA',
+    irLine: 'IR LINE',
+    irLoad: 'IR Load',
+    irLabel: 'IR ปิดฉลาก',
     settingsFile: 'RFT ตั้งค่า',
     irSheet: 'ตั้งค่าเลข IR',
     pkgSheet: 'PKG Digit',
@@ -69,4 +74,11 @@ const normYN = (v) => {
     return s === 'Y' ? 'Y' : s === 'N' ? 'N' : null;
 };
 exports.normYN = normYN;
+/** names of the monthly files (ym = yyyy-MM) — data.ts finds them by these prefixes, buildRft.ts creates them */
+const irLineFile = (plant, ym) => `IR LINE ${plant} ${ym}`;
+exports.irLineFile = irLineFile;
+const irLoadFile = (ym) => `IR Load ${ym}`;
+exports.irLoadFile = irLoadFile;
+const irLabelFile = (ym) => `IR ปิดฉลาก ${ym}`;
+exports.irLabelFile = irLabelFile;
 //# sourceMappingURL=model.js.map

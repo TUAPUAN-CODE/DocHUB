@@ -115,3 +115,13 @@ test('buildReport: production from SAP or daily, NRFT by plant/pkg, WH, targets'
   assert.ok(Math.abs(day.kpi.all.rftPct! - 0.97) < 1e-9);
   assert.equal(day.daily.all.find((p) => p.bucket === '2026-11-03')!.production, 5000);
 });
+
+test('monthly IR files: names, kinds and targets', async () => {
+  const { detectKind, targetOf } = await import('./naming');
+  assert.deepEqual(periodOfFileName('IR LINE PF1 2026-01'), { year: 2026, month: 1 });
+  assert.equal(detectKind('IR LINE PF2 2026-03'), 'ir_line');
+  assert.equal(detectKind('IR Load 2026-03'), 'ir_wh');
+  assert.deepEqual(targetOf('ir_line', 'NRFT2026-05-PF2.xlsx', 'PF2', null), { file: 'IR LINE PF2 2026-05', sheet: 'IR QC Line' });
+  assert.deepEqual(targetOf('ir_wh', 'IR-PD2026-05-หลุดไป WH.xlsx', null, null), { file: 'IR ปิดฉลาก 2026-05', sheet: 'IR QC ปิดฉลาก' });
+  assert.deepEqual(targetOf('ir_wh', 'NRFT2026-05-WH.xlsx', null, null), { file: 'IR Load 2026-05', sheet: 'IR QC Load' });
+});

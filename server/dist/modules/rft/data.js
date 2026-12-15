@@ -9,7 +9,7 @@ const cellWriter_1 = require("../../services/cellWriter");
 const rowQuery_1 = require("../../services/rowQuery");
 const model_1 = require("./model");
 exports.DATA_SHEETS = [
-    { key: 'pd', like: 'NRFT %', sheet: 'IR QC Line', kind: 'ir_line' },
+    { key: 'pd', like: 'IR LINE %', sheet: 'IR QC Line', kind: 'ir_line' },
     { key: 'label', like: 'IR ปิดฉลาก %', sheet: 'IR QC ปิดฉลาก', kind: 'ir_wh' },
     { key: 'load', like: 'IR Load %', sheet: 'IR QC Load', kind: 'ir_wh' },
     { key: 'sap', like: 'Product Quantity % SAP', sheet: 'SAP', kind: 'sap' },

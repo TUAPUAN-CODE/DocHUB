@@ -2,10 +2,10 @@
  * Builds the data-entry structure of "RFT Report ITC-SK" inside DocHUB (folders, files, sheets, columns, settings rows):
  *
  *   RFT Report ITC-SK / RFT ตั้งค่า                      (ไลน์ · PKG Digit · Target · ตั้งค่าเลข IR)
- *   RFT Report ITC-SK / PF1 | PF2 / <ปี> / <เดือน> / NRFT <ปี>-<MM> <PF>          (ชีต IR QC Line — พนักงานกรอก)
- *   RFT Report ITC-SK / PF1 | PF2 / <ปี> / สรุป <PF> <ปี>                          (ชีต ตามไฟล์ที่ฉันเคยส่งให้ = รวมทั้ง 12 เดือน)
- *   RFT Report ITC-SK / WH Load / <ปี> / <เดือน> / IR ปิดฉลาก <ปี>-<MM> , IR Load <ปี>-<MM>    (ชีต IR QC ปิดฉลาก / IR QC Load)
- *   RFT Report ITC-SK / WH Load / <ปี> / สรุป WH <ปี>                              (ชีต รวมปิดฉลาก / รวม Load)
+ *   RFT Report ITC-SK / IR QC DATA / IR LINE / PF1 | PF2 / <ปี> / <เดือน> / IR LINE <PF> <ปี>-<MM>   (ชีต IR QC Line — 1 ไฟล์ต่อเดือน)
+ *   RFT Report ITC-SK / IR QC DATA / IR LINE / PF1 | PF2 / <ปี> / สรุป <PF> <ปี>                      (รวมทั้ง 12 เดือน อ่านอย่างเดียว)
+ *   RFT Report ITC-SK / IR QC DATA / IR Load / <ปี> / <เดือน> / IR Load <ปี>-<MM>                 (ชีต IR QC Load)
+ *   RFT Report ITC-SK / IR QC DATA / IR ปิดฉลาก / <ปี> / <เดือน> / IR ปิดฉลาก <ปี>-<MM>            (ชีต IR QC ปิดฉลาก)
  *   RFT Report ITC-SK / Quantity SAP / <ปี> / <เดือน> / Product Quantity <ปี>-<MM> SAP     (ชีต SAP)
  *   RFT Report ITC-SK / ยอดผลิตรายวัน / <ปี> / <เดือน> / ยอดผลิตรายวัน <ปี>-<MM>              (ชีต ยอดผลิตรายวัน)
  *
@@ -15,7 +15,7 @@
  *   DOCHUB_URL=http://host:4000/api DOCHUB_USER=<admin> DOCHUB_PASSWORD=… npx ts-node --transpile-only scripts/buildRft.ts [--from 2026] [--to 2026] [--dry]
  */
 import { AREAS, ColSpec, IR_LINE_COLS, DAILY_COLS, IR_WH_COLS, SAP_COLS, SETTINGS_SHEETS } from '../src/modules/rft/columns';
-import { RFT_NAMES } from '../src/modules/rft/model';
+import { irLabelFile, irLineFile, irLoadFile, RFT_NAMES } from '../src/modules/rft/model';
 
 const API = (process.env.DOCHUB_URL ?? 'http://localhost:4000/api').replace(/\/+$/, '');
 const arg = (n: string, d: string) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : d; };
@@ -67,7 +67,7 @@ async function file(folderId: string, name: string, sheetName: string, cols: Col
 
 async function main() {
   if (!Number.isInteger(FROM) || !Number.isInteger(TO) || FROM > TO || FROM < 2000 || TO > 2100) throw new Error('--from / --to ไม่ถูกต้อง');
-  if (DRY) { console.log(`[dry] ${RFT_NAMES.root} › ตั้งค่า + PF1/PF2 (NRFT) + WH Load (2 ไฟล์/เดือน) + Quantity SAP + ยอดผลิตรายวัน × ปี ${FROM}–${TO} × 12 เดือน = ${(TO - FROM + 1) * 12 * 6} ไฟล์ + ไฟล์สรุปปี`); return; }
+  if (DRY) { console.log(`[dry] ${RFT_NAMES.root} › ตั้งค่า + IR QC DATA (IR LINE PF1/PF2 + IR Load + IR ปิดฉลาก) + Quantity SAP + ยอดผลิตรายวัน × ปี ${FROM}–${TO} × 12 เดือน = ${(TO - FROM + 1) * 12 * 6} ไฟล์ + ไฟล์สรุปปี`); return; }
   const u = process.env.DOCHUB_USER, p = process.env.DOCHUB_PASSWORD;
   if (!u || !p) throw new Error('ตั้ง DOCHUB_USER และ DOCHUB_PASSWORD (บัญชี master/admin)');
   token = (await call('POST', '/auth/login', { username: u, password: p })).accessToken;
@@ -92,6 +92,8 @@ async function main() {
   for (const sh of (await call('GET', `/files/${settingsId}`)).sheets) sets.set(sh.name, { sheetId: sh.id, col: new Map<string, string>((await call('GET', `/sheets/${sh.id}`)).columns.map((c: any) => [c.name, c.id])) });
   const resolve: Resolve = (sheet, column) => { const s = sets.get(sheet); const c = s?.col.get(column); if (!s || !c) throw new Error(`ไม่พบ ${sheet} / ${column} ในไฟล์ตั้งค่า`); return { sheetId: s.sheetId, columnId: c }; };
   const irSet = sets.get(RFT_NAMES.irSheet)!;
+  const irData = await folder(root, RFT_NAMES.irData, 'IR QC DATA — ข้อมูล IR รายเดือน (IR LINE PF1/PF2 · IR Load · IR ปิดฉลาก)');
+  const irLineRoot = await folder(irData, RFT_NAMES.irLine), irLoadRoot = await folder(irData, RFT_NAMES.irLoad), irLabelRoot = await folder(irData, RFT_NAMES.irLabel);
 
   // 2) the IR number: {PREFIX}-{YYMMDD}-{SEQ:3}, prefix picked from "ตั้งค่าเลข IR" for the plant of the row, date = วันรายงาน
   const addIrNo = async (sheetId: string, col: Map<string, string>) => {
@@ -103,12 +105,12 @@ async function main() {
 
   for (let y = FROM; y <= TO; y++) {
     for (const pf of ['PF1', 'PF2']) {
-      const pfRoot = await folder(root, pf);
+      const pfRoot = await folder(irLineRoot, pf);
       const yf = await folder(pfRoot, String(y));
       const sheetIds: string[] = [];
       for (let m = 1; m <= 12; m++) {
         const mf = await folder(yf, MONTHS[m - 1]);
-        const f = await file(mf, `NRFT ${y}-${pad(m)} ${pf}`, 'IR QC Line', IR_LINE_COLS, resolve, `IR QC Line ${pf} ${y}-${pad(m)} — พนักงานกรอก/วางจาก Excel (หัวคอลัมน์ตรงกับไฟล์ NRFT${y}-${pad(m)}-${pf}.xlsx)`);
+        const f = await file(mf, irLineFile(pf, `${y}-${pad(m)}`), 'IR QC Line', IR_LINE_COLS, resolve, `IR QC Line ${pf} ${y}-${pad(m)} — พนักงานกรอก/วางจาก Excel (หัวคอลัมน์ตรงกับไฟล์ NRFT${y}-${pad(m)}-${pf}.xlsx)`);
         await addIrNo(f.sheetId, f.col);
         sheetIds.push(f.sheetId);
       }
@@ -122,12 +124,12 @@ async function main() {
       }
       console.log(`✓ ${pf} ${y}`);
     }
-    const wh = await folder(root, RFT_NAMES.wh), whY = await folder(wh, String(y));
+    const loadY = await folder(irLoadRoot, String(y)), labelY = await folder(irLabelRoot, String(y));
     const sap = await folder(root, RFT_NAMES.sap), sapY = await folder(sap, String(y));
     for (let m = 1; m <= 12; m++) {
-      const mf = await folder(whY, MONTHS[m - 1]);
-      await file(mf, `IR ปิดฉลาก ${y}-${pad(m)}`, 'IR QC ปิดฉลาก', IR_WH_COLS, resolve, `หลุดไป WH (ปิดฉลาก) ${y}-${pad(m)} — หัวคอลัมน์ตรงกับ IR-PD${y}-${pad(m)}-….xlsx`);
-      await file(mf, `IR Load ${y}-${pad(m)}`, 'IR QC Load', IR_WH_COLS, resolve, `Load ${y}-${pad(m)} — หัวคอลัมน์ตรงกับ NRFT${y}-${pad(m)}-WH.xlsx`);
+      const lf = await folder(labelY, MONTHS[m - 1]), mf = await folder(loadY, MONTHS[m - 1]);
+      await file(lf, irLabelFile(`${y}-${pad(m)}`), 'IR QC ปิดฉลาก', IR_WH_COLS, resolve, `หลุดไป WH (ปิดฉลาก) ${y}-${pad(m)} — หัวคอลัมน์ตรงกับ IR-PD${y}-${pad(m)}-….xlsx`);
+      await file(mf, irLoadFile(`${y}-${pad(m)}`), 'IR QC Load', IR_WH_COLS, resolve, `Load ${y}-${pad(m)} — หัวคอลัมน์ตรงกับ NRFT${y}-${pad(m)}-WH.xlsx`);
       const sf = await folder(sapY, MONTHS[m - 1]);
       await file(sf, `Product Quantity ${y}-${pad(m)} SAP`, 'SAP', SAP_COLS, null, `ยอดผลิตจาก SAP ${y}-${pad(m)} — หัวคอลัมน์ตรงกับ Product Quantity${y}-${pad(m)}-SAP.xlsx`);
     }
