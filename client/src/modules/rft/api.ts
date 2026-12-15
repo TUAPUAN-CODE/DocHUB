@@ -1,4 +1,4 @@
-import { get, post } from '@/api/client';
+import { get, post, put } from '@/api/client';
 
 export type Severity = 'error' | 'warn' | 'info';
 export type SourceKind = 'ir_line' | 'ir_wh' | 'sap' | 'daily';
@@ -48,4 +48,25 @@ export interface RftSources { year: number; lines: { startup: number; delayhub: 
 export const reportApi = {
   report: (year: number, month: number | null, source: ProdSource) => get<RftReport>('/rft/report', { year, ...(month ? { month } : {}), source }),
   sources: (year: number) => get<RftSources>('/rft/sources', { year }),
+};
+
+export type By = 'day' | 'month' | 'year';
+export interface LineNumbers { production: number; nrftPd: number; nrftLabel: number; nrftTotal: number; nrftWh: number; rftPct: number | null; rftPdPct: number | null; rftWhPct: number | null }
+export interface LineSeries extends LineNumbers { bucket: string }
+export interface LineResult extends LineNumbers { line: string; plant: string | null; pkg: string | null; series: LineSeries[] }
+export interface Baselines { default: number | null; lines: Record<string, number> }
+export interface LinesReport {
+  by: By; from: string; to: string; buckets: string[]; total: LineNumbers & { series: LineSeries[] }; lines: LineResult[];
+  unmappedCodes: { plant: string | null; pkg: string | null; code: string; qty: number }[]; targets: Record<string, number>; mapped: number; baselines: Baselines;
+}
+export interface LineQuery { year: number; from?: string; to?: string; plant?: string; pkg?: string; shift?: string; line?: string; fresh?: boolean }
+export type ParetoSource = 'pd' | 'label' | 'load' | 'all';
+export type ParetoGroup = 'problem' | 'line' | 'area' | 'shift' | 'pkg' | 'plant';
+export interface ParetoRow { key: string; qty: number; count: number; share: number; cum: number }
+export interface DetailRow { source: string; date: string; irNo: string | null; line: string; plant: string | null; pkg: string | null; shift: string | null; area: string | null; problem: string; detail: string | null; qty: number }
+const clean = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '' && v !== null));
+export const lineApi = {
+  report: (qy: LineQuery & { by: By }) => get<LinesReport>('/rft/lines-report', clean({ ...qy })),
+  pareto: (qy: LineQuery & { source: ParetoSource; group: ParetoGroup; key?: string }) => get<{ items: ParetoRow[]; detail: DetailRow[] }>('/rft/pareto', clean({ ...qy })),
+  saveBaselines: (b: Baselines) => put<Baselines>('/rft/baselines', b),
 };

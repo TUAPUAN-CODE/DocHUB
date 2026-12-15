@@ -14,12 +14,12 @@ export function detectKind(name: string): SourceKind | null {
 }
 
 /** the DocHUB file + sheet a source Excel goes to (one file per month) */
-export function targetOf(kind: SourceKind, name: string, plantHint: string | null, fileDate: string | null): { file: string; sheet: string } | null {
+export function targetOf(kind: SourceKind, name: string, plantHint: string | null, fileDate: string | null): { file: string; sheet: string | null } | null {
   const per = fileDate ? { year: +fileDate.slice(0, 4), month: +fileDate.slice(5, 7) } : periodOfFileName(name);
   if (!per) return null;
   const ym = `${per.year}-${pad(per.month)}`;
-  if (kind === 'ir_line') return plantHint ? { file: irLineFile(plantHint, ym), sheet: 'IR QC Line' } : null;
-  if (kind === 'ir_wh') return /IR-PD|ปิดฉลาก/i.test(name) ? { file: irLabelFile(ym), sheet: 'IR QC ปิดฉลาก' } : { file: irLoadFile(ym), sheet: 'IR QC Load' };
-  if (kind === 'sap') return { file: `Product Quantity ${ym} SAP`, sheet: 'SAP' };
+  if (kind === 'ir_line') return plantHint ? { file: irLineFile(plantHint, ym), sheet: null } : null;
+  if (kind === 'ir_wh') return /IR-PD|ปิดฉลาก/i.test(name) ? { file: irLabelFile(ym), sheet: null } : { file: irLoadFile(ym), sheet: null };
+  if (kind === 'sap') return { file: `SAP Quantity ${ym}`, sheet: 'SAP' };
   return { file: `ยอดผลิตรายวัน ${ym}`, sheet: 'ยอดผลิตรายวัน' };
 }
