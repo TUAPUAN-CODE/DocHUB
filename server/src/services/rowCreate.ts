@@ -1,7 +1,7 @@
 import { q1, T, Tx } from '../config/db';
 import type { AuthUser } from '../middleware/auth';
 import { audit } from '../shared/audit';
-import { CellValue, normalizeValue, toColumnDef } from '../shared/cellValue';
+import { CellValue, crossRuleError, crossRules, normalizeValue, toColumnDef } from '../shared/cellValue';
 import { badRequest, safeJson } from '../shared/http';
 import { loadColumns, writeCell } from './cellWriter';
 import { DocNumberCfg, docDate, docPrefixes, getDocCfg, interpretDocRaw, nextDocNumbers } from './docNumber';
@@ -39,6 +39,11 @@ export async function createRowTx(tx: Tx, user: AuthUser, sheet: { file_id: stri
     const n = await normalizeWithLookup(def, raw, await parentValueOf(def, rawAll), resolve);
     if (!n.ok) fieldErrors[c.column_id] = n.error;
     else if (n.value !== null) toWrite.push({ col: def, value: n.value });
+  }
+  for (const r of crossRules(cols.map(toColumnDef))) {
+    const get = (id: string) => toWrite.find((w) => w.col.column_id === id)?.value;
+    const msg = crossRuleError(r, get(r.col.column_id), get(r.other.column_id));
+    if (msg) fieldErrors[r.col.column_id] = msg;
   }
   if (Object.keys(fieldErrors).length) throw badRequest(Object.values(fieldErrors)[0], { fields: fieldErrors });
 

@@ -38,6 +38,8 @@ export interface Validation {
   minDate?: string | null;
   maxDate?: string | null;
   maxSelections?: number | null;
+  /** number column that must not be larger than the column of this NAME in the same row (e.g. NRFT ≤ กันของ); blocks typing, the row form and scanning */
+  notMoreThan?: string | null;
   /** Show the "— ไม่ระบุ —" choice for select columns (default true; never shown for required columns) */
   allowEmpty?: boolean | null;
   /** Options come from a column of another sheet (relationship) instead of a fixed list */
@@ -384,3 +386,23 @@ export function anyStoredValue(row: any): CellValue {
 }
 
 export const valuesEqual = (a: CellValue, b: CellValue) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+export interface CrossRule { col: ColumnDef; other: ColumnDef }
+/** the "must not be more than <column>" rules of a sheet (the other column is found by name; a missing name = no rule) */
+export function crossRules(cols: ColumnDef[]): CrossRule[] {
+  const byName = new Map(cols.map((c) => [c.column_name.trim().toLowerCase(), c]));
+  const out: CrossRule[] = [];
+  for (const c of cols) {
+    const n = c.validation?.notMoreThan;
+    const o = n ? byName.get(String(n).trim().toLowerCase()) : undefined;
+    if (o && o.column_id !== c.column_id) out.push({ col: c, other: o });
+  }
+  return out;
+}
+/** error text when `a` (the rule's column) is more than `b` (the other column); empty / non-numeric values never fail */
+export function crossRuleError(rule: CrossRule, a: unknown, b: unknown): string | null {
+  if (a === null || a === undefined || a === '' || b === null || b === undefined || b === '') return null;
+  const x = Number(a), y = Number(b);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || x <= y) return null;
+  return `"${rule.col.column_name}" (${x.toLocaleString('en-US')}) ต้องไม่เกิน "${rule.other.column_name}" (${y.toLocaleString('en-US')})`;
+}

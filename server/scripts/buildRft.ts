@@ -51,6 +51,7 @@ const toApi = (c: ColSpec, resolve: Resolve | null) => ({
   ...(c.options ? { options: c.options.map((v, i) => ({ value: v, label: v, color: COLORS[i % COLORS.length] })) } : {}),
   validation: {
     ...(c.autoFill ? { autoFill: c.autoFill } : {}),
+    ...(c.notMoreThan ? { notMoreThan: c.notMoreThan } : {}),
     ...(c.lookup && resolve ? { lookup: { ...resolve(c.lookup.sheet, c.lookup.column), parent: null } } : {}),
   },
 });

@@ -10,6 +10,8 @@ exports.normalizeValue = normalizeValue;
 exports.toStorage = toStorage;
 exports.fromStorage = fromStorage;
 exports.anyStoredValue = anyStoredValue;
+exports.crossRules = crossRules;
+exports.crossRuleError = crossRuleError;
 const env_1 = require("../config/env");
 const http_1 = require("./http");
 exports.DATA_TYPES = [
@@ -376,4 +378,25 @@ function anyStoredValue(row) {
 }
 const valuesEqual = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 exports.valuesEqual = valuesEqual;
+/** the "must not be more than <column>" rules of a sheet (the other column is found by name; a missing name = no rule) */
+function crossRules(cols) {
+    const byName = new Map(cols.map((c) => [c.column_name.trim().toLowerCase(), c]));
+    const out = [];
+    for (const c of cols) {
+        const n = c.validation?.notMoreThan;
+        const o = n ? byName.get(String(n).trim().toLowerCase()) : undefined;
+        if (o && o.column_id !== c.column_id)
+            out.push({ col: c, other: o });
+    }
+    return out;
+}
+/** error text when `a` (the rule's column) is more than `b` (the other column); empty / non-numeric values never fail */
+function crossRuleError(rule, a, b) {
+    if (a === null || a === undefined || a === '' || b === null || b === undefined || b === '')
+        return null;
+    const x = Number(a), y = Number(b);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x <= y)
+        return null;
+    return `"${rule.col.column_name}" (${x.toLocaleString('en-US')}) ต้องไม่เกิน "${rule.other.column_name}" (${y.toLocaleString('en-US')})`;
+}
 //# sourceMappingURL=cellValue.js.map

@@ -90,6 +90,7 @@ test('daily file: date of the file name, rows of a block, QC IT skipped, volume 
 
 import { buildReport, Inputs } from './report';
 import { DEFAULT_LINES, LineRegistry } from './lines';
+import { crossRuleError, crossRules, toColumnDef } from '../../shared/cellValue';
 test('buildReport: production from SAP or daily, NRFT by plant/pkg, WH, targets', () => {
   const pd = { row: 1, nrft: 'Y', docCode: null, market: null, irNo: null, plant: null, prodDate: '2026-11-03', prodShift: null, reportDate: '2026-11-03', reportShift: null, checkpoint: null, productCode: null, shotCode: null, holdQty: null, nrftQty: 100, line: 'Can P', problem: 'รอยบุบ', detail: null, cause: null, status: null, pkg: null } as const;
   const label = { row: 1, nrft: 'Y', plant: null, reportDate: '2026-11-04', reportShift: null, packingLine: null, order: null, batch: null, prodDate: null, prodShift: null, pkgText: null, productCode: null, line: 'Can P', customer: null, brand: null, problem: 'ฉลากเบี้ยว', detail: null, rework: 50, disposition: null, irNo: null, pkg: null } as const;
@@ -170,4 +171,15 @@ test('batch code SRDCS002: date / shift / line of the three layouts', async () =
   for (const x of ['A', 'D', 'E', 'F']) assert.equal(lineOfBatch(`${x}_`, 'Pouch'), `Auto ${x}`);
   assert.equal(decodeBatch('6S9BZSUBZ1', 2026)!.prodDate, null); // 31 February
   assert.equal(decodeBatch('5S8AAS1AA1', 2026)!.year, 2025);
+});
+
+test('NRFT must not be more than กันของ (validation.notMoreThan)', () => {
+  const def = (id: string, name: string, validation: object = {}) => toColumnDef({ column_id: id, column_name: name, data_type: 'int', validation_rule: JSON.stringify(validation), select_options: null });
+  const rules = crossRules([def('a', 'จำนวน กันของ'), def('b', 'จำนวน (NRFT)', { notMoreThan: 'จำนวน กันของ' }), def('c', 'x', { notMoreThan: 'ไม่มีคอลัมน์นี้' })]);
+  assert.equal(rules.length, 1);
+  assert.equal(crossRuleError(rules[0], 100, 100), null);
+  assert.equal(crossRuleError(rules[0], 50, 100), null);
+  assert.equal(crossRuleError(rules[0], null, 100), null);
+  assert.equal(crossRuleError(rules[0], 100, null), null);
+  assert.match(crossRuleError(rules[0], 200, 100)!, /ต้องไม่เกิน/);
 });
