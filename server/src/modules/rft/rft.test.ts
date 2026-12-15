@@ -164,6 +164,7 @@ test('batch code SRDCS002: date / shift / line of the three layouts', async () =
   assert.equal(lineOfBatch('A_', 'Sachet'), 'Pouch Sachet');
   assert.equal(lineOfBatch('5B', 'Cup'), 'Cup11');
   assert.equal(lineOfCode('B', 'Spout'), null);
+  for (const x of ['A', 'D', 'E', 'F']) assert.equal(lineOfBatch(`${x}_`, 'Pouch'), `Auto ${x}`);
   assert.equal(decodeBatch('6S9BZSUBZ1', 2026)!.prodDate, null); // 31 February
   assert.equal(decodeBatch('5S8AAS1AA1', 2026)!.year, 2025);
 });
