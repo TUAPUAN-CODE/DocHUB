@@ -24,6 +24,8 @@ export const POUCH_SEALERS: Record<string, string> = {
   '1': 'Auto C', '2': 'Pouch TN', '3': 'Pouch VS', '4': 'Auto D', '5': 'Auto A', '6': 'Extruder', '7': 'Auto B', '8': 'Pouch Jerky',
   '9': 'Pouch PF2', B: 'Spout', C: 'FD', A: 'Auto A', D: 'Auto D', E: 'Auto E', F: 'Auto F',
 };
+/** Spout sealer letters (owner, 2026-12-15): B = Spout 1, G = Spout 2, H = Spout 3 */
+const SPOUT_SEALERS: Record<string, string> = { B: 'Spout 1', G: 'Spout 2', H: 'Spout 3' };
 const CUP_SEALERS: Record<string, string> = { ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [String(n), `Cup${n}`])), A: 'Cup10', B: 'Cup11', C: 'Cup12', D: 'Cup13' };
 
 export interface BatchInfo {
@@ -81,7 +83,8 @@ export function lineOfCode(code: string | null | undefined, pkg: string | null |
   if (/CUP/.test(p)) return CUP_SEALERS[c] ?? null;
   if (/SACHET/.test(p)) return c === 'A' ? 'Pouch Sachet' : null;
   if (/POUCH/.test(p)) return POUCH_SEALERS[c] ?? null;
-  return null; // Spout lines (Spout 1/2/3) are not told apart by the code — map them in "SAP Line"
+  if (/SPOUT/.test(p)) return SPOUT_SEALERS[c] ?? null;
+  return null;
 }
 
 /** line of a batch (`digit6` alone works too: "SU", "1_", "8B") */
