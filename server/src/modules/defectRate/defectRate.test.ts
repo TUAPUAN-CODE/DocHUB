@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { normalizeValue, toColumnDef } from '../../shared/cellValue';
 import { compileFormula, evaluate, FValue, topoOrder } from '../formula';
 import { fromF } from '../formula/service';
-import { COLS, CUSTOMERS, FILE, LINES, LINES_OF, OLD_CUP, options, scaleOf, sheetName, SHEETS, V3_FILE_NAME } from './service';
+import { COLS, CUSTOMERS, customerOfRow, customerOfText, sumForCustomer, FILE, LINES, LINES_OF, OLD_CUP, options, scaleOf, sheetName, SHEETS, V3_FILE_NAME } from './service';
 
 /** The columns of the seeds (Cup2: defect_rate_cup2.sql; Cup3 / Cup9: zz_defect_rate_cups_sheets.sql; Cup10 / Cup11: zz_defect_rate_cups_v3_names.sql; Cup1, Cup4–8: zz_defect_rate_lines_v4.sql), read back out of the SQL */
 const seed = (f: string) => fs.readFileSync(path.resolve(__dirname, '../../../../database/seed', f), 'utf8');
@@ -105,4 +105,36 @@ test('customers + lines: six customers, each with lines of Cup1 … Cup11; only 
   assert.deepEqual(OLD_CUP['3'], { customer: 'appetizer', line: '3' });
   assert.deepEqual(OLD_CUP['3wh'], { customer: 'soup', line: '3' });
   for (const v of Object.values(OLD_CUP)) assert.ok(LINES_OF[v.customer].includes(v.line));
+});
+
+test('customer of a row: read from the free text of the column ลูกค้า (spellings of the QC Cup2 file), else the main customer of the line', () => {
+  const soup = ['Mars Sharejoy', 'Mars Sharejyo EU', 'Mars-Sharejoy  USA', 'MARS- Sharejoy  USA', 'Mars-Share joy USA', 'Mars-Spread joy EU', 'Mars-Spread ioy  EU',
+    'MARS Spread EU', 'Mars-Spread UK', 'Mars-Warm  USA', 'Mars warm Korea', 'Mars-Marm USA'];
+  for (const t of soup) assert.equal(customerOfText(t), 'soup', t);
+  for (const t of ['Mars Appetzer KOREA', 'Mars-Appetizer  KOREA', 'Mars Appetizer USA', 'Mars Appetzer HONGKONG']) assert.equal(customerOfText(t), 'appetizer', t);
+  assert.equal(customerOfText('Nutro USA'), 'nutro');
+  assert.equal(customerOfText('Greenies'), 'greenies');
+  assert.equal(customerOfText('Selection EU'), 'selection');
+  assert.equal(customerOfText('Trio'), 'trio');
+  // only a country: no customer in the text → the line's main customer (Cup2 = Soup Cup); a line with none → nobody
+  for (const t of ['Mars EU', 'Mars-Australia', 'Mars Australia , New Zealand', 'Mars  Taiwan&Hongkong', 'Mars - KOREA', '', null]) {
+    assert.equal(customerOfText(t), null, String(t));
+    assert.equal(customerOfRow(t, '2'), 'soup', String(t));
+    assert.equal(customerOfRow(t, '5'), null, String(t));
+  }
+  assert.equal(customerOfRow('Mars Appetzer USA', '2'), 'appetizer');
+});
+
+test('a line\'s rows are split per customer: each day adds up only the rows of the chosen customer', () => {
+  const g = [
+    { day: '2026-06-01', cust: 'Mars-Sharejoy EU', pd: 1000, lnw: 5, ovf: 1, n: 2 },
+    { day: '2026-06-01', cust: 'Mars Appetzer USA', pd: 500, lnw: 3, ovf: 0, n: 1 },
+    { day: '2026-06-01', cust: 'Mars EU', pd: 200, lnw: 1, ovf: 1, n: 1 },
+    { day: '2026-06-02', cust: 'Mars Appetzer USA', pd: 100, lnw: 1, ovf: 1, n: 1 },
+  ];
+  assert.deepEqual(sumForCustomer(g, 'soup', '2'), { days: [{ day: '2026-06-01', pd: 1200, lnw: 6, ovf: 2 }], unassigned: 0 });
+  assert.deepEqual(sumForCustomer(g, 'appetizer', '2'), { days: [{ day: '2026-06-01', pd: 500, lnw: 3, ovf: 0 }, { day: '2026-06-02', pd: 100, lnw: 1, ovf: 1 }], unassigned: 0 });
+  assert.deepEqual(sumForCustomer(g, 'trio', '2').days, []);
+  // a line with no main customer: the country-only row is counted as unassigned
+  assert.deepEqual(sumForCustomer(g, 'soup', '5'), { days: [{ day: '2026-06-01', pd: 1000, lnw: 5, ovf: 1 }], unassigned: 1 });
 });

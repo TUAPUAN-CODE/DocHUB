@@ -116,4 +116,36 @@ for (const [cup, c] of Object.entries(service_2.SHEETS)) {
     for (const v of Object.values(service_2.OLD_CUP))
         strict_1.default.ok(service_2.LINES_OF[v.customer].includes(v.line));
 });
+(0, node_test_1.test)('customer of a row: read from the free text of the column ลูกค้า (spellings of the QC Cup2 file), else the main customer of the line', () => {
+    const soup = ['Mars Sharejoy', 'Mars Sharejyo EU', 'Mars-Sharejoy  USA', 'MARS- Sharejoy  USA', 'Mars-Share joy USA', 'Mars-Spread joy EU', 'Mars-Spread ioy  EU',
+        'MARS Spread EU', 'Mars-Spread UK', 'Mars-Warm  USA', 'Mars warm Korea', 'Mars-Marm USA'];
+    for (const t of soup)
+        strict_1.default.equal((0, service_2.customerOfText)(t), 'soup', t);
+    for (const t of ['Mars Appetzer KOREA', 'Mars-Appetizer  KOREA', 'Mars Appetizer USA', 'Mars Appetzer HONGKONG'])
+        strict_1.default.equal((0, service_2.customerOfText)(t), 'appetizer', t);
+    strict_1.default.equal((0, service_2.customerOfText)('Nutro USA'), 'nutro');
+    strict_1.default.equal((0, service_2.customerOfText)('Greenies'), 'greenies');
+    strict_1.default.equal((0, service_2.customerOfText)('Selection EU'), 'selection');
+    strict_1.default.equal((0, service_2.customerOfText)('Trio'), 'trio');
+    // only a country: no customer in the text → the line's main customer (Cup2 = Soup Cup); a line with none → nobody
+    for (const t of ['Mars EU', 'Mars-Australia', 'Mars Australia , New Zealand', 'Mars  Taiwan&Hongkong', 'Mars - KOREA', '', null]) {
+        strict_1.default.equal((0, service_2.customerOfText)(t), null, String(t));
+        strict_1.default.equal((0, service_2.customerOfRow)(t, '2'), 'soup', String(t));
+        strict_1.default.equal((0, service_2.customerOfRow)(t, '5'), null, String(t));
+    }
+    strict_1.default.equal((0, service_2.customerOfRow)('Mars Appetzer USA', '2'), 'appetizer');
+});
+(0, node_test_1.test)('a line\'s rows are split per customer: each day adds up only the rows of the chosen customer', () => {
+    const g = [
+        { day: '2026-06-01', cust: 'Mars-Sharejoy EU', pd: 1000, lnw: 5, ovf: 1, n: 2 },
+        { day: '2026-06-01', cust: 'Mars Appetzer USA', pd: 500, lnw: 3, ovf: 0, n: 1 },
+        { day: '2026-06-01', cust: 'Mars EU', pd: 200, lnw: 1, ovf: 1, n: 1 },
+        { day: '2026-06-02', cust: 'Mars Appetzer USA', pd: 100, lnw: 1, ovf: 1, n: 1 },
+    ];
+    strict_1.default.deepEqual((0, service_2.sumForCustomer)(g, 'soup', '2'), { days: [{ day: '2026-06-01', pd: 1200, lnw: 6, ovf: 2 }], unassigned: 0 });
+    strict_1.default.deepEqual((0, service_2.sumForCustomer)(g, 'appetizer', '2'), { days: [{ day: '2026-06-01', pd: 500, lnw: 3, ovf: 0 }, { day: '2026-06-02', pd: 100, lnw: 1, ovf: 1 }], unassigned: 0 });
+    strict_1.default.deepEqual((0, service_2.sumForCustomer)(g, 'trio', '2').days, []);
+    // a line with no main customer: the country-only row is counted as unassigned
+    strict_1.default.deepEqual((0, service_2.sumForCustomer)(g, 'soup', '5'), { days: [{ day: '2026-06-01', pd: 1000, lnw: 5, ovf: 1 }], unassigned: 1 });
+});
 //# sourceMappingURL=defectRate.test.js.map
