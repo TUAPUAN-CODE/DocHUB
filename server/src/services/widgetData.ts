@@ -7,8 +7,9 @@ import { loadColumns } from './cellWriter';
 import { baseWhere, ColumnFilter, Params } from './rowQuery';
 
 export type Agg = 'sum' | 'avg' | 'count' | 'count_distinct' | 'min' | 'max' | 'none';
-/** monthday = one point per calendar day, labelled 1, 2, 3 … (d/m when more than one month), days with nothing shown as 0 */
-export type Bucket = 'none' | 'day' | 'week' | 'month' | 'quarter' | 'year' | 'monthday';
+/** monthday = one point per calendar day, labelled 1, 2, 3 … (d/m when more than one month), days with nothing shown as 0
+ *  daydmy   = the same days, every one labelled DD/MM/YYYY */
+export type Bucket = 'none' | 'day' | 'week' | 'month' | 'quarter' | 'year' | 'monthday' | 'daydmy';
 
 export interface SeriesDef {
   columnId?: string | null;
@@ -151,7 +152,8 @@ export function daySpan(keys: string[], filters: ColumnFilter[] | undefined, xCo
 }
 
 /** "1", "2", … inside one month; "28/11", "1/12" when the span crosses months */
-export function dayLabels(days: string[]): string[] {
+export function dayLabels(days: string[], full = false): string[] {
+  if (full) return days.map((d) => `${d.slice(8)}/${d.slice(5, 7)}/${d.slice(0, 4)}`);
   const oneMonth = new Set(days.map((d) => d.slice(0, 7))).size <= 1;
   return days.map((d) => (oneMonth ? String(Number(d.slice(8))) : `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`));
 }
@@ -334,12 +336,12 @@ export async function computeWidgetData(user: AuthUser, ds: DataSource) {
     default:
       categories.sort(xCompare);
   }
-  const perDay = bucket === 'monthday' && (xCol.data_type === 'date' || xCol.data_type === 'datetime');
+  const perDay = (bucket === 'monthday' || bucket === 'daydmy') && (xCol.data_type === 'date' || xCol.data_type === 'datetime');
   if (perDay) categories = daySpan(categories, ds.filters, ds.xColumnId);
   else categories = categories.slice(0, clamp(ds.limit ?? 50, 1, 500));
 
   return {
-    categories: perDay ? dayLabels(categories) : categories,
+    categories: perDay ? dayLabels(categories, bucket === 'daydmy') : categories,
     series: seriesKeys.map((s) => ({
       key: s.key,
       name: s.name,

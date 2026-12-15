@@ -20,3 +20,7 @@ test('daySpan: nothing to show, and a very long range keeps the latest days', ()
   assert.equal(long.length, 93);
   assert.equal(long[long.length - 1], '2026-12-08');
 });
+
+test('dayLabels: full = DD/MM/YYYY for every day', () => {
+  assert.deepEqual(dayLabels(['2026-12-05', '2026-12-06'], true), ['05/12/2026', '06/12/2026']);
+});
