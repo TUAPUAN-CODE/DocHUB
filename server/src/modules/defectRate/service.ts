@@ -5,7 +5,10 @@ import { defectByDay, enabled as scaleDbEnabled } from '../netweight/service';
 /**
  * Defect Rate (LNW, OVF) dashboard: pick a customer, then one of its production lines (Cup1 … Cup11).
  *   customers: Soup Cup (Sharejoy, Spread, Warw) · Appetizer · Selection · Greenies · Nutro · Trio
- *   data of a line = the rows typed into the sheet CupN of the file "Defect Rate (LNW, OVF) CupN" (one file per line), added up per day;
+ *   data of a customer + line = the rows typed into the sheet CupN of the file "Defect Rate (LNW, OVF) CupN" (one file per line) whose customer is that
+ *   customer, added up per day. A line makes several customers' products, so each row's customer comes from its column "ลูกค้า" (free text such as
+ *   "Mars-Sharejoy EU", "Mars Appetzer USA": customerOfText); a row that names only a country ("Mars EU") belongs to the main customer of the line
+ *   (MAIN_OF), and a row of a line with no main customer yet belongs to nobody (counted in `unassigned` so the page can say so);
  *   one exception, SCALE_DB: Appetizer + Cup3 reads the scale database (netweight) only, never the typed table.
  * Which lines a customer has is LINES_OF below (for now every customer has every line — the owner will say later which line belongs to whom;
  * change it here only: the page reads it from GET /api/defect-rate/options).
@@ -28,6 +31,22 @@ export const CUSTOMER_KEYS = CUSTOMERS.map((c) => c.key) as [Customer, ...Custom
 export const LINES_OF: Record<Customer, readonly Line[]> = {
   soup: LINES, appetizer: LINES, selection: LINES, greenies: LINES, nutro: LINES, trio: LINES,
 };
+/** the main customer of a line: rows whose "ลูกค้า" names no customer go there (the owner will give the other lines) */
+export const MAIN_OF: Partial<Record<Line, Customer>> = { '2': 'soup', '3': 'soup', '9': 'appetizer' };
+
+/** the customer named in the free text of the column "ลูกค้า" (typos of the QC file included: Sharejyo, Appetzer, Marm …), or null */
+export function customerOfText(text: string | null | undefined): Customer | null {
+  const t = String(text ?? '').toLowerCase().replace(/\s+/g, ' ');
+  if (/app?e?t[ie]?[sz]e?r|appet/.test(t)) return 'appetizer';
+  if (/select/.test(t)) return 'selection';
+  if (/green/.test(t)) return 'greenies';
+  if (/nutr?o/.test(t)) return 'nutro';
+  if (/\btrio\b/.test(t)) return 'trio';
+  if (/share|sharejyo|spread|spead|warm|marm|soup/.test(t)) return 'soup';
+  return null;
+}
+export const customerOfRow = (text: string | null | undefined, line: Line): Customer | null => customerOfText(text) ?? MAIN_OF[line] ?? null;
+
 /** customer + line read from the scale database: [line on the scale database, customer name prefix there] */
 export const SCALE_DB: Partial<Record<Customer, Partial<Record<Line, [string, string]>>>> = { appetizer: { '3': ['Cup 3', 'Mars'] } };
 export const scaleOf = (c: Customer, l: Line) => SCALE_DB[c]?.[l] ?? null;
@@ -65,11 +84,11 @@ export const SHEETS: Record<Line, { sheetId: string; fileId: string }> = {
   '11': { fileId: 'ece1b4f9-ea34-5bfa-8928-b394850ffecc', sheetId: '1079f3ae-f096-585d-a324-69608873d2b7' },
 };
 export const sheetName = (line: Line) => `Cup${line}`;
-export const COLS = { date: 'Date', pd: 'PD Quantity', lnw: 'LNW', ovf: 'OVF' };
+export const COLS = { date: 'Date', pd: 'PD Quantity', lnw: 'LNW', ovf: 'OVF', customer: 'ลูกค้า' };
 
 /** one day; readings = the base of "% of the sampled count" (scale database: the readings; typed rows: the PD Quantity) */
 export interface DefectDay { day: string; pd: number; lnw: number; ovf: number; readings: number; src: 'db' | 'entered' }
-export interface DefectResult { customer: Customer; line: Line; source: 'db' | 'entered'; fileId: string | null; sheetId: string | null; rows: DefectDay[] }
+export interface DefectResult { customer: Customer; line: Line; source: 'db' | 'entered'; unassigned: number; fileId: string | null; sheetId: string | null; rows: DefectDay[] }
 
 export async function lineSheet(line: Line): Promise<{ sheetId: string; fileId: string } | null> {
   const r = await q1(
@@ -84,8 +103,8 @@ export async function lineSheet(line: Line): Promise<{ sheetId: string; fileId: 
 
 const addDay = (s: string) => new Date(Date.parse(`${s}T00:00:00Z`) + 86_400_000);
 
-/** the rows typed into the sheet, added up per day (null: the sheet or one of its four columns is not there) */
-export async function enteredByDay(line: Line, from: string, to: string): Promise<{ fileId: string; sheetId: string; rows: { day: string; pd: number; lnw: number; ovf: number }[] } | null> {
+/** the rows typed into the sheet of the line that belong to the customer, added up per day (null: the sheet or one of its four number columns is not there) */
+export async function enteredByDay(customer: Customer, line: Line, from: string, to: string): Promise<{ fileId: string; sheetId: string; unassigned: number; rows: { day: string; pd: number; lnw: number; ovf: number }[] } | null> {
   const sheet = await lineSheet(line);
   if (!sheet) return null;
   const { sheetId, fileId } = sheet;
@@ -96,23 +115,42 @@ export async function enteredByDay(line: Line, from: string, to: string): Promis
   };
   const cd = id(COLS.date), cp = id(COLS.pd), cl = id(COLS.lnw), co = id(COLS.ovf);
   if (!cd || !cp || !cl || !co) return null;
+  // no "ลูกค้า" column: every row is the line's main customer's (a NULL id joins nothing)
+  const cc = id(COLS.customer) ?? T.uuid('00000000-0000-0000-0000-000000000000');
   // Cells.value_int / value_float: a pasted "2,630.0" may be stored either way, so take whichever is filled
   const rows = await q(
-    `SELECT CONVERT(varchar(10), d.value_date, 23) AS day,
+    `SELECT CONVERT(varchar(10), d.value_date, 23) AS day, LTRIM(RTRIM(CAST(c.value_text AS NVARCHAR(400)))) AS cust,
             SUM(COALESCE(p.value_int, p.value_float, 0)) AS pd,
             SUM(COALESCE(l.value_int, l.value_float, 0)) AS lnw,
-            SUM(COALESCE(o.value_int, o.value_float, 0)) AS ovf
+            SUM(COALESCE(o.value_int, o.value_float, 0)) AS ovf,
+            COUNT(*) AS n
      FROM Rows r
      JOIN Cells d ON d.row_id = r.row_id AND d.column_id = @cd
      LEFT JOIN Cells p ON p.row_id = r.row_id AND p.column_id = @cp
      LEFT JOIN Cells l ON l.row_id = r.row_id AND l.column_id = @cl
      LEFT JOIN Cells o ON o.row_id = r.row_id AND o.column_id = @co
+     LEFT JOIN Cells c ON c.row_id = r.row_id AND c.column_id = @cc
      WHERE r.sheet_id = @s AND r.is_deleted = 0 AND d.value_date >= @from AND d.value_date < @to
-     GROUP BY CONVERT(varchar(10), d.value_date, 23)
-     ORDER BY 1`,
-    { s: T.uuid(sheetId), cd, cp, cl, co, from: T.dt(new Date(`${from}T00:00:00Z`)), to: T.dt(addDay(to)) },
+     GROUP BY CONVERT(varchar(10), d.value_date, 23), LTRIM(RTRIM(CAST(c.value_text AS NVARCHAR(400))))`,
+    { s: T.uuid(sheetId), cd, cp, cl, co, cc, from: T.dt(new Date(`${from}T00:00:00Z`)), to: T.dt(addDay(to)) },
   );
-  return { fileId, sheetId, rows: rows.map((x: any) => ({ day: String(x.day), pd: Number(x.pd), lnw: Number(x.lnw), ovf: Number(x.ovf) })) };
+  const { days, unassigned } = sumForCustomer(rows.map((x: any) => ({ day: String(x.day), cust: x.cust == null ? null : String(x.cust), pd: Number(x.pd), lnw: Number(x.lnw), ovf: Number(x.ovf), n: Number(x.n) })), customer, line);
+  return { fileId, sheetId, unassigned, rows: days };
+}
+
+/** add up the (day, customer text) groups of the customer per day; unassigned = rows that belong to no customer */
+export function sumForCustomer(groups: { day: string; cust: string | null; pd: number; lnw: number; ovf: number; n: number }[], customer: Customer, line: Line) {
+  const byDay = new Map<string, { day: string; pd: number; lnw: number; ovf: number }>();
+  let unassigned = 0;
+  for (const g of groups) {
+    const c = customerOfRow(g.cust, line);
+    if (!c) { unassigned += g.n; continue; }
+    if (c !== customer) continue;
+    const d = byDay.get(g.day) ?? { day: g.day, pd: 0, lnw: 0, ovf: 0 };
+    d.pd += g.pd; d.lnw += g.lnw; d.ovf += g.ovf;
+    byDay.set(g.day, d);
+  }
+  return { days: [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day)), unassigned };
 }
 
 export async function defectRate(customer: Customer, line: Line, from: string, to: string): Promise<DefectResult> {
@@ -120,17 +158,17 @@ export async function defectRate(customer: Customer, line: Line, from: string, t
   if (scale) {
     if (!scaleDbEnabled()) throw badRequest('ยังไม่ได้ตั้งค่าฐานเครื่องชั่ง — ติดต่อผู้ดูแลระบบ');
     const rows = await defectByDay(from, to, scale[0], scale[1]);
-    return { customer, line, source: 'db', fileId: null, sheetId: null, rows: rows.map((x) => ({ ...x, src: 'db' as const })) };
+    return { customer, line, source: 'db', unassigned: 0, fileId: null, sheetId: null, rows: rows.map((x) => ({ ...x, src: 'db' as const })) };
   }
-  const entered = await enteredByDay(line, from, to);
+  const entered = await enteredByDay(customer, line, from, to);
   if (!entered) throw badRequest(`ไม่พบชีต ${sheetName(line)} ในไฟล์ "${FILE.fileName(line)}" หรือคอลัมน์ Date / PD Quantity / LNW / OVF ถูกลบ — ตรวจในหน้าไฟล์ทั้งหมด`);
-  return { customer, line, source: 'entered', fileId: entered.fileId, sheetId: entered.sheetId, rows: entered.rows.map((x) => ({ ...x, readings: x.pd, src: 'entered' as const })) };
+  return { customer, line, source: 'entered', unassigned: entered.unassigned, fileId: entered.fileId, sheetId: entered.sheetId, rows: entered.rows.map((x) => ({ ...x, readings: x.pd, src: 'entered' as const })) };
 }
 
 /** what the page shows: the customers with their lines, which ones read the scale database, and the old ?cup= links */
 export const options = () => ({
   customers: CUSTOMERS.map((c) => ({
-    ...c, lines: LINES_OF[c.key].map((l) => ({ line: l, label: `Cup${l}`, source: scaleOf(c.key, l) ? 'db' : 'entered', fileName: FILE.fileName(l) })),
+    ...c, lines: LINES_OF[c.key].map((l) => ({ line: l, label: `Cup${l}`, source: scaleOf(c.key, l) ? 'db' : 'entered', fileName: FILE.fileName(l), main: MAIN_OF[l] === c.key })),
   })),
   oldCup: OLD_CUP,
 });

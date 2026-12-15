@@ -11,8 +11,8 @@ import { toast } from '@/store/ui';
 
 type Basis = 'pd' | 'readings';
 interface Day { day: string; pd: number; lnw: number; ovf: number; readings: number }
-interface Result { rows: Day[]; fileId: string | null; sheetId: string | null; source: 'db' | 'entered' }
-interface LineOpt { line: string; label: string; source: 'db' | 'entered'; fileName: string }
+interface Result { rows: Day[]; fileId: string | null; sheetId: string | null; source: 'db' | 'entered'; unassigned: number }
+interface LineOpt { line: string; label: string; source: 'db' | 'entered'; fileName: string; main: boolean }
 interface CustomerOpt { key: string; label: string; note: string; lines: LineOpt[] }
 interface Options { customers: CustomerOpt[]; oldCup: Record<string, { customer: string; line: string }> }
 /** the target line drawn on every chart (% of the base) */
@@ -29,7 +29,8 @@ const startDefault = () => { const d = new Date(); d.setDate(1); d.setMonth(d.ge
 /**
  * Defect Rate (LNW, OVF) in one dashboard (switch buttons), line chart + table, with the Base Line 0.2% on the chart:
  *  pick a customer (buttons), then one of its production lines (dropdown). The list comes from the server (GET /defect-rate/options):
- *  a line = the rows typed into its sheet (file "Defect Rate (LNW, OVF) CupN"), added up per day; Appetizer + Cup3 = the scale database only.
+ *  a customer + line = the rows typed into the line's sheet (file "Defect Rate (LNW, OVF) CupN") whose column ลูกค้า is that customer, added up per day
+ *  (the server sorts the rows out); Appetizer + Cup3 = the scale database only.
  */
 export default function DefectRatePage() {
   const [sp, setSp] = useSearchParams();
@@ -125,6 +126,7 @@ export default function DefectRatePage() {
             </LineChart>
           </ResponsiveContainer>
         </div>
+        {!!res?.unassigned && <div className="mt-1 text-xs text-amber-700">ตาราง {lineOpt?.label} มี {res.unassigned.toLocaleString()} แถวในช่วงนี้ที่ช่อง "ลูกค้า" ไม่ระบุชื่อลูกค้า และไลน์นี้ยังไม่ได้กำหนดลูกค้าหลัก — แถวเหล่านี้ไม่ได้นับในกราฟของลูกค้าใด</div>}
         {noBase && <div className="mt-1 text-xs text-amber-700">บางวันไม่มี {baseName} จึงไม่มีจุดของวันนั้นในกราฟ{scale ? ' — เลือก "จำนวนที่สุ่ม" เพื่อดูครบทุกวัน' : ' — กรอก PD Quantity ของวันนั้นให้ครบ'}</div>}
       </section>
 
@@ -173,7 +175,7 @@ export default function DefectRatePage() {
       </div>
       <p className="text-xs text-muted">
         Total Defect = LNW + OVF · %LNW = LNW ÷ {baseName} · %Over NW = OVF ÷ {baseName} · %Defect rate = Total Defect ÷ {baseName} · PPM = Total Defect ÷ {baseName} × 1,000,000 · เส้นประสีน้ำเงิน = Base Line 0.2% (%Defect rate ที่เกินเส้นแสดงเป็นสีแดง) · แถวสีเหลือง = วันล่าสุด · ลูกศร = เทียบ %Defect rate กับวันก่อนหน้า
-        {scale ? ' · ข้อมูลจากฐานเครื่องชั่งเท่านั้น (ไม่รวมตาราง Cup3 ที่ QC กรอก) · PD Quantity จากฐานนับครั้งเดียวในวันที่ใบสั่งผลิตถูกชั่งเป็นครั้งแรก' : ' · รวมทุกแถวของวันเดียวกันในตารางของไลน์นี้ (ทุก Code/กะ)'}
+        {scale ? ' · ข้อมูลจากฐานเครื่องชั่งเท่านั้น (ไม่รวมตาราง Cup3 ที่ QC กรอก) · PD Quantity จากฐานนับครั้งเดียวในวันที่ใบสั่งผลิตถูกชั่งเป็นครั้งแรก' : ` · รวมแถวของวันเดียวกันในตาราง ${lineOpt?.label ?? ''} เฉพาะที่ช่อง "ลูกค้า" เป็น ${customer?.label ?? ''} (ทุก Code/กะ)${lineOpt?.main ? ` · แถวที่ช่องลูกค้าเขียนแค่ประเทศ (เช่น Mars EU) นับเป็น ${customer?.label} เพราะเป็นลูกค้าหลักของไลน์นี้` : ''}`}
       </p>
     </div>
   );
