@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bar, CartesianGrid, ComposedChart, LabelList, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ArrowDown, ArrowUp, RefreshCw, Save } from 'lucide-react';
+import { ArrowDown, ArrowUp, RefreshCw, Save, ScanLine } from 'lucide-react';
 import { apiError } from '@/api/client';
 import { Button } from '@/components/ui/Button';
 import { Select, TextInput } from '@/components/ui/Inputs';
 import { cn } from '@/lib/cn';
 import { toast } from '@/store/ui';
-import { Baselines, By, DetailRow, LineQuery, LineResult, LineSeries, lineApi, LinesReport, ParetoGroup, ParetoRow, ParetoSource } from './api';
+import { BatchInfo, Baselines, By, DetailRow, LineQuery, LineResult, LineSeries, lineApi, LinesReport, ParetoGroup, ParetoRow, ParetoSource } from './api';
 
 /**
  * %RFT per line (production from SAP mapped to lines by the sheet "SAP Line" of RFT ตั้งค่า), the Summary RFT tables of the monthly
@@ -18,6 +18,47 @@ const pct = (v: number | null | undefined, d = 2) => (v === null || v === undefi
 const num = (v: number | null | undefined) => (v === null || v === undefined ? '–' : Math.round(v).toLocaleString());
 const bucketLabel = (b: string) => (b.length === 4 ? b : b.length === 7 ? `${MONTHS[+b.slice(5) - 1]} ${b.slice(2, 4)}` : `${+b.slice(8)} ${MONTHS[+b.slice(5, 7) - 1]}`);
 const NO_LINE = '(ไม่ระบุไลน์)';
+const SHIFT_TH: Record<string, string> = { DS: 'กะเช้า (DS)', NS: 'กะดึก (NS)', 'DS,NS': 'ทั้งสองกะ (S)' };
+
+/** read a batch code like the standard SRDCS002 (Code Date System for Pet Food): date, shift, plant, seamer / sealer → line */
+function BatchDecoder() {
+  const [code, setCode] = useState('');
+  const [material, setMaterial] = useState('');
+  const [info, setInfo] = useState<BatchInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+  const read = async () => {
+    if (!code.trim()) return;
+    setBusy(true);
+    try { setInfo(await lineApi.batch(code.trim(), material.trim() || undefined)); } catch (e) { setInfo(null); toast.error(apiError(e).message); } finally { setBusy(false); }
+  };
+  const d = info?.prodDate ? new Date(info.prodDate + 'T00:00:00') : null;
+  const row = (k: string, v: React.ReactNode) => <div className="flex justify-between gap-3 border-b border-line/50 py-1"><span className="text-muted">{k}</span><span className="text-right font-medium">{v ?? '–'}</span></div>;
+  return (
+    <div className="rounded-xl border border-line bg-surface p-3">
+      <div className="mb-2 flex items-center gap-1 font-semibold"><ScanLine className="h-4 w-4" />ถอดรหัส Batch <span className="text-xs font-normal text-muted">(มาตรฐาน SRDCS002 Code Date System for Pet Food)</span></div>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="text-xs text-muted">รหัส Batch<TextInput value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} onKeyDown={(e) => e.key === 'Enter' && read()} placeholder="เช่น 6S9KAS4KA1" className="mt-0.5 block w-44 font-mono text-base" /></label>
+        <label className="text-xs text-muted">Material / โค้ดผลิตภัณฑ์ (ไม่ใส่ก็ได้)<TextInput value={material} onChange={(e) => setMaterial(e.target.value.toUpperCase())} onKeyDown={(e) => e.key === 'Enter' && read()} className="mt-0.5 block w-56 font-mono text-base" /></label>
+        <Button onClick={read} disabled={busy || !code.trim()}>อ่านรหัส</Button>
+      </div>
+      {info && (
+        <div className="mt-3 grid gap-x-6 text-sm sm:grid-cols-2">
+          <div>
+            {row('วันผลิต', d ? d.toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' }) : 'อ่านวันที่ไม่ได้')}
+            {row('รหัสเดือน / วัน (ตัวที่ 8–9)', `${info.batch[7] ?? ''} = เดือน ${info.month ?? '?'} · ${info.batch[8] ?? ''} = วันที่ ${info.day ?? '?'}`)}
+            {row('กะ (ตัวที่ 10)', info.shift ? `${info.shiftCode} = ${SHIFT_TH[info.shift] ?? info.shift}` : null)}
+            {row('โรงงาน', info.plant ? `${info.plantCode} = ${info.plant}` : 'ไม่ได้ระบุในรหัสแบบนี้')}
+          </div>
+          <div>
+            {row('รหัสเครื่อง (Seamer / Sealer)', info.lineCode)}
+            {row('digit 6 (Line) ใน SAP', info.digit6)}
+            {info.lines.map((l) => row(`ไลน์ ถ้าเป็น ${l.pkg}`, l.line ? <>{l.line} <span className="text-xs font-normal text-muted">({l.from})</span></> : <span className="text-amber-700">มาตรฐานไม่ได้ระบุ — ตั้งในชีต SAP Line</span>))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 type SortDir = 1 | -1;
 function useSort<K extends string>(initial: K, dir: SortDir = 1) {
@@ -177,9 +218,11 @@ export default function RftLinesView({ year, month }: { year: number; month: num
         <Button variant="secondary" onClick={() => setTick((t) => t + 1)} disabled={loading}><RefreshCw className={cn('mr-1 h-4 w-4', loading && 'animate-spin')} />โหลดใหม่</Button>
       </div>
 
+      <BatchDecoder />
+
       {rep && unmappedQty > 0 && (
         <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          ยอดผลิต {num(unmappedQty)} ({pct(tot && tot.production ? unmappedQty / tot.production : null, 1)}) ยังไม่รู้ไลน์ — รหัส Batch (digit 6) ที่ยังไม่ได้จับคู่:{' '}
+          ยอดผลิต {num(unmappedQty)} ({pct(tot && tot.production ? unmappedQty / tot.production : null, 1)}) ยังไม่รู้ไลน์ (ทั้งชีต SAP Line และมาตรฐานรหัส SRDCS002 ไม่ได้บอก) — รหัส Batch (digit 6) ที่ยังไม่ได้จับคู่:{' '}
           {rep.unmappedCodes.slice(0, 12).map((u) => `${u.plant ?? ''} ${u.pkg ?? ''} ${u.code} (${num(u.qty)})`).join(' · ')}
           <div className="mt-1 text-xs">แก้ได้ที่ไฟล์ <b>RFT Report ITC-SK › RFT ตั้งค่า › ชีต SAP Line</b> (เลือกไลน์ในคอลัมน์ ไลน์) แล้วกด “โหลดใหม่”</div>
         </div>

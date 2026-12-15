@@ -1,3 +1,4 @@
+import { lineOfBatch } from './batchCode';
 import { LineRegistry } from './lines';
 import type { IrLineRow, IrWhRow, SapRow } from './parse';
 
@@ -55,6 +56,15 @@ export function whLineName(lines: LineRegistry, raw: string | null, pkgText: str
   return lineName(lines, raw, pkg ? [pkg] : PKG_OF_TEXT(pkgText));
 }
 
+/** line of a WH log row: column ไลน์ผลิต, else the line code of its batch code (SRDCS002) */
+export function whLineOf(lines: LineRegistry, r: IrWhRow): string {
+  const n = whLineName(lines, r.line, r.pkgText, r.pkg);
+  if (n !== NO_LINE) return n;
+  const pkg = r.pkg ?? (/CAN/i.test(r.pkgText ?? '') ? 'Can' : /CUP/i.test(r.pkgText ?? '') ? 'Cup' : /SACHET/i.test(r.pkgText ?? '') ? 'Sachet' : 'Pouch');
+  const b = lineOfBatch(r.batch, pkg);
+  return b ? lineName(lines, b, [pkg]) : NO_LINE;
+}
+
 export function lineEvents(pd: IrLineRow[], label: IrWhRow[], load: IrWhRow[], sap: SapRow[], map: SapLineMap[], lines: LineRegistry) {
   const m = new Map(map.map((x) => [`${key(x.plant)}|${key(x.pkg)}|${key(x.code)}`, x.line]));
   const unmapped = new Map<string, { plant: string | null; pkg: string | null; code: string; qty: number }>();
@@ -62,15 +72,17 @@ export function lineEvents(pd: IrLineRow[], label: IrWhRow[], load: IrWhRow[], s
   for (const r of sap) {
     if (!r.postingDate || r.quantity === null) continue;
     const k = `${key(r.plant)}|${key(r.pkg)}|${key(r.line)}`;
-    const ln = m.get(k);
+    // the sheet "SAP Line" wins; else the batch code standard SRDCS002 (seamer / sealer → line)
+    const ln = m.get(k) || lineOfBatch(r.batch, r.pkg) || lineOfBatch(r.line, r.pkg);
     if (!ln) { const u = unmapped.get(k) ?? { plant: r.plant, pkg: r.pkg, code: String(r.line ?? ''), qty: 0 }; u.qty += r.quantity; unmapped.set(k, u); }
     prod.push({ date: r.postingDate, line: ln ? lineName(lines, ln, [r.pkg ?? 'Pouch']) : NO_LINE, plant: r.plant, pkg: r.pkg, shift: r.shift ?? null, qty: r.quantity });
   }
   const ir = (rows: IrLineRow[]): Ev[] => rows.filter((r) => r.nrft === 'Y' && r.prodDate && r.nrftQty).map((r) => ({
     date: r.prodDate!, line: lineName(lines, r.line, [r.pkg ?? 'Pouch']), plant: r.plant, pkg: r.pkg, shift: r.prodShift, qty: r.nrftQty!,
   }));
+  const whLine = (r: IrWhRow) => whLineOf(lines, r);
   const wh = (rows: IrWhRow[]): Ev[] => rows.filter((r) => r.nrft === 'Y' && r.reportDate && r.rework).map((r) => ({
-    date: r.reportDate!, line: whLineName(lines, r.line, r.pkgText, r.pkg), plant: r.plant, pkg: r.pkg, shift: r.reportShift, qty: r.rework!,
+    date: r.reportDate!, line: whLine(r), plant: r.plant, pkg: r.pkg, shift: r.reportShift, qty: r.rework!,
   }));
   return { prod, pd: ir(pd), label: wh(label), load: wh(load), unmapped: [...unmapped.values()].sort((a, b) => b.qty - a.qty) };
 }
@@ -124,7 +136,7 @@ export function detailRows(pd: IrLineRow[], label: IrWhRow[], load: IrWhRow[], l
   if (src === 'pd' || src === 'all') for (const r of pd) if (r.nrft === 'Y' && r.prodDate && r.nrftQty)
     out.push({ source: 'PD', date: r.prodDate, irNo: r.irNo, line: lineName(lines, r.line, [r.pkg ?? 'Pouch']), plant: r.plant, pkg: r.pkg, shift: r.prodShift, area: r.checkpoint, problem: prob(r.problem), detail: r.detail, qty: r.nrftQty });
   const wh = (rows: IrWhRow[], s: DetailRow['source']) => { for (const r of rows) if (r.nrft === 'Y' && r.reportDate && r.rework)
-    out.push({ source: s, date: r.reportDate, irNo: r.irNo, line: whLineName(lines, r.line, r.pkgText, r.pkg), plant: r.plant, pkg: r.pkg, shift: r.reportShift, area: s, problem: prob(r.problem), detail: r.detail, qty: r.rework }); };
+    out.push({ source: s, date: r.reportDate, irNo: r.irNo, line: whLineOf(lines, r), plant: r.plant, pkg: r.pkg, shift: r.reportShift, area: s, problem: prob(r.problem), detail: r.detail, qty: r.rework }); };
   if (src === 'label' || src === 'all') wh(label, 'ปิดฉลาก');
   if (src === 'load') wh(load, 'Load');
   return out;

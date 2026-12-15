@@ -16,6 +16,7 @@ const diagnose_1 = require("./diagnose");
 const lines_1 = require("./lines");
 const mapRows_1 = require("./mapRows");
 const model_1 = require("./model");
+const batchCode_1 = require("./batchCode");
 const naming_1 = require("./naming");
 const parse_1 = require("./parse");
 const registry_1 = require("./registry");
@@ -291,6 +292,24 @@ router.get('/rft/lines-report', reportPage, (0, http_1.ah)(async (req, res) => {
     const [inputs, lines, map] = await Promise.all([cachedInputs(o.year, o.fresh), registry(), sapLineMap()]);
     const ev = (0, lineReport_1.lineEvents)(inputs.pd, inputs.label, inputs.load, inputs.sap, map, lines);
     (0, http_1.ok)(res, { ...(0, lineReport_1.buildLineReport)(ev, range(o), o.by), targets: inputs.targets, mapped: map.length, baselines: await getBaselines() });
+}));
+/** read a batch code (SRDCS002): production date, shift, plant, seamer / sealer → line for each container type (or the one of `material`) */
+router.get('/rft/batch', reportPage, (0, http_1.ah)(async (req, res) => {
+    const o = (0, http_1.parse)(zod_1.z.object({ code: zod_1.z.string().min(1).max(40), material: zod_1.z.string().max(40).optional() }), req.query);
+    const info = (0, batchCode_1.decodeBatch)(o.code);
+    if (!info)
+        throw (0, http_1.badRequest)('รหัส Batch สั้นเกินไป (ต้องมีอย่างน้อย 9 ตัว)');
+    const lines = await registry();
+    const pkgOfMat = o.material ? (0, model_1.pkgOfMaterial)(o.material) : null;
+    const pkgs = pkgOfMat ? [pkgOfMat] : ['Can', 'Cup', 'Pouch', 'Sachet'];
+    const map = await sapLineMap();
+    const byPkg = pkgs.map((pkg) => {
+        const sheet = map.find((m) => m.pkg.toUpperCase() === pkg.toUpperCase() && m.code.toUpperCase() === (info.digit6 ?? '').toUpperCase());
+        const rule = (0, batchCode_1.lineOfBatch)(info.batch, pkg);
+        const name = sheet?.line ?? rule;
+        return { pkg, line: name ? lines.resolve(name, [pkg]).line?.name ?? name : null, from: sheet ? 'SAP Line' : rule ? 'SRDCS002' : null, plantOfSheet: sheet?.plant ?? null };
+    });
+    (0, http_1.ok)(res, { ...info, pkgOfMaterial: pkgOfMat, lines: byPkg });
 }));
 router.get('/rft/pareto', reportPage, (0, http_1.ah)(async (req, res) => {
     const o = (0, http_1.parse)(lineFilter.extend({ source: zod_1.z.enum(['pd', 'label', 'load', 'all']).default('all'), group: zod_1.z.enum(['problem', 'line', 'area', 'shift', 'pkg', 'plant']).default('problem'), key: zod_1.z.string().max(300).optional() }), req.query);

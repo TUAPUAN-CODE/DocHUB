@@ -3,10 +3,12 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.NO_LINE = void 0;
 exports.lineName = lineName;
 exports.whLineName = whLineName;
+exports.whLineOf = whLineOf;
 exports.lineEvents = lineEvents;
 exports.buildLineReport = buildLineReport;
 exports.detailRows = detailRows;
 exports.pareto = pareto;
+const batchCode_1 = require("./batchCode");
 /**
  * %RFT per production line (the Power BI report has it by plant / container type only, because SAP has no line name):
  *   production of a line = SAP goods receipts whose batch code (digit 6–7, column "digit 6 (Line)") + plant + PKG is mapped to the line in
@@ -66,6 +68,15 @@ function whLineName(lines, raw, pkgText, pkg) {
     }
     return lineName(lines, raw, pkg ? [pkg] : PKG_OF_TEXT(pkgText));
 }
+/** line of a WH log row: column ไลน์ผลิต, else the line code of its batch code (SRDCS002) */
+function whLineOf(lines, r) {
+    const n = whLineName(lines, r.line, r.pkgText, r.pkg);
+    if (n !== exports.NO_LINE)
+        return n;
+    const pkg = r.pkg ?? (/CAN/i.test(r.pkgText ?? '') ? 'Can' : /CUP/i.test(r.pkgText ?? '') ? 'Cup' : /SACHET/i.test(r.pkgText ?? '') ? 'Sachet' : 'Pouch');
+    const b = (0, batchCode_1.lineOfBatch)(r.batch, pkg);
+    return b ? lineName(lines, b, [pkg]) : exports.NO_LINE;
+}
 function lineEvents(pd, label, load, sap, map, lines) {
     const m = new Map(map.map((x) => [`${key(x.plant)}|${key(x.pkg)}|${key(x.code)}`, x.line]));
     const unmapped = new Map();
@@ -74,7 +85,8 @@ function lineEvents(pd, label, load, sap, map, lines) {
         if (!r.postingDate || r.quantity === null)
             continue;
         const k = `${key(r.plant)}|${key(r.pkg)}|${key(r.line)}`;
-        const ln = m.get(k);
+        // the sheet "SAP Line" wins; else the batch code standard SRDCS002 (seamer / sealer → line)
+        const ln = m.get(k) || (0, batchCode_1.lineOfBatch)(r.batch, r.pkg) || (0, batchCode_1.lineOfBatch)(r.line, r.pkg);
         if (!ln) {
             const u = unmapped.get(k) ?? { plant: r.plant, pkg: r.pkg, code: String(r.line ?? ''), qty: 0 };
             u.qty += r.quantity;
@@ -85,8 +97,9 @@ function lineEvents(pd, label, load, sap, map, lines) {
     const ir = (rows) => rows.filter((r) => r.nrft === 'Y' && r.prodDate && r.nrftQty).map((r) => ({
         date: r.prodDate, line: lineName(lines, r.line, [r.pkg ?? 'Pouch']), plant: r.plant, pkg: r.pkg, shift: r.prodShift, qty: r.nrftQty,
     }));
+    const whLine = (r) => whLineOf(lines, r);
     const wh = (rows) => rows.filter((r) => r.nrft === 'Y' && r.reportDate && r.rework).map((r) => ({
-        date: r.reportDate, line: whLineName(lines, r.line, r.pkgText, r.pkg), plant: r.plant, pkg: r.pkg, shift: r.reportShift, qty: r.rework,
+        date: r.reportDate, line: whLine(r), plant: r.plant, pkg: r.pkg, shift: r.reportShift, qty: r.rework,
     }));
     return { prod, pd: ir(pd), label: wh(label), load: wh(load), unmapped: [...unmapped.values()].sort((a, b) => b.qty - a.qty) };
 }
@@ -147,7 +160,7 @@ function detailRows(pd, label, load, lines, src) {
     const wh = (rows, s) => {
         for (const r of rows)
             if (r.nrft === 'Y' && r.reportDate && r.rework)
-                out.push({ source: s, date: r.reportDate, irNo: r.irNo, line: whLineName(lines, r.line, r.pkgText, r.pkg), plant: r.plant, pkg: r.pkg, shift: r.reportShift, area: s, problem: prob(r.problem), detail: r.detail, qty: r.rework });
+                out.push({ source: s, date: r.reportDate, irNo: r.irNo, line: whLineOf(lines, r), plant: r.plant, pkg: r.pkg, shift: r.reportShift, area: s, problem: prob(r.problem), detail: r.detail, qty: r.rework });
     };
     if (src === 'label' || src === 'all')
         wh(label, 'ปิดฉลาก');
