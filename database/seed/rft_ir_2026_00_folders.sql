@@ -38,7 +38,6 @@ SET @m = (SELECT TOP 1 folder_id FROM Folders WHERE folder_name = N'11 พฤศ
 IF @m IS NULL BEGIN SET @m = NEWID(); INSERT INTO Folders (folder_id, folder_name, parent_id, color, icon, created_by) VALUES (@m, N'11 พฤศจิกายน', @year, N'#1552F0', N'folder', @u); END;
 SET @m = (SELECT TOP 1 folder_id FROM Folders WHERE folder_name = N'12 ธันวาคม' AND parent_id = @year AND is_deleted = 0);
 IF @m IS NULL BEGIN SET @m = NEWID(); INSERT INTO Folders (folder_id, folder_name, parent_id, color, icon, created_by) VALUES (@m, N'12 ธันวาคม', @year, N'#1552F0', N'folder', @u); END;
-DECLARE @root UNIQUEIDENTIFIER, @data UNIQUEIDENTIFIER, @top UNIQUEIDENTIFIER, @base UNIQUEIDENTIFIER, @year UNIQUEIDENTIFIER, @m UNIQUEIDENTIFIER;
 SET @root = (SELECT TOP 1 folder_id FROM Folders WHERE folder_name = N'RFT Report ITC-SK' AND parent_id IS NULL AND is_deleted = 0);
 IF @root IS NULL BEGIN SET @root = NEWID(); INSERT INTO Folders (folder_id, folder_name, parent_id, color, icon, created_by) VALUES (@root, N'RFT Report ITC-SK', NULL, N'#1552F0', N'folder', @u); END;
 SET @data = (SELECT TOP 1 folder_id FROM Folders WHERE folder_name = N'IR QC DATA' AND parent_id = @root AND is_deleted = 0);
@@ -73,7 +72,6 @@ SET @m = (SELECT TOP 1 folder_id FROM Folders WHERE folder_name = N'11 พฤศ
 IF @m IS NULL BEGIN SET @m = NEWID(); INSERT INTO Folders (folder_id, folder_name, parent_id, color, icon, created_by) VALUES (@m, N'11 พฤศจิกายน', @year, N'#1552F0', N'folder', @u); END;
 SET @m = (SELECT TOP 1 folder_id FROM Folders WHERE folder_name = N'12 ธันวาคม' AND parent_id = @year AND is_deleted = 0);
 IF @m IS NULL BEGIN SET @m = NEWID(); INSERT INTO Folders (folder_id, folder_name, parent_id, color, icon, created_by) VALUES (@m, N'12 ธันวาคม', @year, N'#1552F0', N'folder', @u); END;
-DECLARE @root UNIQUEIDENTIFIER, @data UNIQUEIDENTIFIER, @top UNIQUEIDENTIFIER, @base UNIQUEIDENTIFIER, @year UNIQUEIDENTIFIER, @m UNIQUEIDENTIFIER;
 SET @root = (SELECT TOP 1 folder_id FROM Folders WHERE folder_name = N'RFT Report ITC-SK' AND parent_id IS NULL AND is_deleted = 0);
 IF @root IS NULL BEGIN SET @root = NEWID(); INSERT INTO Folders (folder_id, folder_name, parent_id, color, icon, created_by) VALUES (@root, N'RFT Report ITC-SK', NULL, N'#1552F0', N'folder', @u); END;
 SET @data = (SELECT TOP 1 folder_id FROM Folders WHERE folder_name = N'IR QC DATA' AND parent_id = @root AND is_deleted = 0);
@@ -107,7 +105,6 @@ SET @m = (SELECT TOP 1 folder_id FROM Folders WHERE folder_name = N'11 พฤศ
 IF @m IS NULL BEGIN SET @m = NEWID(); INSERT INTO Folders (folder_id, folder_name, parent_id, color, icon, created_by) VALUES (@m, N'11 พฤศจิกายน', @year, N'#1552F0', N'folder', @u); END;
 SET @m = (SELECT TOP 1 folder_id FROM Folders WHERE folder_name = N'12 ธันวาคม' AND parent_id = @year AND is_deleted = 0);
 IF @m IS NULL BEGIN SET @m = NEWID(); INSERT INTO Folders (folder_id, folder_name, parent_id, color, icon, created_by) VALUES (@m, N'12 ธันวาคม', @year, N'#1552F0', N'folder', @u); END;
-DECLARE @root UNIQUEIDENTIFIER, @data UNIQUEIDENTIFIER, @top UNIQUEIDENTIFIER, @base UNIQUEIDENTIFIER, @year UNIQUEIDENTIFIER, @m UNIQUEIDENTIFIER;
 SET @root = (SELECT TOP 1 folder_id FROM Folders WHERE folder_name = N'RFT Report ITC-SK' AND parent_id IS NULL AND is_deleted = 0);
 IF @root IS NULL BEGIN SET @root = NEWID(); INSERT INTO Folders (folder_id, folder_name, parent_id, color, icon, created_by) VALUES (@root, N'RFT Report ITC-SK', NULL, N'#1552F0', N'folder', @u); END;
 SET @data = (SELECT TOP 1 folder_id FROM Folders WHERE folder_name = N'IR QC DATA' AND parent_id = @root AND is_deleted = 0);
