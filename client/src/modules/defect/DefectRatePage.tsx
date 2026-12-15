@@ -9,19 +9,12 @@ import { PageHeader } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
 import { toast } from '@/store/ui';
 
-/** '3' = Cup3 Appetizer (scale database) · '3wh' = Cup3 Sharejoy (typed table) · the others = typed tables */
-type Cup = '2' | '3' | '3wh' | '9' | '10' | '11';
 type Basis = 'pd' | 'readings';
 interface Day { day: string; pd: number; lnw: number; ovf: number; readings: number }
-interface Result { rows: Day[]; fileId: string | null; sheetId: string | null }
-
-const TITLE: Record<Cup, string> = { '2': 'Cup2 Sharejoy', '3wh': 'Cup3 Sharejoy', '3': 'Cup3 Appetizer', '9': 'Cup9 Appetizer', '10': 'Cup10 Nuto/Selection', '11': 'Cup11 Nuto/Selection' };
-const ORDER: Cup[] = ['2', '3wh', '3', '9', '10', '11'];
-const CUPS: { value: Cup; label: string }[] = ORDER.map((value) => ({ value, label: TITLE[value] }));
-const FILE_NAME: Record<Cup, string> = {
-  '2': 'Defect Rate (LNW, OVF) Cup2 Sharejoy', '3': '', '3wh': 'Defect Rate (LNW, OVF) Cup3 Sharejoy', '9': 'Defect Rate (LNW, OVF) Cup9 Appetizer',
-  '10': 'Defect Rate (LNW, OVF) Cup10 Nuto-Selection', '11': 'Defect Rate (LNW, OVF) Cup11 Nuto-Selection',
-};
+interface Result { rows: Day[]; fileId: string | null; sheetId: string | null; source: 'db' | 'entered' }
+interface LineOpt { line: string; label: string; source: 'db' | 'entered'; fileName: string }
+interface CustomerOpt { key: string; label: string; note: string; lines: LineOpt[] }
+interface Options { customers: CustomerOpt[]; oldCup: Record<string, { customer: string; line: string }> }
 /** the target line drawn on every chart (% of the base) */
 const BASE_LINE = 0.2;
 
@@ -35,29 +28,46 @@ const startDefault = () => { const d = new Date(); d.setDate(1); d.setMonth(d.ge
 
 /**
  * Defect Rate (LNW, OVF) in one dashboard (switch buttons), line chart + table, with the Base Line 0.2% on the chart:
- *  Cup2 Sharejoy / Cup3 Sharejoy / Cup9 Appetizer / Cup10 / Cup11 Nuto/Selection = the rows typed into the sheet of that cup, added up per day;
- *  Cup3 Appetizer = the scale database only.
+ *  pick a customer (buttons), then one of its production lines (dropdown). The list comes from the server (GET /defect-rate/options):
+ *  a line = the rows typed into its sheet (file "Defect Rate (LNW, OVF) CupN"), added up per day; Appetizer + Cup3 = the scale database only.
  */
 export default function DefectRatePage() {
   const [sp, setSp] = useSearchParams();
-  const cupParam = sp.get('cup');
-  const cup: Cup = ORDER.find((c) => c === cupParam) ?? '3';
+  const [opts, setOpts] = useState<Options | null>(null);
   const [from, setFrom] = useState(startDefault());
   const [to, setTo] = useState(iso(new Date()));
   const [basis, setBasis] = useState<Basis>('readings');
   const [res, setRes] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    get<Options>('/defect-rate/options').then(setOpts).catch((e) => toast.error(apiError(e).message, 'โหลดรายชื่อลูกค้าไม่สำเร็จ'));
+  }, []);
+
+  // ?customer=soup&line=2 (an old link ?cup=2 | 3 | 3wh | 9 | 10 | 11 is turned into one)
+  const old = opts && sp.get('cup') ? opts.oldCup[sp.get('cup')!] : undefined;
+  const customer = opts?.customers.find((c) => c.key === (sp.get('customer') ?? old?.customer)) ?? opts?.customers[0];
+  const lineOpt = customer?.lines.find((l) => l.line === (sp.get('line') ?? old?.line)) ?? customer?.lines[0];
+  const line = lineOpt?.line;
+  const scale = lineOpt?.source === 'db';
+  const title = customer && lineOpt ? `${customer.label} · ${lineOpt.label}` : '';
+  const go = useCallback((c: string, l: string) => setSp((p) => { const n = new URLSearchParams(p); n.delete('cup'); n.set('customer', c); n.set('line', l); return n; }, { replace: true }), [setSp]);
+  const setCustomer = (key: string) => {
+    const c = opts?.customers.find((x) => x.key === key);
+    if (c) go(key, c.lines.some((l) => l.line === line) ? line! : c.lines[0]?.line ?? '');
+  };
+
   const load = useCallback(async () => {
+    if (!customer || !line) return;
     setBusy(true);
-    try { setRes(await get<Result>('/defect-rate', { cup, from, to })); }
+    try { setRes(await get<Result>('/defect-rate', { customer: customer.key, line, from, to })); }
     catch (e) { setRes(null); toast.error(apiError(e).message, 'ดึงข้อมูลไม่สำเร็จ'); } finally { setBusy(false); }
-  }, [cup, from, to]);
+  }, [customer?.key, line, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
 
   const rows = res?.rows ?? [];
   // only the scale database has a second base (the sampled count); typed rows have PD Quantity only
-  const useBasis: Basis = cup === '3' ? basis : 'pd';
+  const useBasis: Basis = scale ? basis : 'pd';
   const data = useMemo(() => rows.map((r) => {
     const base = useBasis === 'pd' ? r.pd : r.readings;
     const total = r.lnw + r.ovf;
@@ -76,26 +86,30 @@ export default function DefectRatePage() {
   const noBase = data.some((d) => d.base === 0);
   const th = 'border border-line p-2 text-center font-semibold text-ink';
   const fileLink = res?.fileId ? `/files/${res.fileId}${res.sheetId ? `?sheet=${res.sheetId}` : ''}` : null;
-  const setCup = (c: Cup) => setSp((p) => { const n = new URLSearchParams(p); n.set('cup', c); return n; }, { replace: true });
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       <PageHeader
         icon={<TrendingDown />}
         title="Defect Rate (LNW, OVF)"
-        subtitle={`Base Line 0.2% · ${TITLE[cup]} — LNW = ชั่งต่ำกว่าน้ำหนักบนฉลาก · OVF = ชั่งเกินน้ำหนักสูงสุด ${cup === '3' ? '(อ่านจากฐานเครื่องชั่ง)' : '(รวมรายวันจากตารางที่ QC กรอก)'}`}
-        actions={fileLink && <Link to={fileLink} className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-medium hover:bg-primary/10"><FileSpreadsheet className="h-4 w-4" />เปิดตารางกรอกข้อมูล {TITLE[cup]}</Link>}
+        subtitle={`Base Line 0.2% · ${title}${customer?.note ? ` (${customer.note})` : ''} — LNW = ชั่งต่ำกว่าน้ำหนักบนฉลาก · OVF = ชั่งเกินน้ำหนักสูงสุด ${scale ? '(อ่านจากฐานเครื่องชั่ง)' : '(รวมรายวันจากตารางที่ QC กรอก)'}`}
+        actions={fileLink && <Link to={fileLink} className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-medium hover:bg-primary/10"><FileSpreadsheet className="h-4 w-4" />เปิดตารางกรอกข้อมูล {lineOpt?.label}</Link>}
       />
       <section className="flex flex-wrap items-end gap-3 rounded-2xl border border-line bg-surface p-4">
-        <div className="max-w-full text-xs text-muted">แสดง<div className="mt-0.5 max-w-full overflow-x-auto whitespace-nowrap"><Segmented value={cup} onChange={setCup} options={CUPS} /></div></div>
+        <div className="max-w-full text-xs text-muted">ลูกค้า (Customer)<div className="mt-0.5 max-w-full overflow-x-auto whitespace-nowrap">{opts ? <Segmented value={customer?.key ?? ''} onChange={setCustomer} options={opts.customers.map((c) => ({ value: c.key, label: c.label }))} /> : <span className="inline-block h-10" />}</div></div>
+        <label className="text-xs text-muted">ไลน์ผลิต
+          <select value={line ?? ''} onChange={(e) => customer && go(customer.key, e.target.value)} disabled={!customer} className="ds-input mt-0.5 block h-10 min-w-[7.5rem] pl-3 pr-3 text-base">
+            {customer?.lines.map((l) => <option key={l.line} value={l.line}>{l.label}{l.source === 'db' ? ' (ฐานเครื่องชั่ง)' : ''}</option>)}
+          </select>
+        </label>
         <label className="text-xs text-muted">ตั้งแต่<TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-0.5 block text-base" /></label>
         <label className="text-xs text-muted">ถึง<TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-0.5 block text-base" /></label>
-        {cup === '3' && <div className="text-xs text-muted">คิด % จาก<div className="mt-0.5"><Segmented value={basis} onChange={setBasis} options={[{ value: 'readings', label: 'จำนวนที่สุ่ม' }, { value: 'pd', label: 'PD Quantity' }]} /></div></div>}
+        {scale && <div className="text-xs text-muted">คิด % จาก<div className="mt-0.5"><Segmented value={basis} onChange={setBasis} options={[{ value: 'readings', label: 'จำนวนที่สุ่ม' }, { value: 'pd', label: 'PD Quantity' }]} /></div></div>}
         <Button loading={busy} onClick={() => void load()}>ดึงข้อมูล</Button>
       </section>
 
       <section className="rounded-2xl border border-line bg-surface p-3">
-        <div className="mb-1 text-sm font-medium">{TITLE[cup]} · Defect Rate รายวัน (% ของ {baseName})</div>
+        <div className="mb-1 text-sm font-medium">{title} · Defect Rate รายวัน (% ของ {baseName})</div>
         <div className="h-80 w-full">
           <ResponsiveContainer>
             <LineChart data={chart} margin={{ top: 10, right: 16, bottom: 0, left: -6 }}>
@@ -111,7 +125,7 @@ export default function DefectRatePage() {
             </LineChart>
           </ResponsiveContainer>
         </div>
-        {noBase && <div className="mt-1 text-xs text-amber-700">บางวันไม่มี {baseName} จึงไม่มีจุดของวันนั้นในกราฟ{cup === '3' ? ' — เลือก "จำนวนที่สุ่ม" เพื่อดูครบทุกวัน' : ' — กรอก PD Quantity ของวันนั้นให้ครบ'}</div>}
+        {noBase && <div className="mt-1 text-xs text-amber-700">บางวันไม่มี {baseName} จึงไม่มีจุดของวันนั้นในกราฟ{scale ? ' — เลือก "จำนวนที่สุ่ม" เพื่อดูครบทุกวัน' : ' — กรอก PD Quantity ของวันนั้นให้ครบ'}</div>}
       </section>
 
       <div className="overflow-x-auto rounded-xl border border-line bg-surface">
@@ -153,13 +167,13 @@ export default function DefectRatePage() {
                 </tr>
               );
             })}
-            {!data.length && <tr><td colSpan={10} className="p-4 text-center text-muted">{busy ? 'กำลังโหลด…' : cup === '3' ? 'ไม่พบข้อมูลในช่วงนี้' : `ไม่พบข้อมูลในช่วงนี้ — กรอกข้อมูลในไฟล์ ${FILE_NAME[cup]}`}</td></tr>}
+            {!data.length && <tr><td colSpan={10} className="p-4 text-center text-muted">{busy || !opts ? 'กำลังโหลด…' : scale ? 'ไม่พบข้อมูลในช่วงนี้' : `ไม่พบข้อมูลในช่วงนี้ — กรอกข้อมูลในไฟล์ ${lineOpt?.fileName ?? ''}`}</td></tr>}
           </tbody>
         </table>
       </div>
       <p className="text-xs text-muted">
         Total Defect = LNW + OVF · %LNW = LNW ÷ {baseName} · %Over NW = OVF ÷ {baseName} · %Defect rate = Total Defect ÷ {baseName} · PPM = Total Defect ÷ {baseName} × 1,000,000 · เส้นประสีน้ำเงิน = Base Line 0.2% (%Defect rate ที่เกินเส้นแสดงเป็นสีแดง) · แถวสีเหลือง = วันล่าสุด · ลูกศร = เทียบ %Defect rate กับวันก่อนหน้า
-        {cup === '3' ? ' · ข้อมูลจากฐานเครื่องชั่งเท่านั้น (ไม่รวมตารางที่ QC กรอก — ดูได้ที่ Cup3 Sharejoy) · PD Quantity จากฐานนับครั้งเดียวในวันที่ใบสั่งผลิตถูกชั่งเป็นครั้งแรก' : ' · รวมทุกแถวของวันเดียวกัน (ทุกลูกค้า/Code/กะ)'}
+        {scale ? ' · ข้อมูลจากฐานเครื่องชั่งเท่านั้น (ไม่รวมตาราง Cup3 ที่ QC กรอก) · PD Quantity จากฐานนับครั้งเดียวในวันที่ใบสั่งผลิตถูกชั่งเป็นครั้งแรก' : ' · รวมทุกแถวของวันเดียวกันในตารางของไลน์นี้ (ทุก Code/กะ)'}
       </p>
     </div>
   );

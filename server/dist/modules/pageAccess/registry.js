@@ -19,7 +19,7 @@ exports.PAGES = [
     { key: 'rftCheck', label: 'ตรวจข้อมูล RFT', kind: 'page', defaults: BUILDERS, floor: 'master', notInNav: true, hint: 'เปิดจากแอป ตรวจข้อมูล RFT ในหน้า Application — บอกว่าไฟล์/ชีต/คอลัมน์/ไลน์ไหนมีปัญหา' },
     { key: 'rftReport', label: 'RFT Report ITC-SK', kind: 'page', defaults: BUILDERS, floor: 'master', notInNav: true, hint: 'หน้ารายงาน %RFT (Can/Cup/Pouch/Spout/Sachet, PF1-2, WH, ITC-SK, รายวัน) และโหมด Present' },
     { key: 'netweightQc', label: 'Netweight QC', kind: 'page', defaults: BUILDERS, floor: 'master', notInNav: true, hint: 'ค่า Netweight ที่ QC ชั่ง พร้อม Line / ลูกค้า / Code ผลิต (อ่านจากฐานเครื่องชั่ง, อ่านอย่างเดียว)' },
-    { key: 'defectRate', label: 'Defect Rate (LNW, OVF)', kind: 'page', defaults: BUILDERS, floor: 'master', notInNav: true, hint: 'กราฟเส้น + ตาราง LNW / Over NW / Total Defect ของ Cup2 Sharejoy / Cup3 Sharejoy / Cup3 Appetizer / Cup9 Appetizer / Cup10, Cup11 Nuto/Selection (สลับดูได้) พร้อมเส้น Base Line 0.2% — Cup3 Appetizer อ่านจากฐานเครื่องชั่ง ที่เหลือจากตารางที่กรอก' },
+    { key: 'defectRate', label: 'Defect Rate (LNW, OVF)', kind: 'page', defaults: BUILDERS, floor: 'master', notInNav: true, hint: 'กราฟเส้น + ตาราง LNW / Over NW / Total Defect แยกตามลูกค้า (Soup Cup / Appetizer / Selection / Greenies / Nutro / Trio) และไลน์ผลิต Cup1–Cup11 พร้อมเส้น Base Line 0.2% — Appetizer Cup3 อ่านจากฐานเครื่องชั่ง ที่เหลือจากตารางที่กรอก' },
     { key: 'search', label: 'Search', kind: 'page', defaults: ALL },
     { key: 'dashboards', label: 'แดชบอร์ด', kind: 'page', defaults: ALL, notInNav: true, hint: 'แดชบอร์ดแต่ละอันเป็นแอปในหน้า Application' },
     { key: 'guide', label: 'คู่มือ', kind: 'page', defaults: ALL },

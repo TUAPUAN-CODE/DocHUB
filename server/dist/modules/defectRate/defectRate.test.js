@@ -11,11 +11,12 @@ const cellValue_1 = require("../../shared/cellValue");
 const formula_1 = require("../formula");
 const service_1 = require("../formula/service");
 const service_2 = require("./service");
-/** The columns of the seeds (Cup2: defect_rate_cup2.sql; Cup3 / Cup9: zz_defect_rate_cups_sheets.sql; Cup10 / Cup11: zz_defect_rate_cups_v3_names.sql), read back out of the SQL */
+/** The columns of the seeds (Cup2: defect_rate_cup2.sql; Cup3 / Cup9: zz_defect_rate_cups_sheets.sql; Cup10 / Cup11: zz_defect_rate_cups_v3_names.sql; Cup1, Cup4–8: zz_defect_rate_lines_v4.sql), read back out of the SQL */
 const seed = (f) => node_fs_1.default.readFileSync(node_path_1.default.resolve(__dirname, '../../../../database/seed', f), 'utf8');
 const SPLIT = seed('zz_defect_rate_cups_split.sql');
 const V3 = seed('zz_defect_rate_cups_v3_names.sql');
-const SQL = seed('defect_rate_cup2.sql') + seed('zz_defect_rate_cups_sheets.sql') + V3;
+const V4 = seed('zz_defect_rate_lines_v4.sql');
+const SQL = seed('defect_rate_cup2.sql') + seed('zz_defect_rate_cups_sheets.sql') + V3 + V4;
 const ROW = /\('([0-9a-f-]{36})', '([0-9a-f-]{36})', N'((?:[^']|'')*)', N'(\w+)', \d+, \d+, \d, (NULL|N'(?:[^']|'')*'),/g;
 const unq = (s) => s.replace(/''/g, "'");
 const allCols = [...SQL.matchAll(ROW)].map((m) => ({
@@ -50,7 +51,7 @@ function fill(sheetId, input) {
 /** What the grid shows: % columns hold the ratio like Excel (0.01445) and are displayed as 1.445% — compare the displayed numbers with the Excel's */
 const shown = (r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k.startsWith('%') && v !== null ? +(v * 100).toFixed(3) : v]));
 const NAMES = ['Date', 'ลูกค้า', 'Code SAP', 'Short Code', 'Line', 'Shift', 'PD Quantity', 'LNW', 'OVF', 'Total Defect', 'PPM', '%LNW', '%Over NW', '%Defect rate'];
-for (const [cup, c] of Object.entries(service_2.CUPS)) {
+for (const [cup, c] of Object.entries(service_2.SHEETS)) {
     (0, node_test_1.test)(`Cup${cup}: sheet has the 14 columns of the QC Excel in order, the names the dashboard reads, % columns shown as %`, () => {
         const defs = defsOf(c.sheetId);
         strict_1.default.deepEqual(defs.map((d) => d.column_name), NAMES);
@@ -74,39 +75,45 @@ for (const [cup, c] of Object.entries(service_2.CUPS)) {
         strict_1.default.deepEqual(shown(fill(c.sheetId, { pd: 5916, lnw: 6 })), { 'Total Defect': 6, PPM: 1014.2, '%LNW': 0.101, '%Over NW': 0, '%Defect rate': 0.101 });
     });
 }
-(0, node_test_1.test)('the seeds give each cup its own file "Defect Rate (LNW, OVF) CupN" in the folder, holding that cup\'s sheet', () => {
+(0, node_test_1.test)('the seeds give each line Cup1 … Cup11 its own file "Defect Rate (LNW, OVF) CupN" in the folder, holding the sheet CupN', () => {
     strict_1.default.ok(SQL.includes(service_2.FILE.id));
-    for (const c of Object.values(service_2.CUPS))
-        strict_1.default.ok(SQL.includes(`N'${c.sheetName}'`), c.sheetName);
-    strict_1.default.equal(new Set(Object.values(service_2.CUPS).map((c) => c.sheetId)).size, 5);
-    // the split seed moves the Cup3 / Cup9 sheets (same ids) into files named after the cup, and the Cup2 file gets its name back
-    strict_1.default.ok(SPLIT.includes(service_2.CUPS['3'].sheetId) && SPLIT.includes(service_2.CUPS['9'].sheetId));
-    strict_1.default.ok(SPLIT.includes(`N'${service_2.FILE.oldFileName('2')}'`));
+    strict_1.default.equal(new Set(Object.values(service_2.SHEETS).map((c) => c.sheetId)).size, 11);
+    strict_1.default.equal(new Set(Object.values(service_2.SHEETS).map((c) => c.fileId)).size, 11);
+    for (const l of service_2.LINES) {
+        strict_1.default.ok(SQL.includes(`'${service_2.SHEETS[l].sheetId}'`), l);
+        strict_1.default.ok((SQL + SPLIT).includes(`'${service_2.SHEETS[l].fileId}'`), `file of Cup${l}`);
+        strict_1.default.ok(SQL.includes(`N'${(0, service_2.sheetName)(l)}'`), l);
+    }
+    // the split seed moves the Cup3 / Cup9 sheets (same ids) into files named after the cup
+    strict_1.default.ok(SPLIT.includes(service_2.SHEETS['3'].sheetId) && SPLIT.includes(service_2.SHEETS['9'].sheetId));
     strict_1.default.ok(SPLIT.includes("N'Defect Rate (LNW, OVF) ' + @cup"));
-    for (const c of ['Cup3', 'Cup9'])
-        strict_1.default.ok(SPLIT.includes(`N'${c}'`), c);
-    strict_1.default.ok(!SPLIT.includes('DROP ') && !SPLIT.includes('DELETE '));
-    // seeds run in file-name order: the split must come after the one that created the sheets
-    strict_1.default.ok(['zz_defect_rate_cups_sheets.sql', 'zz_defect_rate_cups_split.sql'].sort()[1] === 'zz_defect_rate_cups_split.sql');
+    // v4 gives the v3 names back their plain "CupN" name, and adds the six new lines
+    for (const [l, old] of Object.entries(service_2.V3_FILE_NAME))
+        strict_1.default.ok(V4.includes(`N'${old}', N'${service_2.FILE.fileName(l)}'`), l);
+    for (const l of ['1', '4', '5', '6', '7', '8'])
+        strict_1.default.ok(V4.includes(`N'${service_2.FILE.fileName(l)}', folder_id`), l);
+    for (const t of [SPLIT, V3, V4])
+        strict_1.default.ok(!t.includes('DROP ') && !t.includes('DELETE '));
+    // seeds run in file-name order
+    const order = ['zz_defect_rate_cups_sheets.sql', 'zz_defect_rate_cups_split.sql', 'zz_defect_rate_cups_v3_names.sql', 'zz_defect_rate_lines_v4.sql'];
+    strict_1.default.deepEqual([...order].sort(), order);
 });
-(0, node_test_1.test)('six views: Cup3 Appetizer (3) reads the scale database only — no sheet; Cup3 Sharejoy (3wh) reads the typed Cup3 sheet only', () => {
-    strict_1.default.equal((0, service_2.sheetCupOf)('3'), null);
-    strict_1.default.equal((0, service_2.sheetCupOf)('3wh'), '3');
-    for (const c of ['2', '9', '10', '11'])
-        strict_1.default.equal((0, service_2.sheetCupOf)(c), c);
-    strict_1.default.deepEqual(service_2.CUP_VALUES.map((c) => service_2.LABEL[c]), ['Cup2 Sharejoy', 'Cup3 Appetizer', 'Cup3 Sharejoy', 'Cup9 Appetizer', 'Cup10 Nuto/Selection', 'Cup11 Nuto/Selection']);
-    strict_1.default.equal(service_2.FILE.fileName('3'), 'Defect Rate (LNW, OVF) Cup3 Sharejoy');
-    strict_1.default.equal(service_2.FILE.oldFileName('3'), 'Defect Rate (LNW, OVF) Cup3');
-});
-(0, node_test_1.test)('v3 seed: renames only the default file names, adds the Cup10 / Cup11 files with their sheets, runs after the split, deletes nothing', () => {
-    for (const c of ['2', '3', '9']) {
-        strict_1.default.ok(V3.includes(`'${service_2.CUPS[c].sheetId}', N'${service_2.FILE.oldFileName(c)}', N'${service_2.FILE.fileName(c)}'`), c);
-    }
-    for (const c of ['10', '11']) {
-        strict_1.default.ok(V3.includes(`N'${service_2.FILE.fileName(c)}'`), c);
-        strict_1.default.ok(V3.includes(`VALUES ('${service_2.CUPS[c].sheetId}', `) && V3.includes(`N'${service_2.CUPS[c].sheetName}', 0`), c);
-    }
-    strict_1.default.ok(!V3.includes('DROP ') && !V3.includes('DELETE '));
-    strict_1.default.ok(['zz_defect_rate_cups_split.sql', 'zz_defect_rate_cups_v3_names.sql'].sort()[1] === 'zz_defect_rate_cups_v3_names.sql');
+(0, node_test_1.test)('customers + lines: six customers, each with lines of Cup1 … Cup11; only Appetizer + Cup3 reads the scale database', () => {
+    strict_1.default.deepEqual(service_2.CUSTOMERS.map((c) => c.label), ['Soup Cup', 'Appetizer', 'Selection', 'Greenies', 'Nutro', 'Trio']);
+    for (const c of service_2.CUSTOMERS)
+        for (const l of service_2.LINES_OF[c.key])
+            strict_1.default.ok(service_2.LINES.includes(l));
+    for (const c of service_2.CUSTOMERS)
+        for (const l of service_2.LINES)
+            strict_1.default.equal(!!(0, service_2.scaleOf)(c.key, l), c.key === 'appetizer' && l === '3', `${c.key} ${l}`);
+    strict_1.default.deepEqual((0, service_2.scaleOf)('appetizer', '3'), ['Cup 3', 'Mars']);
+    const o = (0, service_2.options)();
+    strict_1.default.equal(o.customers.find((c) => c.key === 'appetizer').lines.find((x) => x.line === '3').source, 'db');
+    strict_1.default.equal(o.customers.find((c) => c.key === 'soup').lines.find((x) => x.line === '3').source, 'entered');
+    // old links: ?cup=3 was the scale database (now Appetizer Cup3), ?cup=3wh the typed Cup3 table
+    strict_1.default.deepEqual(service_2.OLD_CUP['3'], { customer: 'appetizer', line: '3' });
+    strict_1.default.deepEqual(service_2.OLD_CUP['3wh'], { customer: 'soup', line: '3' });
+    for (const v of Object.values(service_2.OLD_CUP))
+        strict_1.default.ok(service_2.LINES_OF[v.customer].includes(v.line));
 });
 //# sourceMappingURL=defectRate.test.js.map

@@ -5,13 +5,14 @@ import { test } from 'node:test';
 import { normalizeValue, toColumnDef } from '../../shared/cellValue';
 import { compileFormula, evaluate, FValue, topoOrder } from '../formula';
 import { fromF } from '../formula/service';
-import { COLS, CUP_VALUES, CUPS, FILE, LABEL, sheetCupOf } from './service';
+import { COLS, CUSTOMERS, FILE, LINES, LINES_OF, OLD_CUP, options, scaleOf, sheetName, SHEETS, V3_FILE_NAME } from './service';
 
-/** The columns of the seeds (Cup2: defect_rate_cup2.sql; Cup3 / Cup9: zz_defect_rate_cups_sheets.sql; Cup10 / Cup11: zz_defect_rate_cups_v3_names.sql), read back out of the SQL */
+/** The columns of the seeds (Cup2: defect_rate_cup2.sql; Cup3 / Cup9: zz_defect_rate_cups_sheets.sql; Cup10 / Cup11: zz_defect_rate_cups_v3_names.sql; Cup1, Cup4–8: zz_defect_rate_lines_v4.sql), read back out of the SQL */
 const seed = (f: string) => fs.readFileSync(path.resolve(__dirname, '../../../../database/seed', f), 'utf8');
 const SPLIT = seed('zz_defect_rate_cups_split.sql');
 const V3 = seed('zz_defect_rate_cups_v3_names.sql');
-const SQL = seed('defect_rate_cup2.sql') + seed('zz_defect_rate_cups_sheets.sql') + V3;
+const V4 = seed('zz_defect_rate_lines_v4.sql');
+const SQL = seed('defect_rate_cup2.sql') + seed('zz_defect_rate_cups_sheets.sql') + V3 + V4;
 const ROW = /\('([0-9a-f-]{36})', '([0-9a-f-]{36})', N'((?:[^']|'')*)', N'(\w+)', \d+, \d+, \d, (NULL|N'(?:[^']|'')*'),/g;
 const unq = (s: string) => s.replace(/''/g, "'");
 const allCols = [...SQL.matchAll(ROW)].map((m) => ({
@@ -46,7 +47,7 @@ const shown = (r: Record<string, number | null>) => Object.fromEntries(Object.en
 
 const NAMES = ['Date', 'ลูกค้า', 'Code SAP', 'Short Code', 'Line', 'Shift', 'PD Quantity', 'LNW', 'OVF', 'Total Defect', 'PPM', '%LNW', '%Over NW', '%Defect rate'];
 
-for (const [cup, c] of Object.entries(CUPS)) {
+for (const [cup, c] of Object.entries(SHEETS)) {
   test(`Cup${cup}: sheet has the 14 columns of the QC Excel in order, the names the dashboard reads, % columns shown as %`, () => {
     const defs = defsOf(c.sheetId);
     assert.deepEqual(defs.map((d) => d.column_name), NAMES);
@@ -71,37 +72,37 @@ for (const [cup, c] of Object.entries(CUPS)) {
   });
 }
 
-test('the seeds give each cup its own file "Defect Rate (LNW, OVF) CupN" in the folder, holding that cup\'s sheet', () => {
+test('the seeds give each line Cup1 … Cup11 its own file "Defect Rate (LNW, OVF) CupN" in the folder, holding the sheet CupN', () => {
   assert.ok(SQL.includes(FILE.id));
-  for (const c of Object.values(CUPS)) assert.ok(SQL.includes(`N'${c.sheetName}'`), c.sheetName);
-  assert.equal(new Set(Object.values(CUPS).map((c) => c.sheetId)).size, 5);
-  // the split seed moves the Cup3 / Cup9 sheets (same ids) into files named after the cup, and the Cup2 file gets its name back
-  assert.ok(SPLIT.includes(CUPS['3'].sheetId) && SPLIT.includes(CUPS['9'].sheetId));
-  assert.ok(SPLIT.includes(`N'${FILE.oldFileName('2')}'`));
+  assert.equal(new Set(Object.values(SHEETS).map((c) => c.sheetId)).size, 11);
+  assert.equal(new Set(Object.values(SHEETS).map((c) => c.fileId)).size, 11);
+  for (const l of LINES) {
+    assert.ok(SQL.includes(`'${SHEETS[l].sheetId}'`), l);
+    assert.ok((SQL + SPLIT).includes(`'${SHEETS[l].fileId}'`), `file of Cup${l}`);
+    assert.ok(SQL.includes(`N'${sheetName(l)}'`), l);
+  }
+  // the split seed moves the Cup3 / Cup9 sheets (same ids) into files named after the cup
+  assert.ok(SPLIT.includes(SHEETS['3'].sheetId) && SPLIT.includes(SHEETS['9'].sheetId));
   assert.ok(SPLIT.includes("N'Defect Rate (LNW, OVF) ' + @cup"));
-  for (const c of ['Cup3', 'Cup9']) assert.ok(SPLIT.includes(`N'${c}'`), c);
-  assert.ok(!SPLIT.includes('DROP ') && !SPLIT.includes('DELETE '));
-  // seeds run in file-name order: the split must come after the one that created the sheets
-  assert.ok(['zz_defect_rate_cups_sheets.sql', 'zz_defect_rate_cups_split.sql'].sort()[1] === 'zz_defect_rate_cups_split.sql');
+  // v4 gives the v3 names back their plain "CupN" name, and adds the six new lines
+  for (const [l, old] of Object.entries(V3_FILE_NAME)) assert.ok(V4.includes(`N'${old}', N'${FILE.fileName(l as never)}'`), l);
+  for (const l of ['1', '4', '5', '6', '7', '8'] as const) assert.ok(V4.includes(`N'${FILE.fileName(l)}', folder_id`), l);
+  for (const t of [SPLIT, V3, V4]) assert.ok(!t.includes('DROP ') && !t.includes('DELETE '));
+  // seeds run in file-name order
+  const order = ['zz_defect_rate_cups_sheets.sql', 'zz_defect_rate_cups_split.sql', 'zz_defect_rate_cups_v3_names.sql', 'zz_defect_rate_lines_v4.sql'];
+  assert.deepEqual([...order].sort(), order);
 });
 
-test('six views: Cup3 Appetizer (3) reads the scale database only — no sheet; Cup3 Sharejoy (3wh) reads the typed Cup3 sheet only', () => {
-  assert.equal(sheetCupOf('3'), null);
-  assert.equal(sheetCupOf('3wh'), '3');
-  for (const c of ['2', '9', '10', '11'] as const) assert.equal(sheetCupOf(c), c);
-  assert.deepEqual(CUP_VALUES.map((c) => LABEL[c]), ['Cup2 Sharejoy', 'Cup3 Appetizer', 'Cup3 Sharejoy', 'Cup9 Appetizer', 'Cup10 Nuto/Selection', 'Cup11 Nuto/Selection']);
-  assert.equal(FILE.fileName('3'), 'Defect Rate (LNW, OVF) Cup3 Sharejoy');
-  assert.equal(FILE.oldFileName('3'), 'Defect Rate (LNW, OVF) Cup3');
-});
-
-test('v3 seed: renames only the default file names, adds the Cup10 / Cup11 files with their sheets, runs after the split, deletes nothing', () => {
-  for (const c of ['2', '3', '9'] as const) {
-    assert.ok(V3.includes(`'${CUPS[c].sheetId}', N'${FILE.oldFileName(c)}', N'${FILE.fileName(c)}'`), c);
-  }
-  for (const c of ['10', '11'] as const) {
-    assert.ok(V3.includes(`N'${FILE.fileName(c)}'`), c);
-    assert.ok(V3.includes(`VALUES ('${CUPS[c].sheetId}', `) && V3.includes(`N'${CUPS[c].sheetName}', 0`), c);
-  }
-  assert.ok(!V3.includes('DROP ') && !V3.includes('DELETE '));
-  assert.ok(['zz_defect_rate_cups_split.sql', 'zz_defect_rate_cups_v3_names.sql'].sort()[1] === 'zz_defect_rate_cups_v3_names.sql');
+test('customers + lines: six customers, each with lines of Cup1 … Cup11; only Appetizer + Cup3 reads the scale database', () => {
+  assert.deepEqual(CUSTOMERS.map((c) => c.label), ['Soup Cup', 'Appetizer', 'Selection', 'Greenies', 'Nutro', 'Trio']);
+  for (const c of CUSTOMERS) for (const l of LINES_OF[c.key]) assert.ok(LINES.includes(l));
+  for (const c of CUSTOMERS) for (const l of LINES) assert.equal(!!scaleOf(c.key, l), c.key === 'appetizer' && l === '3', `${c.key} ${l}`);
+  assert.deepEqual(scaleOf('appetizer', '3'), ['Cup 3', 'Mars']);
+  const o = options();
+  assert.equal(o.customers.find((c) => c.key === 'appetizer')!.lines.find((x) => x.line === '3')!.source, 'db');
+  assert.equal(o.customers.find((c) => c.key === 'soup')!.lines.find((x) => x.line === '3')!.source, 'entered');
+  // old links: ?cup=3 was the scale database (now Appetizer Cup3), ?cup=3wh the typed Cup3 table
+  assert.deepEqual(OLD_CUP['3'], { customer: 'appetizer', line: '3' });
+  assert.deepEqual(OLD_CUP['3wh'], { customer: 'soup', line: '3' });
+  for (const v of Object.values(OLD_CUP)) assert.ok(LINES_OF[v.customer].includes(v.line));
 });

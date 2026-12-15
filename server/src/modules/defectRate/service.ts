@@ -3,56 +3,81 @@ import { badRequest } from '../../shared/http';
 import { defectByDay, enabled as scaleDbEnabled } from '../netweight/service';
 
 /**
- * Defect Rate (LNW, OVF) dashboards. Six views:
- *   '2'   Cup2 Sharejoy         — rows typed into the sheet Cup2 of the file "Defect Rate (LNW, OVF) Cup2 Sharejoy"
- *   '3wh' Cup3 Sharejoy         — rows typed into the sheet Cup3 of the file "Defect Rate (LNW, OVF) Cup3 Sharejoy" only (never the scale database)
- *   '3'   Cup3 Appetizer        — the scale database only (netweight), never the typed table
- *   '9'   Cup9 Appetizer        — rows typed into the sheet Cup9
- *   '10'  Cup10 Nuto/Selection  — rows typed into the sheet Cup10
- *   '11'  Cup11 Nuto/Selection  — rows typed into the sheet Cup11
- * (the URL values stay '3' / '3wh' as before, so saved links keep working)
- * Typed rows of the same day are added together.
+ * Defect Rate (LNW, OVF) dashboard: pick a customer, then one of its production lines (Cup1 … Cup11).
+ *   customers: Soup Cup (Sharejoy, Spread, Warw) · Appetizer · Selection · Greenies · Nutro · Trio
+ *   data of a line = the rows typed into the sheet CupN of the file "Defect Rate (LNW, OVF) CupN" (one file per line), added up per day;
+ *   one exception, SCALE_DB: Appetizer + Cup3 reads the scale database (netweight) only, never the typed table.
+ * Which lines a customer has is LINES_OF below (for now every customer has every line — the owner will say later which line belongs to whom;
+ * change it here only: the page reads it from GET /api/defect-rate/options).
  *   Total defect = LNW + OVF · %LNW = LNW / PD · %Over NW = OVF / PD · %Defect rate = Total / PD · PPM = Total / PD × 1,000,000
  * A sheet is found by its seeded id, or — when the seed was skipped because a file of that name already existed — by file name + sheet name.
  */
-export const CUP_VALUES = ['2', '3', '3wh', '9', '10', '11'] as const;
-export type Cup = (typeof CUP_VALUES)[number];
-/** the cups that have a data-entry sheet */
-export type SheetCup = '2' | '3' | '9' | '10' | '11';
-export const sheetCupOf = (cup: Cup): SheetCup | null => (cup === '3' ? null : cup === '3wh' ? '3' : cup);
-/** the name shown on the dashboard */
-export const LABEL: Record<Cup, string> = { '2': 'Cup2 Sharejoy', '3wh': 'Cup3 Sharejoy', '3': 'Cup3 Appetizer', '9': 'Cup9 Appetizer', '10': 'Cup10 Nuto/Selection', '11': 'Cup11 Nuto/Selection' };
+export const LINES = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'] as const;
+export type Line = (typeof LINES)[number];
+export const CUSTOMERS = [
+  { key: 'soup', label: 'Soup Cup', note: 'Sharejoy, Spread, Warw' },
+  { key: 'appetizer', label: 'Appetizer', note: '' },
+  { key: 'selection', label: 'Selection', note: '' },
+  { key: 'greenies', label: 'Greenies', note: '' },
+  { key: 'nutro', label: 'Nutro', note: '' },
+  { key: 'trio', label: 'Trio', note: '' },
+] as const;
+export type Customer = (typeof CUSTOMERS)[number]['key'];
+export const CUSTOMER_KEYS = CUSTOMERS.map((c) => c.key) as [Customer, ...Customer[]];
+/** the lines of each customer (in the order of the dropdown) */
+export const LINES_OF: Record<Customer, readonly Line[]> = {
+  soup: LINES, appetizer: LINES, selection: LINES, greenies: LINES, nutro: LINES, trio: LINES,
+};
+/** customer + line read from the scale database: [line on the scale database, customer name prefix there] */
+export const SCALE_DB: Partial<Record<Customer, Partial<Record<Line, [string, string]>>>> = { appetizer: { '3': ['Cup 3', 'Mars'] } };
+export const scaleOf = (c: Customer, l: Line) => SCALE_DB[c]?.[l] ?? null;
+
+/** the links of the old dashboard (?cup=2 | 3 | 3wh | 9 | 10 | 11) */
+export const OLD_CUP: Record<string, { customer: Customer; line: Line }> = {
+  '2': { customer: 'soup', line: '2' }, '3wh': { customer: 'soup', line: '3' }, '3': { customer: 'appetizer', line: '3' },
+  '9': { customer: 'appetizer', line: '9' }, '10': { customer: 'soup', line: '10' }, '11': { customer: 'soup', line: '11' },
+};
+
 /**
- * one file per cup in the folder "Defect Rate (LNW, OVF)": "Defect Rate (LNW, OVF) Cup2 Sharejoy" / "… Cup3 Sharejoy" / "… Cup9 Appetizer" /
- * "… Cup10 Nuto-Selection" / "… Cup11 Nuto-Selection" (zz_defect_rate_cups_v3_names.sql). Older names are still recognised: "… CupN" (before v3) and
- * "Defect Rate (LNW, OVF)" (before zz_defect_rate_cups_split.sql the sheets shared one file)
+ * one file per line in the folder "Defect Rate (LNW, OVF)": "Defect Rate (LNW, OVF) CupN" (zz_defect_rate_lines_v4.sql).
+ * Older names are still recognised: "… Cup2 Sharejoy" etc. (zz_defect_rate_cups_v3_names.sql) and "Defect Rate (LNW, OVF)" (the sheets once shared one file)
  */
 export const FILE = {
   id: '5d0c6f0e-2c7a-4b7e-9f3a-c2a0d3e1b201', folder: 'Defect Rate (LNW, OVF)', oneFileName: 'Defect Rate (LNW, OVF)',
-  fileName: (cup: SheetCup) => `Defect Rate (LNW, OVF) Cup${cup} ${CUPS[cup].product}`,
-  oldFileName: (cup: SheetCup) => `Defect Rate (LNW, OVF) Cup${cup}`,
+  fileName: (line: Line) => `Defect Rate (LNW, OVF) Cup${line}`,
 };
-export const CUPS: Record<SheetCup, { sheetId: string; sheetName: string; product: string }> = {
-  '2': { sheetId: '5d0c6f0e-2c7a-4b7e-9f3a-c2a0d3e1b202', sheetName: 'Cup2', product: 'Sharejoy' },
-  '3': { sheetId: '2cf9edfa-3a09-57a3-895b-0e5a8fd5e624', sheetName: 'Cup3', product: 'Sharejoy' },
-  '9': { sheetId: '7ca98ae7-f60b-5240-8dd6-09c30c7cc86f', sheetName: 'Cup9', product: 'Appetizer' },
-  '10': { sheetId: 'e1f93e17-e9ee-58bb-a36c-138602a595d2', sheetName: 'Cup10', product: 'Nuto-Selection' },
-  '11': { sheetId: '1079f3ae-f096-585d-a324-69608873d2b7', sheetName: 'Cup11', product: 'Nuto-Selection' },
+/** names the v3 seed gave (only these lines had one) */
+export const V3_FILE_NAME: Partial<Record<Line, string>> = {
+  '2': 'Defect Rate (LNW, OVF) Cup2 Sharejoy', '3': 'Defect Rate (LNW, OVF) Cup3 Sharejoy', '9': 'Defect Rate (LNW, OVF) Cup9 Appetizer',
+  '10': 'Defect Rate (LNW, OVF) Cup10 Nuto-Selection', '11': 'Defect Rate (LNW, OVF) Cup11 Nuto-Selection',
 };
+export const SHEETS: Record<Line, { sheetId: string; fileId: string }> = {
+  '1': { fileId: '008c0703-cd72-5d7a-a79a-c6ddf3b95792', sheetId: '4d70fe6b-ebc5-586a-8fc8-9eb719ad55e5' },
+  '2': { fileId: '5d0c6f0e-2c7a-4b7e-9f3a-c2a0d3e1b201', sheetId: '5d0c6f0e-2c7a-4b7e-9f3a-c2a0d3e1b202' },
+  '3': { fileId: '4328b8c3-1ac2-568f-9958-e0cc2a8b6685', sheetId: '2cf9edfa-3a09-57a3-895b-0e5a8fd5e624' },
+  '4': { fileId: '840cf0cd-1fe8-5d3b-bbf5-1fb69149c42b', sheetId: 'b32b6c83-1304-52b3-9a6e-694772012717' },
+  '5': { fileId: 'b13a30df-66cc-5640-b64b-483d10d8d286', sheetId: 'ff3300e1-cf67-57ad-80e6-003012a3c770' },
+  '6': { fileId: '96621111-c159-5a82-9fca-cb1622470c0b', sheetId: '25883b2a-111e-543d-94c5-23e89a0ad943' },
+  '7': { fileId: '5e84eefe-e46f-5dec-9203-7594fb2da49a', sheetId: 'adb98d39-4a45-5578-89ab-2ac148d485b9' },
+  '8': { fileId: 'f7231216-20ac-58e4-b430-a9be030746e6', sheetId: '5cb2b368-6e19-54fe-854d-5c2b3a814636' },
+  '9': { fileId: '3e6d6487-79e1-5b17-a621-c19ed0f16bf8', sheetId: '7ca98ae7-f60b-5240-8dd6-09c30c7cc86f' },
+  '10': { fileId: '2839b24f-85d8-51a2-9c40-04a954ed6597', sheetId: 'e1f93e17-e9ee-58bb-a36c-138602a595d2' },
+  '11': { fileId: 'ece1b4f9-ea34-5bfa-8928-b394850ffecc', sheetId: '1079f3ae-f096-585d-a324-69608873d2b7' },
+};
+export const sheetName = (line: Line) => `Cup${line}`;
 export const COLS = { date: 'Date', pd: 'PD Quantity', lnw: 'LNW', ovf: 'OVF' };
 
 /** one day; readings = the base of "% of the sampled count" (scale database: the readings; typed rows: the PD Quantity) */
 export interface DefectDay { day: string; pd: number; lnw: number; ovf: number; readings: number; src: 'db' | 'entered' }
-export interface DefectResult { cup: Cup; fileId: string | null; sheetId: string | null; rows: DefectDay[] }
+export interface DefectResult { customer: Customer; line: Line; source: 'db' | 'entered'; fileId: string | null; sheetId: string | null; rows: DefectDay[] }
 
-export async function cupSheet(cup: SheetCup): Promise<{ sheetId: string; fileId: string } | null> {
-  const c = CUPS[cup];
+export async function lineSheet(line: Line): Promise<{ sheetId: string; fileId: string } | null> {
   const r = await q1(
     `SELECT TOP 1 s.sheet_id, s.file_id FROM Sheets s JOIN Files f ON f.file_id = s.file_id
      WHERE f.is_deleted = 0 AND s.is_deleted = 0
        AND (s.sheet_id = @sid OR (f.file_name IN (@f1, @f2, @f3) AND s.sheet_name = @s))
      ORDER BY CASE WHEN s.sheet_id = @sid THEN 0 ELSE 1 END, f.created_at`,
-    { sid: T.uuid(c.sheetId), f1: FILE.fileName(cup), f2: FILE.oldFileName(cup), f3: FILE.oneFileName, s: c.sheetName },
+    { sid: T.uuid(SHEETS[line].sheetId), f1: FILE.fileName(line), f2: V3_FILE_NAME[line] ?? FILE.fileName(line), f3: FILE.oneFileName, s: sheetName(line) },
   );
   return r ? { sheetId: String(r.sheet_id).toLowerCase(), fileId: String(r.file_id).toLowerCase() } : null;
 }
@@ -60,8 +85,8 @@ export async function cupSheet(cup: SheetCup): Promise<{ sheetId: string; fileId
 const addDay = (s: string) => new Date(Date.parse(`${s}T00:00:00Z`) + 86_400_000);
 
 /** the rows typed into the sheet, added up per day (null: the sheet or one of its four columns is not there) */
-export async function enteredByDay(cup: SheetCup, from: string, to: string): Promise<{ fileId: string; sheetId: string; rows: { day: string; pd: number; lnw: number; ovf: number }[] } | null> {
-  const sheet = await cupSheet(cup);
+export async function enteredByDay(line: Line, from: string, to: string): Promise<{ fileId: string; sheetId: string; rows: { day: string; pd: number; lnw: number; ovf: number }[] } | null> {
+  const sheet = await lineSheet(line);
   if (!sheet) return null;
   const { sheetId, fileId } = sheet;
   const cols = await q(`SELECT column_id, column_name FROM Columns WHERE sheet_id = @s AND is_deleted = 0`, { s: T.uuid(sheetId) });
@@ -90,15 +115,22 @@ export async function enteredByDay(cup: SheetCup, from: string, to: string): Pro
   return { fileId, sheetId, rows: rows.map((x: any) => ({ day: String(x.day), pd: Number(x.pd), lnw: Number(x.lnw), ovf: Number(x.ovf) })) };
 }
 
-export async function defectRate(cup: Cup, from: string, to: string): Promise<DefectResult> {
-  const sc = sheetCupOf(cup);
-  if (!sc) {
-    // Cup3 Appetizer: the scale database only
+export async function defectRate(customer: Customer, line: Line, from: string, to: string): Promise<DefectResult> {
+  const scale = scaleOf(customer, line);
+  if (scale) {
     if (!scaleDbEnabled()) throw badRequest('ยังไม่ได้ตั้งค่าฐานเครื่องชั่ง — ติดต่อผู้ดูแลระบบ');
-    const rows = await defectByDay(from, to, 'Cup 3', 'Mars');
-    return { cup, fileId: null, sheetId: null, rows: rows.map((x) => ({ ...x, src: 'db' as const })) };
+    const rows = await defectByDay(from, to, scale[0], scale[1]);
+    return { customer, line, source: 'db', fileId: null, sheetId: null, rows: rows.map((x) => ({ ...x, src: 'db' as const })) };
   }
-  const entered = await enteredByDay(sc, from, to);
-  if (!entered) throw badRequest(`ไม่พบชีต Cup${sc} ในไฟล์ "${FILE.fileName(sc)}" (${LABEL[cup]}) หรือคอลัมน์ Date / PD Quantity / LNW / OVF ถูกลบ — ตรวจในหน้าไฟล์ทั้งหมด`);
-  return { cup, fileId: entered.fileId, sheetId: entered.sheetId, rows: entered.rows.map((x) => ({ ...x, readings: x.pd, src: 'entered' as const })) };
+  const entered = await enteredByDay(line, from, to);
+  if (!entered) throw badRequest(`ไม่พบชีต ${sheetName(line)} ในไฟล์ "${FILE.fileName(line)}" หรือคอลัมน์ Date / PD Quantity / LNW / OVF ถูกลบ — ตรวจในหน้าไฟล์ทั้งหมด`);
+  return { customer, line, source: 'entered', fileId: entered.fileId, sheetId: entered.sheetId, rows: entered.rows.map((x) => ({ ...x, readings: x.pd, src: 'entered' as const })) };
 }
+
+/** what the page shows: the customers with their lines, which ones read the scale database, and the old ?cup= links */
+export const options = () => ({
+  customers: CUSTOMERS.map((c) => ({
+    ...c, lines: LINES_OF[c.key].map((l) => ({ line: l, label: `Cup${l}`, source: scaleOf(c.key, l) ? 'db' : 'entered', fileName: FILE.fileName(l) })),
+  })),
+  oldCup: OLD_CUP,
+});
