@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Maximize2, Pause, Play } from 'lucide-react';
+import { AlertTriangle, Maximize2, Pause, Play, RefreshCw } from 'lucide-react';
+import { Page } from '@/components/layout/AppShell';
 import { apiError } from '@/api/client';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Inputs';
 import { PageHeader } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
-import { toast } from '@/store/ui';
 import { Pareto, Point, ProdSource, reportApi, RftReport, RftSources } from './api';
 import RftLinesView from './RftLinesView';
 
@@ -189,17 +189,30 @@ export default function RftReportPage() {
   const [rep, setRep] = useState<RftReport | null>(null);
   const [srcs, setSrcs] = useState<RftSources | null>(null);
   const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
   const [playing, setPlaying] = useState(true);
+  // the page opened on the current month but it has no production yet: it moved to the last month that has (shown in a note)
+  const [movedFrom, setMovedFrom] = useState<number | null>(null);
 
   const set = (k: string, v: string) => { const n = new URLSearchParams(sp); n.set(k, v); setSp(n, { replace: true }); };
 
   useEffect(() => {
     let live = true;
-    setLoading(true);
-    reportApi.report(year, month, source).then((r) => live && setRep(r)).catch((e) => toast.error(apiError(e).message)).finally(() => live && setLoading(false));
+    setLoading(true); setErr(null);
+    reportApi.report(year, month, source).then((r) => {
+      if (!live) return;
+      setRep(r);
+      const last = r.latestMonth?.[source] ?? null;
+      if (monthParam === null && month && last && last < month && year === now.getFullYear()) {
+        setMovedFrom(month);
+        const n = new URLSearchParams(sp); n.set('m', String(last)); setSp(n, { replace: true });
+      }
+    }).catch((e) => { if (live) setErr(apiError(e).message); }).finally(() => live && setLoading(false));
     reportApi.sources(year).then((r) => live && setSrcs(r)).catch(() => undefined);
     return () => { live = false; };
-  }, [year, month, source]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [year, month, source, retry]);
 
   // Present: slides rotate every 12 s; a daily page needs a month so it is shown only then
   const slides = useMemo(() => PAGES.filter((p) => (p.kind !== 'daily' || month) && p.kind !== 'lines'), [month]);
@@ -217,11 +230,27 @@ export default function RftReportPage() {
   const controls = (
     <div className="flex flex-wrap items-end gap-2">
       <label className="text-xs text-muted">ปี<Select value={year} onChange={(e) => set('y', e.target.value)} className="mt-0.5 block text-base">{years.map((y) => <option key={y} value={y}>{y}</option>)}</Select></label>
-      <label className="text-xs text-muted">เดือน<Select value={month ?? 0} onChange={(e) => set('m', e.target.value)} className="mt-0.5 block text-base"><option value={0}>ทั้งปี</option>{MONTHS.map((n, i) => <option key={n} value={i + 1}>{n}</option>)}</Select></label>
+      <label className="text-xs text-muted">เดือน<Select value={month ?? 0} onChange={(e) => { setMovedFrom(null); set('m', e.target.value); }} className="mt-0.5 block text-base"><option value={0}>ทั้งปี</option>{MONTHS.map((n, i) => <option key={n} value={i + 1}>{n}</option>)}</Select></label>
       <label className="text-xs text-muted">แหล่งยอดผลิต<Select value={source} onChange={(e) => set('src', e.target.value)} className="mt-0.5 block text-base"><option value="sap">SAP Quantity</option><option value="daily">ไฟล์ยอดผลิตรายวัน (PF1/PF2)</option></Select></label>
       <Button variant="secondary" onClick={() => { const n = new URLSearchParams(sp); n.set('present', '1'); setSp(n); void document.documentElement.requestFullscreen?.().catch(() => undefined); }}><Maximize2 className="mr-1 h-4 w-4" />Present</Button>
     </div>
   );
+
+  const seeding = srcs?.seeding;
+  const notes = (
+    <>
+      {seeding && <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">ระบบกำลังนำเข้าข้อมูลตั้งต้น ({seeding.done.toLocaleString()}/{seeding.total.toLocaleString()} ชุด) ตัวเลขอาจยังไม่ครบ และหน้านี้อาจโหลดช้ากว่าปกติ</div>}
+      {movedFrom && month && <div className="text-sm text-muted">{MONTHS[movedFrom - 1]} {year} ยังไม่มียอดผลิต จึงแสดง {MONTHS[month - 1]} (เดือนล่าสุดที่มีข้อมูล)</div>}
+    </>
+  );
+  const failed = err && (
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+      <AlertTriangle className="h-5 w-5 shrink-0" />
+      <span className="min-w-0 flex-1">โหลดข้อมูลไม่สำเร็จ: {err}</span>
+      <Button variant="secondary" onClick={() => setRetry((x) => x + 1)}><RefreshCw className="mr-1 h-4 w-4" />ลองอีกครั้ง</Button>
+    </div>
+  );
+  const waiting = <div className="p-6 text-muted">กำลังโหลด… <span className="text-xs">(ครั้งแรกของปีอาจใช้เวลาสักครู่)</span></div>;
 
   const status = rep && (
     <div className="text-xs text-muted">
@@ -242,20 +271,23 @@ export default function RftReportPage() {
             <Button variant="secondary" onClick={() => { const n = new URLSearchParams(sp); n.delete('present'); setSp(n); if (document.fullscreenElement) void document.exitFullscreen?.(); }}>ปิด Present</Button>
           </div>
         </div>
-        {page.kind === 'lines' ? <RftLinesView year={year} month={month} /> : rep ? <PageBody page={page} rep={rep} month={month} large /> : <div className="p-6 text-muted">กำลังโหลด…</div>}
+        {page.kind === 'lines' ? <RftLinesView year={year} month={month} /> : rep ? <PageBody page={page} rep={rep} month={month} large /> : failed || waiting}
         <div className="mt-auto flex justify-center gap-1.5 pt-3">{slides.map((p) => <button key={p.key} type="button" aria-label={p.title} onClick={() => setPageKey(p.key)} className={cn('h-2.5 w-2.5 rounded-full', p.key === pageKey ? 'bg-emerald-600' : 'bg-ink/20')} />)}</div>
       </div>
     );
   }
 
   return (
+    <Page wide>
     <div className="space-y-3">
       <PageHeader title="RFT Report ITC-SK" subtitle="%RFT = 1 − (NRFT PD + NRFT ปิดฉลาก) / ยอดผลิต" actions={controls} />
       <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
         {PAGES.map((p) => <button key={p.key} type="button" onClick={() => setPageKey(p.key)} className={cn('shrink-0 rounded-lg border px-3 py-1.5 text-sm', p.key === pageKey ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-line bg-surface')}>{p.title}</button>)}
       </div>
+      {notes}
       {status}
-      {page.kind === 'lines' ? <RftLinesView year={year} month={month} /> : loading && !rep ? <div className="p-6 text-muted">กำลังโหลด…</div> : rep && <PageBody page={page} rep={rep} month={month} />}
+      {page.kind === 'lines' ? <RftLinesView year={year} month={month} /> : failed ? failed : loading && !rep ? waiting : rep && <PageBody page={page} rep={rep} month={month} />}
     </div>
+    </Page>
   );
 }

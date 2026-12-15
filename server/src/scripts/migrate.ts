@@ -31,6 +31,9 @@ export async function applyMigrations() {
   }
 }
 
+/** what the background seeding is doing (pages that read seeded data say so while it runs) */
+export const seedState: { running: boolean; current: string | null; done: number; total: number } = { running: false, current: null, done: 0, total: 0 };
+
 /**
  * Data that ships with the repository: every database/seed/*.sql, run at start-up after the migrations, ONCE per database
  * (recorded in AppliedSeeds — data deleted later is not brought back; delete the AppliedSeeds row to run a seed again).
@@ -42,6 +45,11 @@ export async function applyMigrations() {
 export async function applySeeds() {
   const dir = path.resolve(__dirname, '../../../database/seed');
   if (!fs.existsSync(dir)) return;
+  seedState.running = true;
+  try { await runSeeds(dir); } finally { seedState.running = false; seedState.current = null; }
+}
+
+async function runSeeds(dir: string) {
   try {
     const pics = path.join(dir, 'files');
     if (fs.existsSync(pics)) {
@@ -53,7 +61,10 @@ export async function applySeeds() {
     logger.error(`Seed pictures not copied: ${e?.message}`);
   }
   const pool = await getPool();
-  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) {
+  const files = fs.readdirSync(dir).filter((x) => x.endsWith('.sql')).sort();
+  seedState.total = files.length; seedState.done = 0;
+  for (const [i, f] of files.entries()) {
+    seedState.current = f; seedState.done = i;
     const tx = new sql.Transaction(pool);
     try {
       await tx.begin();
@@ -74,4 +85,5 @@ export async function applySeeds() {
       logger.error(`Seed ${f} failed (rolled back, server continues): ${e?.message}`);
     }
   }
+  seedState.done = files.length;
 }

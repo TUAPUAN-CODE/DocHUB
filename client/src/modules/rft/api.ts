@@ -43,10 +43,14 @@ export interface RftReport {
   monthly: Record<string, Point[]>; daily: Record<string, Point[]>; kpi: Record<string, Kpi>;
   problemsPd: Record<string, Pareto[]>; problemsWh: Record<string, Pareto[]>;
   uncounted: { pd: number; label: number; load: number; production: number }; productionRows: number;
+  /** last month of the year that has production, per source */
+  latestMonth?: Record<ProdSource, number | null>;
 }
-export interface RftSources { year: number; lines: { startup: number; delayhub: 'off' | 'ok' | 'error'; delayhubCount: number; delayhubError?: string; sheet: 'missing' | 'ok'; sheetCount: number }; counts: Record<string, { files: number; rows: number }> }
+export interface RftSources { year: number; lines: { startup: number; delayhub: 'off' | 'ok' | 'error'; delayhubCount: number; delayhubError?: string; sheet: 'missing' | 'ok'; sheetCount: number }; counts: Record<string, { files: number; rows: number }>; seeding?: { current: string | null; done: number; total: number } | null }
+/** the first read of a year goes through ~200k rows on the server: give it more than the usual 60 s */
+const SLOW = { timeout: 180_000 };
 export const reportApi = {
-  report: (year: number, month: number | null, source: ProdSource) => get<RftReport>('/rft/report', { year, ...(month ? { month } : {}), source }),
+  report: (year: number, month: number | null, source: ProdSource) => get<RftReport>('/rft/report', { year, ...(month ? { month } : {}), source }, SLOW),
   sources: (year: number) => get<RftSources>('/rft/sources', { year }),
 };
 
@@ -66,8 +70,8 @@ export interface ParetoRow { key: string; qty: number; count: number; share: num
 export interface DetailRow { source: string; date: string; irNo: string | null; line: string; plant: string | null; pkg: string | null; shift: string | null; area: string | null; problem: string; detail: string | null; qty: number }
 const clean = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '' && v !== null));
 export const lineApi = {
-  report: (qy: LineQuery & { by: By }) => get<LinesReport>('/rft/lines-report', clean({ ...qy })),
-  pareto: (qy: LineQuery & { source: ParetoSource; group: ParetoGroup; key?: string }) => get<{ items: ParetoRow[]; detail: DetailRow[] }>('/rft/pareto', clean({ ...qy })),
+  report: (qy: LineQuery & { by: By }) => get<LinesReport>('/rft/lines-report', clean({ ...qy }), SLOW),
+  pareto: (qy: LineQuery & { source: ParetoSource; group: ParetoGroup; key?: string }) => get<{ items: ParetoRow[]; detail: DetailRow[] }>('/rft/pareto', clean({ ...qy }), SLOW),
   saveBaselines: (b: Baselines) => put<Baselines>('/rft/baselines', b),
   batch: (code: string, material?: string) => get<BatchInfo>('/rft/batch', clean({ code, material })),
 };

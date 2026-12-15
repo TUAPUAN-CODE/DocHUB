@@ -138,6 +138,7 @@ export default function RftLinesView({ year, month }: { year: number; month: num
   const [rep, setRep] = useState<LinesReport | null>(null);
   const [shifts, setShifts] = useState<Record<string, LinesReport | null>>({});
   const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const [base, setBase] = useState<Baselines>({ default: null, lines: {} });
   const [baseEdit, setBaseEdit] = useState({ def: '', line: '' });
@@ -152,9 +153,9 @@ export default function RftLinesView({ year, month }: { year: number; month: num
   const qy: LineQuery = { year, from, to, plant, pkg, shift };
   useEffect(() => {
     let live = true;
-    setLoading(true);
+    setLoading(true); setErr(null);
     lineApi.report({ ...qy, by, fresh: tick > 0 }).then((r) => { if (!live) return; setRep(r); setBase(r.baselines); })
-      .catch((e) => toast.error(apiError(e).message)).finally(() => live && setLoading(false));
+      .catch((e) => { if (live) { setRep(null); setErr(apiError(e).message); } }).finally(() => live && setLoading(false));
     // Summary RFT (slides): the same numbers split by shift, by month
     Promise.all(['DS', 'NS'].map((s) => lineApi.report({ ...qy, shift: s, by: 'month' }).catch(() => null)))
       .then(([ds, ns]) => live && setShifts({ DS: ds, NS: ns }));
@@ -217,6 +218,13 @@ export default function RftLinesView({ year, month }: { year: number; month: num
         <label className="text-xs text-muted">กะ<Select value={shift} onChange={(e) => setShift(e.target.value)} className="mt-0.5 block text-base"><option value="">ทั้งหมด</option><option>DS</option><option>NS</option></Select></label>
         <Button variant="secondary" onClick={() => setTick((t) => t + 1)} disabled={loading}><RefreshCw className={cn('mr-1 h-4 w-4', loading && 'animate-spin')} />โหลดใหม่</Button>
       </div>
+
+      {err && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+          <span className="min-w-0 flex-1">โหลดข้อมูล %RFT รายไลน์ไม่สำเร็จ: {err}</span>
+          <Button variant="secondary" onClick={() => setTick((t) => t + 1)} disabled={loading}><RefreshCw className="mr-1 h-4 w-4" />ลองอีกครั้ง</Button>
+        </div>
+      )}
 
       <BatchDecoder />
 
@@ -304,7 +312,7 @@ export default function RftLinesView({ year, month }: { year: number; month: num
                 </tr>
               );
             })}
-            {!lines.length && <tr><td className="p-4 text-muted" colSpan={7}>{loading ? 'กำลังโหลด…' : 'ไม่มีข้อมูลในช่วงนี้'}</td></tr>}
+            {!lines.length && <tr><td className="p-4 text-muted" colSpan={7}>{loading ? 'กำลังโหลด… (ครั้งแรกของปีอาจใช้เวลาสักครู่)' : err ? 'โหลดข้อมูลไม่สำเร็จ' : 'ไม่มีข้อมูลในช่วงนี้'}</td></tr>}
           </tbody>
         </table>
       </div>

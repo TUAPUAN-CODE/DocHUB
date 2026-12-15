@@ -23,6 +23,8 @@ const registry_1 = require("./registry");
 const report_1 = require("./report");
 const lineReport_1 = require("./lineReport");
 const db_2 = require("../../config/db");
+const logger_1 = require("../../shared/logger");
+const migrate_1 = require("../../scripts/migrate");
 const router = (0, express_1.Router)();
 const checkPage = (0, service_1.requirePage)('rftCheck');
 const reportPage = (0, service_1.requirePage)('rftReport');
@@ -215,28 +217,48 @@ router.post('/rft/import-plan', checkPage, upload.array('files', 10), (0, http_1
 // ---------------------------------------------------------------------------------------------------------------------------------
 // The report pages
 // ---------------------------------------------------------------------------------------------------------------------------------
-/** the year's rows are read from many sheets (SAP alone is ~190k rows): keep them 3 minutes so switching views stays fast */
+/**
+ * The year's rows are read from many sheets (SAP alone is ~190k rows). One load per year at a time: requests that come while it runs
+ * (the per-line page asks 4 times at once, "โหลดใหม่" too) share it instead of starting another one. A finished load is kept 5 minutes
+ * (30 s while the start-up seeds are still writing data), a failed one is dropped so the next request tries again.
+ */
+const NOLOCK = { nolock: true };
 const inputCache = new Map();
 function cachedInputs(year, fresh = false) {
     const c = inputCache.get(year);
-    if (!fresh && c && Date.now() - c.at < 180_000)
+    if (c && c.done === null)
         return c.p;
-    const p = loadInputs(year);
-    inputCache.set(year, { at: Date.now(), p });
-    p.catch(() => inputCache.delete(year));
-    return p;
+    const ttl = migrate_1.seedState.running ? 30_000 : 300_000;
+    if (!fresh && c && c.done !== null && Date.now() - c.done < ttl)
+        return c.p;
+    const entry = { done: null, p: loadInputs(year) };
+    inputCache.set(year, entry);
+    entry.p.then(() => { entry.done = Date.now(); }, () => { if (inputCache.get(year) === entry)
+        inputCache.delete(year); });
+    return entry.p;
 }
 async function sapLineMap() {
-    const rows = (await (0, data_1.sheetObjects)(model_1.RFT_NAMES.settingsFile, 'SAP Line')) ?? [];
+    const rows = (await (0, data_1.sheetObjects)(model_1.RFT_NAMES.settingsFile, 'SAP Line', NOLOCK)) ?? [];
     return rows.filter((r) => r['ไลน์'] && r['รหัส (digit 6)']).map((r) => ({ plant: String(r['Plant'] ?? ''), pkg: String(r['PKG'] ?? ''), code: String(r['รหัส (digit 6)']), line: String(r['ไลน์']) }));
 }
+/** run fn over items, at most n at a time, results in the order of items */
+async function inBatches(items, n, fn) {
+    const out = new Array(items.length);
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (next < items.length) {
+        const i = next++;
+        out[i] = await fn(items[i]);
+    } }));
+    return out;
+}
 async function loadInputs(year) {
+    const t0 = Date.now();
+    let sheets = 0;
     const read = async (key) => {
         const def = data_1.DATA_SHEETS.find((d) => d.key === key);
-        const out = [];
-        for (const f of await (0, data_1.findSheets)(def, year))
-            out.push(await (0, data_1.sheetAsRows)(f.sheetId));
-        return out;
+        const found = await (0, data_1.findSheets)(def, year, NOLOCK);
+        sheets += found.length;
+        return inBatches(found, 3, (f) => (0, data_1.sheetAsRows)(f.sheetId, NOLOCK));
     };
     const objs = (rows) => { const h = (rows[0] ?? []); return rows.slice(1).map((r) => Object.fromEntries(h.map((x, i) => [x, r[i]]))); };
     const pd = (await read('pd')).flatMap((r) => (r.length > 1 ? (0, parse_1.parseIrLineRows)(r) : []));
@@ -247,19 +269,36 @@ async function loadInputs(year) {
         row: i + 1, date: o['วันที่'] ? String(o['วันที่']).slice(0, 10) : null, shift: o['กะ'] ? String(o['กะ']) : null, sheet: String(o['ชีตต้นทาง'] ?? ''), lineRaw: String(o['ไลน์'] ?? ''),
         code: null, description: null, order: null, received: typeof o['รับเข้าสโตร์'] === 'number' ? o['รับเข้าสโตร์'] : null, toWarehouse: null,
     })));
-    const tg = (await (0, data_1.sheetObjects)(model_1.RFT_NAMES.settingsFile, model_1.RFT_NAMES.targetSheet)) ?? [];
+    const tg = (await (0, data_1.sheetObjects)(model_1.RFT_NAMES.settingsFile, model_1.RFT_NAMES.targetSheet, NOLOCK)) ?? [];
     const targets = {};
     for (const r of tg)
         if (typeof r['ปี'] === 'number' && typeof r['เป้าหมาย %RFT'] === 'number')
             targets[r['ปี']] = r['เป้าหมาย %RFT'];
+    logger_1.logger.info(`RFT ${year}: read ${sheets} sheets (PD ${pd.length} · ปิดฉลาก ${label.length} · Load ${load.length} · SAP ${sap.length} · รายวัน ${daily.length}) in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     return { pd, label, load, sap, daily, targets };
+}
+/** the line events of a year depend only on its inputs + the SAP Line map + the lines: the 4 requests of the per-line page share them */
+const evCache = new WeakMap();
+function eventsOf(inputs, map, lines) {
+    const key = JSON.stringify([map, lines.lines]);
+    const c = evCache.get(inputs);
+    if (c && c.key === key)
+        return c.ev;
+    const ev = (0, lineReport_1.lineEvents)(inputs.pd, inputs.label, inputs.load, inputs.sap, map, lines);
+    evCache.set(inputs, { key, ev });
+    return ev;
+}
+/** the last month of the year that has production, per source: the page opens there when the current month has none yet */
+function latestMonth(inp, year) {
+    const last = (ds) => ds.reduce((m, d) => (d && d.startsWith(`${year}-`) ? Math.max(m ?? 0, Number(d.slice(5, 7)) || 0) : m), null);
+    return { sap: last(inp.sap.map((r) => r.postingDate)), daily: last(inp.daily.map((r) => r.date)) };
 }
 /** all numbers of the %RFT pages for a year (and a month): source = sap (monthly) or daily (daily files) */
 router.get('/rft/report', reportPage, (0, http_1.ah)(async (req, res) => {
     const o = (0, http_1.parse)(zod_1.z.object({ year: zod_1.z.coerce.number().int().min(2000).max(2100), month: zod_1.z.coerce.number().int().min(1).max(12).optional(), source: zod_1.z.enum(['sap', 'daily']).default('sap') }), req.query);
     const lines = await registry();
     const inputs = await cachedInputs(o.year);
-    (0, http_1.ok)(res, (0, report_1.buildReport)(inputs, lines, { source: o.source, year: o.year, month: o.month ?? null }));
+    (0, http_1.ok)(res, { ...(0, report_1.buildReport)(inputs, lines, { source: o.source, year: o.year, month: o.month ?? null }), latestMonth: latestMonth(inputs, o.year) });
 }));
 /** where the data comes from: lines (start-up / DelayHUB / sheet), rows per source of the year */
 router.get('/rft/sources', reportPage, (0, http_1.ah)(async (req, res) => {
@@ -267,15 +306,15 @@ router.get('/rft/sources', reportPage, (0, http_1.ah)(async (req, res) => {
     const info = await (0, registry_1.loadRegistry)();
     const counts = {};
     for (const d of data_1.DATA_SHEETS) {
-        const fs = await (0, data_1.findSheets)(d, year);
+        const fs = await (0, data_1.findSheets)(d, year, NOLOCK);
         let rows = 0;
         for (const f of fs) {
-            const r = await (0, db_1.q)(`SELECT COUNT_BIG(*) AS n FROM Rows WHERE sheet_id = @s AND is_deleted = 0`, { s: db_1.T.uuid(f.sheetId) });
+            const r = await (0, db_1.q)(`SELECT COUNT_BIG(*) AS n FROM Rows WITH (NOLOCK) WHERE sheet_id = @s AND is_deleted = 0`, { s: db_1.T.uuid(f.sheetId) });
             rows += Number(r[0]?.n ?? 0);
         }
         counts[d.key] = { files: fs.length, rows };
     }
-    (0, http_1.ok)(res, { year, lines: info.sources, counts });
+    (0, http_1.ok)(res, { year, lines: info.sources, counts, seeding: migrate_1.seedState.running ? { current: migrate_1.seedState.current, done: migrate_1.seedState.done, total: migrate_1.seedState.total } : null });
 }));
 // ---------------------------------------------------------------------------------------------------------------------------------
 // %RFT per line (day / month / year), Pareto with the rows behind it, baselines kept in SystemSettings (edited on the page)
@@ -290,7 +329,7 @@ const range = (o) => ({ from: o.from ?? `${o.year}-01-01`, to: o.to ?? `${o.year
 router.get('/rft/lines-report', reportPage, (0, http_1.ah)(async (req, res) => {
     const o = (0, http_1.parse)(lineFilter.extend({ by: zod_1.z.enum(['day', 'month', 'year']).default('month') }), req.query);
     const [inputs, lines, map] = await Promise.all([cachedInputs(o.year, o.fresh), registry(), sapLineMap()]);
-    const ev = (0, lineReport_1.lineEvents)(inputs.pd, inputs.label, inputs.load, inputs.sap, map, lines);
+    const ev = eventsOf(inputs, map, lines);
     (0, http_1.ok)(res, { ...(0, lineReport_1.buildLineReport)(ev, range(o), o.by), targets: inputs.targets, mapped: map.length, baselines: await getBaselines() });
 }));
 /** read a batch code (SRDCS002): production date, shift, plant, seamer / sealer → line for each container type (or the one of `material`) */

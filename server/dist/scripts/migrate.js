@@ -3,6 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.seedState = void 0;
 exports.applyMigrations = applyMigrations;
 exports.applySeeds = applySeeds;
 const fs_1 = __importDefault(require("fs"));
@@ -39,6 +40,8 @@ async function applyMigrations() {
         throw e;
     }
 }
+/** what the background seeding is doing (pages that read seeded data say so while it runs) */
+exports.seedState = { running: false, current: null, done: 0, total: 0 };
 /**
  * Data that ships with the repository: every database/seed/*.sql, run at start-up after the migrations, ONCE per database
  * (recorded in AppliedSeeds — data deleted later is not brought back; delete the AppliedSeeds row to run a seed again).
@@ -51,6 +54,16 @@ async function applySeeds() {
     const dir = path_1.default.resolve(__dirname, '../../../database/seed');
     if (!fs_1.default.existsSync(dir))
         return;
+    exports.seedState.running = true;
+    try {
+        await runSeeds(dir);
+    }
+    finally {
+        exports.seedState.running = false;
+        exports.seedState.current = null;
+    }
+}
+async function runSeeds(dir) {
     try {
         const pics = path_1.default.join(dir, 'files');
         if (fs_1.default.existsSync(pics)) {
@@ -65,7 +78,12 @@ async function applySeeds() {
         logger_1.logger.error(`Seed pictures not copied: ${e?.message}`);
     }
     const pool = await (0, db_1.getPool)();
-    for (const f of fs_1.default.readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) {
+    const files = fs_1.default.readdirSync(dir).filter((x) => x.endsWith('.sql')).sort();
+    exports.seedState.total = files.length;
+    exports.seedState.done = 0;
+    for (const [i, f] of files.entries()) {
+        exports.seedState.current = f;
+        exports.seedState.done = i;
         const tx = new mssql_1.default.Transaction(pool);
         try {
             await tx.begin();
@@ -90,5 +108,6 @@ async function applySeeds() {
             logger_1.logger.error(`Seed ${f} failed (rolled back, server continues): ${e?.message}`);
         }
     }
+    exports.seedState.done = files.length;
 }
 //# sourceMappingURL=migrate.js.map

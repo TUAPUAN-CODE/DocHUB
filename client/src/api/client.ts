@@ -63,7 +63,7 @@ export function apiError(e: unknown): ApiErrorInfo {
   return { status: ax?.response?.status ?? 0, code: 'UNKNOWN', message: (e as Error)?.message ?? 'เกิดข้อผิดพลาด' };
 }
 
-export const get = <T>(url: string, params?: any) => http.get(url, { params }).then((r) => r.data.data as T);
+export const get = <T>(url: string, params?: any, cfg?: AxiosRequestConfig) => http.get(url, { ...cfg, params }).then((r) => r.data.data as T);
 export const post = <T>(url: string, body?: any, cfg?: AxiosRequestConfig) => http.post(url, body, cfg).then((r) => r.data.data as T);
 export const put = <T>(url: string, body?: any) => http.put(url, body).then((r) => r.data.data as T);
 export const del = <T>(url: string) => http.delete(url).then((r) => r.data.data as T);
