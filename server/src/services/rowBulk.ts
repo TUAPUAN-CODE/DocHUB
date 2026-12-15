@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import { q, q1, T, Tx } from '../config/db';
 import type { AuthUser } from '../middleware/auth';
 import { audit } from '../shared/audit';
-import { CellValue, toColumnDef, toStorage } from '../shared/cellValue';
+import { CellValue, crossRuleError, crossRules, toColumnDef, toStorage } from '../shared/cellValue';
 import { safeJson } from '../shared/http';
 import { loadColumns } from './cellWriter';
 import { getDocCfg } from './docNumber';
@@ -37,6 +37,11 @@ export async function bulkCreateRowsTx(tx: Tx, user: AuthUser, sheet: { file_id:
       const n = await normalizeWithLookup(def, rawAll[def.column_id], await parentValueOf(def, rawAll), resolve);
       if (!n.ok) { bad = `${def.column_name}: ${n.error}`; break; }
       if (n.value !== null) cells.push({ def, value: n.value });
+    }
+    if (!bad) for (const x of crossRules(cols.map((c: any) => toColumnDef(c)))) {
+      const get = (id: string) => cells.find((w) => w.def.column_id === id)?.value;
+      const msg = crossRuleError(x, get(x.col.column_id), get(x.other.column_id));
+      if (msg) { bad = `${x.col.column_name}: ${msg}`; break; }
     }
     if (bad) invalid.push({ index, message: bad }); else valid.push({ cells });
   }

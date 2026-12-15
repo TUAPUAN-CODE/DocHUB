@@ -24,6 +24,7 @@ exports.validationSchema = zod_1.z
     minDate: zod_1.z.string().max(30).nullish(),
     maxDate: zod_1.z.string().max(30).nullish(),
     maxSelections: zod_1.z.number().int().min(1).max(500).nullish(),
+    notMoreThan: zod_1.z.string().trim().max(200).nullish(),
     allowEmpty: zod_1.z.boolean().nullish(),
     /** filled by the server whenever the row changes: today's date (date columns) / the editor's name (text columns) */
     autoStamp: zod_1.z.enum(['updatedAt', 'updatedBy']).nullish(),

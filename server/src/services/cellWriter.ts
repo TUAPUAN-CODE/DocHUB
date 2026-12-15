@@ -11,6 +11,7 @@ import {
   toColumnDef,
   toStorage,
   valuesEqual,
+  crossRules, crossRuleError,
 } from '../shared/cellValue';
 import { badRequest, reqMeta } from '../shared/http';
 import { LV, requireSheet } from '../shared/permissions';
@@ -166,6 +167,8 @@ export async function applyCellUpdates(user: AuthUser, sheetId: string, updates:
   const resolve = lookupResolver();
   const parentCols = new Set<string>();
   for (const c of colMap.values()) { const l = getLookup(c); if (l?.parent) parentCols.add(l.parent.localColumnId); }
+  const rules = crossRules([...colMap.values()]);
+  for (const r of rules) { parentCols.add(r.col.column_id); parentCols.add(r.other.column_id); }
   const stored = new Map<string, Record<string, unknown>>();
   if (parentCols.size && rowIds.length) {
     const cells = await q(
@@ -231,6 +234,22 @@ export async function applyCellUpdates(user: AuthUser, sheetId: string, updates:
     }
     seen.add(key);
     valid.push({ rowId, col, rowNo: row.row_order, value: n.value, gen });
+  }
+  // "must not be more than <column>" (NRFT ≤ กันของ): judged on the row as it will be after this batch
+  if (rules.length) {
+    const after = new Map<string, Map<string, CellValue>>();
+    for (const v of valid) { if (!after.has(v.rowId)) after.set(v.rowId, new Map()); after.get(v.rowId)!.set(v.col.column_id, v.value); }
+    const drop = new Set<typeof valid[number]>();
+    for (const v of valid) {
+      for (const r of rules) {
+        if (r.col.column_id !== v.col.column_id && r.other.column_id !== v.col.column_id) continue;
+        const a = after.get(v.rowId)!;
+        const val = (id: string) => (a.has(id) ? a.get(id) : (stored.get(v.rowId) ?? {})[id]);
+        const msg = crossRuleError(r, val(r.col.column_id), val(r.other.column_id));
+        if (msg) { errors.push({ rowId: v.rowId, columnId: v.col.column_id, rowNo: v.rowNo, columnName: v.col.column_name, message: msg }); drop.add(v); break; }
+      }
+    }
+    if (drop.size) valid.splice(0, valid.length, ...valid.filter((v) => !drop.has(v)));
   }
   if (errors.length && !opts.partial) {
     throw badRequest(errors.length === 1 ? errors[0].message : `ข้อมูลไม่ถูกต้อง ${errors.length} เซลล์: ${errors[0].message}`, {

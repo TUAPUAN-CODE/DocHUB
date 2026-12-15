@@ -22,6 +22,7 @@ export const validationSchema = z
     minDate: z.string().max(30).nullish(),
     maxDate: z.string().max(30).nullish(),
     maxSelections: z.number().int().min(1).max(500).nullish(),
+    notMoreThan: z.string().trim().max(200).nullish(),
     allowEmpty: z.boolean().nullish(),
     /** filled by the server whenever the row changes: today's date (date columns) / the editor's name (text columns) */
     autoStamp: z.enum(['updatedAt', 'updatedBy']).nullish(),

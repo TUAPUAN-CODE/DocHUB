@@ -49,6 +49,12 @@ async function createRowTx(tx, user, sheet, sheetId, values, source, req) {
         else if (n.value !== null)
             toWrite.push({ col: def, value: n.value });
     }
+    for (const r of (0, cellValue_1.crossRules)(cols.map(cellValue_1.toColumnDef))) {
+        const get = (id) => toWrite.find((w) => w.col.column_id === id)?.value;
+        const msg = (0, cellValue_1.crossRuleError)(r, get(r.col.column_id), get(r.other.column_id));
+        if (msg)
+            fieldErrors[r.col.column_id] = msg;
+    }
     if (Object.keys(fieldErrors).length)
         throw (0, http_1.badRequest)(Object.values(fieldErrors)[0], { fields: fieldErrors });
     const o = await (0, db_1.q1)(`SELECT ISNULL(MAX(row_order), 0) + 1 AS o FROM Rows WITH (UPDLOCK, HOLDLOCK) WHERE sheet_id = @s`, { s: db_1.T.uuid(sheetId) }, tx);

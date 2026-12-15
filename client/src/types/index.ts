@@ -55,7 +55,7 @@ export interface Validation {
   /** number column holding a ratio (0.01445) that is shown as a percentage (1.445%) like an Excel % cell; digits shown = decimals − 2 */
   percent?: boolean | null;
   min?: number | null; max?: number | null; decimals?: number | null; maxLength?: number | null; maxDigits?: number | null; pattern?: string | null;
-  patternMessage?: string | null; minDate?: string | null; maxDate?: string | null; maxSelections?: number | null;
+  patternMessage?: string | null; minDate?: string | null; maxDate?: string | null; maxSelections?: number | null; notMoreThan?: string | null;
   /** select columns: offer the "— ไม่ระบุ —" choice (default true, never for required columns) */
   allowEmpty?: boolean | null;
   /** options come from a column of another sheet; `parent` limits them to rows matching a value in this row */

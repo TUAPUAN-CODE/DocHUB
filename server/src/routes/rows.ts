@@ -5,7 +5,7 @@ import { idList, jsonParam, q, q1, T, withTx } from '../config/db';
 import { isAdminRole } from '../middleware/auth';
 import { audit, auditMany } from '../shared/audit';
 import crypto from 'crypto';
-import { CellValue, normalizeValue, toColumnDef, toStorage } from '../shared/cellValue';
+import { CellValue, crossRuleError, crossRules, normalizeValue, toColumnDef, toStorage } from '../shared/cellValue';
 import { ah, badRequest, forbidden, notFound, ok, parse, pid, reqMeta, safeJson, zId } from '../shared/http';
 import { LV, requireSheet } from '../shared/permissions';
 import { filterSchema, sortSchema } from '../shared/schemas';
@@ -88,6 +88,11 @@ router.post(
       const n = await normalizeWithLookup(def, raw, await parentValueOf(def, rawAll), resolve);
       if (!n.ok) fieldErrors[c.column_id] = n.error;
       else if (n.value !== null) toWrite.push({ col: def, value: n.value });
+    }
+    for (const r of crossRules(cols.map(toColumnDef))) {
+      const get = (id: string) => toWrite.find((w) => w.col.column_id === id)?.value;
+      const msg = crossRuleError(r, get(r.col.column_id), get(r.other.column_id));
+      if (msg) fieldErrors[r.col.column_id] = msg;
     }
     if (Object.keys(fieldErrors).length)
       throw badRequest(Object.values(fieldErrors)[0], { fields: fieldErrors });
@@ -251,6 +256,11 @@ router.post(
         const n = await normalizeWithLookup(def, raw, await parentValueOf(def, rawAll), resolve);
         if (!n.ok) { bad = true; errors.push({ rowNo: r.rowNo, columnId: def.column_id, columnName: def.column_name, message: n.error }); }
         else if (n.value !== null) cells.push({ def, value: n.value });
+      }
+      if (!bad) for (const x of crossRules(cols.map(toColumnDef))) {
+        const get = (id: string) => cells.find((w) => w.def.column_id === id)?.value;
+        const msg = crossRuleError(x, get(x.col.column_id), get(x.other.column_id));
+        if (msg) { bad = true; errors.push({ rowNo: r.rowNo, columnId: x.col.column_id, columnName: x.col.column_name, message: msg }); break; }
       }
       if (!bad) valid.push({ rowNo: r.rowNo, cells, gens });
     }

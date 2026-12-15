@@ -87,6 +87,12 @@ router.post('/sheets/:id/rows', (0, http_1.ah)(async (req, res) => {
         else if (n.value !== null)
             toWrite.push({ col: def, value: n.value });
     }
+    for (const r of (0, cellValue_1.crossRules)(cols.map(cellValue_1.toColumnDef))) {
+        const get = (id) => toWrite.find((w) => w.col.column_id === id)?.value;
+        const msg = (0, cellValue_1.crossRuleError)(r, get(r.col.column_id), get(r.other.column_id));
+        if (msg)
+            fieldErrors[r.col.column_id] = msg;
+    }
     if (Object.keys(fieldErrors).length)
         throw (0, http_1.badRequest)(Object.values(fieldErrors)[0], { fields: fieldErrors });
     const rowId = await (0, db_1.withTx)(async (tx) => {
@@ -243,6 +249,16 @@ router.post('/sheets/:id/rows/import', (0, http_1.ah)(async (req, res) => {
             else if (n.value !== null)
                 cells.push({ def, value: n.value });
         }
+        if (!bad)
+            for (const x of (0, cellValue_1.crossRules)(cols.map(cellValue_1.toColumnDef))) {
+                const get = (id) => cells.find((w) => w.def.column_id === id)?.value;
+                const msg = (0, cellValue_1.crossRuleError)(x, get(x.col.column_id), get(x.other.column_id));
+                if (msg) {
+                    bad = true;
+                    errors.push({ rowNo: r.rowNo, columnId: x.col.column_id, columnName: x.col.column_name, message: msg });
+                    break;
+                }
+            }
         if (!bad)
             valid.push({ rowNo: r.rowNo, cells, gens });
     }

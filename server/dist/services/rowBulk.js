@@ -47,6 +47,15 @@ async function bulkCreateRowsTx(tx, user, sheet, sheetId, list, source) {
             if (n.value !== null)
                 cells.push({ def, value: n.value });
         }
+        if (!bad)
+            for (const x of (0, cellValue_1.crossRules)(cols.map((c) => (0, cellValue_1.toColumnDef)(c)))) {
+                const get = (id) => cells.find((w) => w.def.column_id === id)?.value;
+                const msg = (0, cellValue_1.crossRuleError)(x, get(x.col.column_id), get(x.other.column_id));
+                if (msg) {
+                    bad = `${x.col.column_name}: ${msg}`;
+                    break;
+                }
+            }
         if (bad)
             invalid.push({ index, message: bad });
         else

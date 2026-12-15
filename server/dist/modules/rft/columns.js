@@ -22,7 +22,7 @@ exports.IR_LINE_COLS = [
     { name: 'โค๊ตผลิตภัณฑ์*', dataType: 'varchar', width: 190 },
     { name: 'Shot Code', dataType: 'varchar', width: 110 },
     { name: 'จำนวน กันของ', dataType: 'int', width: 110 },
-    { name: 'จำนวน (NRFT)', dataType: 'int', width: 110, description: 'จำนวนที่เป็น NRFT — ใช้คิด %RFT' },
+    { name: 'จำนวน (NRFT)', dataType: 'int', width: 110, notMoreThan: 'จำนวน กันของ', description: 'จำนวนที่เป็น NRFT — ใช้คิด %RFT' },
     { name: 'ไลน์', dataType: 'select', width: 130, lookup: LINE_LOOKUP, required: true, description: 'เลือกจากทะเบียนไลน์ — ประเภท Can/Cup/Pouch และโรงอ่านจากช่องนี้' },
     { name: 'ปัญหา', dataType: 'varchar', width: 200 },
     { name: 'รายละเอียดของปัญหา', dataType: 'text', width: 260 },

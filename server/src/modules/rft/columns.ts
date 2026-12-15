@@ -11,6 +11,8 @@ export interface ColSpec {
   /** select that takes its options from a column of a settings sheet: { sheet, column } (resolved by the build script) */
   lookup?: { sheet: string; column: string; parentBy?: { local: string; foreign: string } };
   autoFill?: 'today' | 'now' | 'shift';
+  /** number that must not be more than the column of this name in the same row */
+  notMoreThan?: string;
 }
 
 const YN = ['Y', 'N'], SHIFT = ['DS', 'NS'], PLANT = ['PF1', 'PF2'];
@@ -34,7 +36,7 @@ export const IR_LINE_COLS: ColSpec[] = [
   { name: 'โค๊ตผลิตภัณฑ์*', dataType: 'varchar', width: 190 },
   { name: 'Shot Code', dataType: 'varchar', width: 110 },
   { name: 'จำนวน กันของ', dataType: 'int', width: 110 },
-  { name: 'จำนวน (NRFT)', dataType: 'int', width: 110, description: 'จำนวนที่เป็น NRFT — ใช้คิด %RFT' },
+  { name: 'จำนวน (NRFT)', dataType: 'int', width: 110, notMoreThan: 'จำนวน กันของ', description: 'จำนวนที่เป็น NRFT — ใช้คิด %RFT' },
   { name: 'ไลน์', dataType: 'select', width: 130, lookup: LINE_LOOKUP, required: true, description: 'เลือกจากทะเบียนไลน์ — ประเภท Can/Cup/Pouch และโรงอ่านจากช่องนี้' },
   { name: 'ปัญหา', dataType: 'varchar', width: 200 },
   { name: 'รายละเอียดของปัญหา', dataType: 'text', width: 260 },
