@@ -161,7 +161,7 @@ async function defectRate(customer, line, from, to) {
     if (scale) {
         if (!(0, service_1.enabled)())
             throw (0, http_1.badRequest)('ยังไม่ได้ตั้งค่าฐานเครื่องชั่ง — ติดต่อผู้ดูแลระบบ');
-        const rows = await (0, service_1.defectByDay)(from, to, scale[0], scale[1]);
+        const rows = await (0, service_1.defectByDayLong)(from, to, scale[0], scale[1]);
         return { customer, line, source: 'db', unassigned: 0, fileId: null, sheetId: null, rows: rows.map((x) => ({ ...x, src: 'db' })) };
     }
     const entered = await enteredByDay(customer, line, from, to);

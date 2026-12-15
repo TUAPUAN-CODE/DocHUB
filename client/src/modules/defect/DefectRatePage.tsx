@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowDown, ArrowUp, FileSpreadsheet, TrendingDown } from 'lucide-react';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { apiError, get } from '@/api/client';
+import { apiError, get, http } from '@/api/client';
 import { Button } from '@/components/ui/Button';
 import { Segmented, TextInput } from '@/components/ui/Inputs';
 import { PageHeader } from '@/components/ui/misc';
@@ -40,6 +40,7 @@ export default function DefectRatePage() {
   const [basis, setBasis] = useState<Basis>('readings');
   const [res, setRes] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
     get<Options>('/defect-rate/options').then(setOpts).catch((e) => toast.error(apiError(e).message, 'โหลดรายชื่อลูกค้าไม่สำเร็จ'));
@@ -61,8 +62,10 @@ export default function DefectRatePage() {
   const load = useCallback(async () => {
     if (!customer || !line) return;
     setBusy(true);
-    try { setRes(await get<Result>('/defect-rate', { customer: customer.key, line, from, to })); }
-    catch (e) { setRes(null); toast.error(apiError(e).message, 'ดึงข้อมูลไม่สำเร็จ'); } finally { setBusy(false); }
+    setErr(null);
+    try { // a year of the scale database is read in several pieces: allow it more than the usual 60 s
+      setRes((await http.get('/defect-rate', { params: { customer: customer.key, line, from, to }, timeout: 180_000 })).data.data as Result); }
+    catch (e) { const m = apiError(e).message; setRes(null); setErr(m); toast.error(m, 'ดึงข้อมูลไม่สำเร็จ'); } finally { setBusy(false); }
   }, [customer?.key, line, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
 
@@ -169,7 +172,7 @@ export default function DefectRatePage() {
                 </tr>
               );
             })}
-            {!data.length && <tr><td colSpan={10} className="p-4 text-center text-muted">{busy || !opts ? 'กำลังโหลด…' : scale ? 'ไม่พบข้อมูลในช่วงนี้' : `ไม่พบข้อมูลในช่วงนี้ — กรอกข้อมูลในไฟล์ ${lineOpt?.fileName ?? ''}`}</td></tr>}
+            {!data.length && <tr><td colSpan={10} className="p-4 text-center text-muted">{busy || !opts ? 'กำลังโหลด…' : err ? <span className="font-medium text-red-700">ดึงข้อมูลไม่สำเร็จ — {err}</span> : scale ? 'ไม่พบข้อมูลในช่วงนี้' : `ไม่พบข้อมูลในช่วงนี้ — กรอกข้อมูลในไฟล์ ${lineOpt?.fileName ?? ''}`}</td></tr>}
           </tbody>
         </table>
       </div>

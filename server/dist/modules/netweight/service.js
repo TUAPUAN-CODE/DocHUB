@@ -3,11 +3,14 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.enabled = void 0;
+exports.CHUNK_DAYS = exports.enabled = void 0;
 exports.readings = readings;
 exports.summary = summary;
 exports.options = options;
 exports.defectByDay = defectByDay;
+exports.splitPeriod = splitPeriod;
+exports.mergeDefectGroups = mergeDefectGroups;
+exports.defectByDayLong = defectByDayLong;
 const mssql_1 = __importDefault(require("mssql"));
 const env_1 = require("../../config/env");
 const logger_1 = require("../../shared/logger");
@@ -121,5 +124,87 @@ async function defectByDay(from, to, line, customerPrefix) {
     SELECT CONVERT(varchar(10), daily.d, 23) AS day, COALESCE(pd.pd, 0) AS pd, daily.lnw, daily.ovf, daily.readings
     FROM daily LEFT JOIN pd ON pd.d = daily.d ORDER BY daily.d`);
     return res.recordset.map((x) => ({ day: x.day, pd: Number(x.pd), lnw: Number(x.lnw), ovf: Number(x.ovf), readings: Number(x.readings) }));
+}
+/**
+ * defectByDay over a long period (up to a year): the scale database is read in pieces of CHUNK_DAYS (one 60 s query per piece used to cap the
+ * dashboard at 122 days), two pieces at a time. Each piece returns per (day, packing WO, WO) its readings / LNW / OVF and the WO quantity, so the
+ * PD Quantity can still be counted once, on the first day the WO was weighed within the whole period (as defectByDay does), even when a WO runs
+ * across two pieces. Pieces that end before yesterday no longer change: they are kept in memory for PAST_TTL_MS.
+ */
+exports.CHUNK_DAYS = 61;
+const PAST_TTL_MS = 6 * 60 * 60_000;
+const cache = new Map();
+async function defectGroups(from, to, line, customerPrefix) {
+    const p = await getPool();
+    const res = await p.request()
+        .input('from', mssql_1.default.DateTime, new Date(`${from}T00:00:00`)).input('to', mssql_1.default.DateTime, new Date(`${to}T00:00:00`))
+        .input('line', mssql_1.default.NVarChar(100), line).input('cust', mssql_1.default.NVarChar(200), `${customerPrefix.replace(/[%_[]/g, '')}%`)
+        .query(`
+    WITH base AS (
+      SELECT nw.WOId AS pwo, nw.ActualQty AS q, CAST(nw.CreateDate AS date) AS d, w.WOId AS xwo, x.Quantity AS qty,
+             NULLIF(w.LabelNW, 0) AS lbl, COALESCE(NULLIF(w.MaxNW, 0), NULLIF(w.uclNW, 0)) AS mx
+      FROM TunaPackingNWs nw
+      JOIN TunaPackingWOes w ON w.Id = nw.WOId
+      JOIN TunaBUPackingLines l ON l.Id = w.LineId AND l.[LineNo] = @line
+      JOIN TunaWOes x ON x.Id = w.WOId
+      JOIN TunaCodes c ON c.Id = x.CodeId
+      JOIN TunaCustomers cu ON cu.Id = c.CustomerId AND cu.Customer LIKE @cust
+      WHERE nw.IsDeleted = 0 AND nw.CreateDate >= @from AND nw.CreateDate < DATEADD(DAY, 1, @to)
+    )
+    SELECT CONVERT(varchar(10), d, 23) AS d, pwo, xwo, COUNT_BIG(*) AS readings,
+           SUM(CASE WHEN lbl IS NOT NULL AND q < lbl THEN 1 ELSE 0 END) AS lnw,
+           SUM(CASE WHEN mx IS NOT NULL AND q > mx THEN 1 ELSE 0 END) AS ovf,
+           MAX(COALESCE(qty, 0)) AS qty
+    FROM base GROUP BY d, pwo, xwo`);
+    return res.recordset.map((x) => ({ d: String(x.d), pwo: Number(x.pwo), xwo: Number(x.xwo), readings: Number(x.readings), lnw: Number(x.lnw), ovf: Number(x.ovf), qty: Number(x.qty) }));
+}
+/** the pieces [from, to] of at most `days` days covering the period */
+function splitPeriod(from, to, days = exports.CHUNK_DAYS) {
+    const day = 86_400_000, out = [];
+    const end = Date.parse(`${to}T00:00:00Z`);
+    for (let s = Date.parse(`${from}T00:00:00Z`); s <= end; s += days * day) {
+        out.push([new Date(s).toISOString().slice(0, 10), new Date(Math.min(s + (days - 1) * day, end)).toISOString().slice(0, 10)]);
+    }
+    return out;
+}
+/** per day: readings / LNW / OVF added up; PD = quantity of each (packing WO, WO) counted on its first day in the period */
+function mergeDefectGroups(groups) {
+    const days = new Map();
+    const first = new Map();
+    for (const g of groups) {
+        const t = days.get(g.d) ?? { day: g.d, pd: 0, lnw: 0, ovf: 0, readings: 0 };
+        t.readings += g.readings;
+        t.lnw += g.lnw;
+        t.ovf += g.ovf;
+        days.set(g.d, t);
+        const k = `${g.pwo}:${g.xwo}`, f = first.get(k);
+        if (!f || g.d < f.d)
+            first.set(k, { d: g.d, qty: g.qty });
+    }
+    for (const f of first.values())
+        days.get(f.d).pd += f.qty;
+    return [...days.values()].sort((a, b) => a.day.localeCompare(b.day));
+}
+async function defectByDayLong(from, to, line, customerPrefix) {
+    const pieces = splitPeriod(from, to);
+    const yesterday = new Date(Date.now() - 86_400_000 + 7 * 3_600_000).toISOString().slice(0, 10); // Bangkok
+    const now = Date.now();
+    for (const [k, v] of cache)
+        if (now - v.at > PAST_TTL_MS)
+            cache.delete(k);
+    const read = async ([a, b]) => {
+        const key = `${line}|${customerPrefix}|${a}|${b}`;
+        const hit = cache.get(key);
+        if (hit)
+            return hit.rows;
+        const rows = await defectGroups(a, b, line, customerPrefix);
+        if (b < yesterday)
+            cache.set(key, { at: Date.now(), rows });
+        return rows;
+    };
+    const out = [];
+    for (let i = 0; i < pieces.length; i += 2)
+        out.push(...(await Promise.all(pieces.slice(i, i + 2).map(read))));
+    return mergeDefectGroups(out.flat());
 }
 //# sourceMappingURL=service.js.map
