@@ -6,8 +6,8 @@
 SET NOCOUNT ON;
 DECLARE @u UNIQUEIDENTIFIER = (SELECT TOP 1 u.user_id FROM Users u JOIN UserRoles r ON r.user_id = u.user_id WHERE u.is_active = 1 AND r.role_id IN (3, 4) ORDER BY r.role_id, u.created_at);
 IF @u IS NULL BEGIN SELECT N'skipped (no user yet)' AS result; RETURN; END;
-DECLARE @ns INT = (SELECT COUNT(*) FROM AppliedSeeds WHERE seed_name IN (N'rft_ir_2026_pbi_replace_1_line.sql', N'rft_ir_2026_pbi_replace_3_load.sql'));
-IF @ns < 2 BEGIN SELECT N'skipped (no user yet): pbi_replace seeds not applied yet' AS result; RETURN; END;
+DECLARE @ns INT = (SELECT COUNT(*) FROM AppliedSeeds WHERE seed_name IN (N'rft_ir_2026_pbi_replace_1_line_0_hide.sql', N'rft_ir_2026_pbi_replace_1_line_1.sql', N'rft_ir_2026_pbi_replace_1_line_2.sql', N'rft_ir_2026_pbi_replace_1_line_3.sql', N'rft_ir_2026_pbi_replace_1_line_4.sql', N'rft_ir_2026_pbi_replace_1_line_5.sql', N'rft_ir_2026_pbi_replace_1_line_6.sql', N'rft_ir_2026_pbi_replace_1_line_7.sql', N'rft_ir_2026_pbi_replace_1_line_8.sql', N'rft_ir_2026_pbi_replace_2_label_0_hide.sql', N'rft_ir_2026_pbi_replace_2_label_1.sql', N'rft_ir_2026_pbi_replace_2_label_2.sql', N'rft_ir_2026_pbi_replace_3_load_0_hide.sql', N'rft_ir_2026_pbi_replace_3_load_1.sql'));
+IF @ns < 14 BEGIN SELECT N'skipped (no user yet): pbi_replace seeds not applied yet' AS result; RETURN; END;
 -- rows of the Power BI files with their IR number and source
 SELECT r.row_id, r.sheet_id, f.file_name,
        (SELECT TOP 1 c.value_text FROM Cells c JOIN Columns col ON col.column_id = c.column_id WHERE c.row_id = r.row_id AND col.column_name IN (N'หมายเลข IR', N'หมายเลข IR# (IR# Number)')) AS ir,

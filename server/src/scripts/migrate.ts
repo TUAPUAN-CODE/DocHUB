@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import sql from 'mssql';
-import { getPool } from '../config/db';
+import { dbConfig, getPool } from '../config/db';
 import { env } from '../config/env';
 import { logger } from '../shared/logger';
 
@@ -60,12 +60,22 @@ async function runSeeds(dir: string) {
   } catch (e: any) {
     logger.error(`Seed pictures not copied: ${e?.message}`);
   }
-  const pool = await getPool();
+  // seeds run in the background on their own connections, with a long request timeout: a large data seed must not be
+  // cut at the 120 s that the web requests use (it would roll back and be tried again at every start)
+  const pool = await new sql.ConnectionPool({ ...dbConfig(undefined, 1), requestTimeout: SEED_TIMEOUT_MS }).connect();
+  try { await runSeedFiles(dir, pool); } finally { await pool.close().catch(() => undefined); }
+}
+
+/** a seed may run this long (it is rolled back past it) */
+const SEED_TIMEOUT_MS = 15 * 60_000;
+
+async function runSeedFiles(dir: string, pool: sql.ConnectionPool) {
   const files = fs.readdirSync(dir).filter((x) => x.endsWith('.sql')).sort();
   seedState.total = files.length; seedState.done = 0;
   for (const [i, f] of files.entries()) {
     seedState.current = f; seedState.done = i;
     const tx = new sql.Transaction(pool);
+    const t0 = Date.now();
     try {
       await tx.begin();
       await new sql.Request(tx).query(`DECLARE @r INT; EXEC @r = sp_getapplock @Resource = N'dochub-seed', @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = 120000; IF @r < 0 THROW 50000, N'seed lock timeout', 1;`);
@@ -79,11 +89,13 @@ async function runSeeds(dir: string) {
           .query(`INSERT INTO AppliedSeeds (seed_name, result) VALUES (@n, @r)`);
       }
       await tx.commit();
-      logger.info(`Seed ${f}: ${result}`);
+      logger.info(`Seed ${f}: ${result} (${secs(t0)})`);
     } catch (e: any) {
       await tx.rollback().catch(() => undefined);
-      logger.error(`Seed ${f} failed (rolled back, server continues): ${e?.message}`);
+      logger.error(`Seed ${f} failed after ${secs(t0)} (rolled back, server continues): ${e?.message}`);
     }
   }
   seedState.done = files.length;
 }
+
+const secs = (t0: number) => `${((Date.now() - t0) / 1000).toFixed(1)} s`;

@@ -77,7 +77,19 @@ async function runSeeds(dir) {
     catch (e) {
         logger_1.logger.error(`Seed pictures not copied: ${e?.message}`);
     }
-    const pool = await (0, db_1.getPool)();
+    // seeds run in the background on their own connections, with a long request timeout: a large data seed must not be
+    // cut at the 120 s that the web requests use (it would roll back and be tried again at every start)
+    const pool = await new mssql_1.default.ConnectionPool({ ...(0, db_1.dbConfig)(undefined, 1), requestTimeout: SEED_TIMEOUT_MS }).connect();
+    try {
+        await runSeedFiles(dir, pool);
+    }
+    finally {
+        await pool.close().catch(() => undefined);
+    }
+}
+/** a seed may run this long (it is rolled back past it) */
+const SEED_TIMEOUT_MS = 15 * 60_000;
+async function runSeedFiles(dir, pool) {
     const files = fs_1.default.readdirSync(dir).filter((x) => x.endsWith('.sql')).sort();
     exports.seedState.total = files.length;
     exports.seedState.done = 0;
@@ -85,6 +97,7 @@ async function runSeeds(dir) {
         exports.seedState.current = f;
         exports.seedState.done = i;
         const tx = new mssql_1.default.Transaction(pool);
+        const t0 = Date.now();
         try {
             await tx.begin();
             await new mssql_1.default.Request(tx).query(`DECLARE @r INT; EXEC @r = sp_getapplock @Resource = N'dochub-seed', @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = 120000; IF @r < 0 THROW 50000, N'seed lock timeout', 1;`);
@@ -101,13 +114,14 @@ async function runSeeds(dir) {
                     .query(`INSERT INTO AppliedSeeds (seed_name, result) VALUES (@n, @r)`);
             }
             await tx.commit();
-            logger_1.logger.info(`Seed ${f}: ${result}`);
+            logger_1.logger.info(`Seed ${f}: ${result} (${secs(t0)})`);
         }
         catch (e) {
             await tx.rollback().catch(() => undefined);
-            logger_1.logger.error(`Seed ${f} failed (rolled back, server continues): ${e?.message}`);
+            logger_1.logger.error(`Seed ${f} failed after ${secs(t0)} (rolled back, server continues): ${e?.message}`);
         }
     }
     exports.seedState.done = files.length;
 }
+const secs = (t0) => `${((Date.now() - t0) / 1000).toFixed(1)} s`;
 //# sourceMappingURL=migrate.js.map

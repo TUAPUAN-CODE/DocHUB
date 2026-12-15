@@ -2,18 +2,11 @@
 -- (owner's request 2026-12-15). Hides (soft delete, restorable from ถังขยะ) every NRFT = Y row of these files that is still shown,
 -- then adds the 378 NRFT rows of Power BI whose date is in 2026-01..11 (PD by วันผลิต, WH by วันที่ออกรายงาน, as Power BI counts).
 -- Rows with NRFT = N are kept. Generated, do not edit by hand. Waits until the monthly files exist ("no user yet" is retried).
+-- Step 1 of 1: Power BI rows 1..378. Runs after rft_ir_2026_pbi_replace_3_load_0_hide.sql.
 SET NOCOUNT ON;
 DECLARE @u UNIQUEIDENTIFIER = (SELECT TOP 1 u.user_id FROM Users u JOIN UserRoles r ON r.user_id = u.user_id WHERE u.is_active = 1 AND r.role_id IN (3, 4) ORDER BY r.role_id, u.created_at);
 IF @u IS NULL BEGIN SELECT N'skipped (no user yet)' AS result; RETURN; END;
-CREATE TABLE #f (f NVARCHAR(200) COLLATE DATABASE_DEFAULT PRIMARY KEY);
-INSERT INTO #f (f) VALUES (N'IR Load 2026-01'), (N'IR Load 2026-02'), (N'IR Load 2026-03'), (N'IR Load 2026-04'), (N'IR Load 2026-05'), (N'IR Load 2026-06'), (N'IR Load 2026-07'), (N'IR Load 2026-08'), (N'IR Load 2026-09'), (N'IR Load 2026-10'), (N'IR Load 2026-11');
-DECLARE @nf INT = (SELECT COUNT(DISTINCT f.file_name) FROM Files f JOIN #f x ON x.f = f.file_name WHERE f.is_deleted = 0);
-IF @nf < 11 BEGIN SELECT N'skipped (no user yet): monthly files not seeded yet' AS result; RETURN; END;
-UPDATE r SET is_deleted = 1, deleted_at = SYSUTCDATETIME(), deleted_by = @u, updated_by = @u, updated_at = SYSUTCDATETIME()
-FROM Rows r JOIN Sheets sh ON sh.sheet_id = r.sheet_id AND sh.is_deleted = 0 JOIN Files f ON f.file_id = sh.file_id AND f.is_deleted = 0 JOIN #f x ON x.f = f.file_name
-WHERE r.is_deleted = 0 AND EXISTS (SELECT 1 FROM Cells c JOIN Columns col ON col.column_id = c.column_id
-                                   WHERE c.row_id = r.row_id AND col.column_name IN (N'NRFT?', N'NRFT ?') AND UPPER(LTRIM(RTRIM(c.value_text))) = N'Y');
-DECLARE @nh INT = @@ROWCOUNT;
+IF NOT EXISTS (SELECT 1 FROM AppliedSeeds WHERE seed_name = N'rft_ir_2026_pbi_replace_3_load_0_hide.sql') BEGIN SELECT N'skipped (no user yet): rft_ir_2026_pbi_replace_3_load_0_hide.sql not applied yet' AS result; RETURN; END;
 CREATE TABLE #src (n INT, f NVARCHAR(200) COLLATE DATABASE_DEFAULT, sh NVARCHAR(200) COLLATE DATABASE_DEFAULT, ir NVARCHAR(200) COLLATE DATABASE_DEFAULT, j NVARCHAR(MAX) COLLATE DATABASE_DEFAULT);
 INSERT INTO #src (n, f, sh, ir, j) VALUES
   (1, N'IR Load 2026-01', N'IR Load', N'', N'{"NRFT ?": "Y", "โรงผลิต (Plant)": "WH", "วันที่ออกรายงาน": "2026-01-08", "กะที่ออกรายงาน (Shift)": "DS", "PACKING LINE (WH)": "ดาวเรือง6", "ORDER": "501691814(130)", "(Batch code)": "653616_MTA", "วันผลิต (PD date)": "27/12/2025", "กะที่ผลิต (Shift)": "NS", "ชนิดบรรจุภัณฑ์ (Packaging type)": "CUP", "โค๊ตผลิตภัณฑ์ (Product code)": "3JCAXD4QJ2AARPMM00", "ไลน์ผลิต (Line #)": "6", "ลูกค้า (Customer)": "MM", "BRAND": "MEOW MIX", "ปัญหา (Problems)": "Sort defect หลุด (CUP)", "การแจ้งปัญหาจากฝ่ายผลิต (เฉพาะที่ออก IR ให้ WH)": "ไม่ได้แจ้งปัญหา", "รายละเอียด (Problem details)": "ขณะทำการสุ่มเช็ค96 ถ้วย ได้เจอปัญหา CO หลุดมาจำนวน 1 ถ้วยใน P. 17 ได้ทำการสั่ง SORT 100% ไม่พบปัญหาเพิ่ม จากจำนวนทั้งหมด1440 ถ้วย \nคิดเป็น 0 %", "จำนวน Rework": 1440.0, "สถานะ/การตัดสินใจ (Disposition)": "แจ้ง K.วิรัตน์ รับทราบ และ SORT100%", "หมายเลข IR# (IR# Number)": "L-WH-A003/26", "หัวหน้าแผนก": "วิกรม", "ผู้บันทึก": "AUSUMAPORN", "ผู้ตรวจสอบ": "SATHITA", "หมายเหตุนำเข้า": "จาก Power BI (RFT_Report_ITC-SK_11) แทนแถว NRFT เดิมจาก Excel", "ไฟล์ต้นทาง": "Power BI / NRFT2026-01-WH.xlsx"}'),
@@ -424,5 +417,5 @@ SELECT cell_id, sheet_id, row_id, column_id, NULL,
        N'import', @u, 1
 FROM #cel;
 DECLARE @nr INT = (SELECT COUNT(*) FROM #rid), @ns INT = (SELECT COUNT(*) FROM #src);
-DROP TABLE #cel; DROP TABLE #rid; DROP TABLE #t; DROP TABLE #src; DROP TABLE #f;
-SELECT N'hid ' + CONVERT(NVARCHAR(20), @nh) + N' Excel NRFT rows, inserted ' + CONVERT(NVARCHAR(20), @nr) + N' of ' + CONVERT(NVARCHAR(20), @ns) + N' Power BI rows' AS result;
+DROP TABLE #cel; DROP TABLE #rid; DROP TABLE #t; DROP TABLE #src;
+SELECT N'step 1/1: inserted ' + CONVERT(NVARCHAR(20), @nr) + N' of ' + CONVERT(NVARCHAR(20), @ns) + N' Power BI rows' AS result;
