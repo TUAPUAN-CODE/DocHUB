@@ -30,7 +30,8 @@ request 2026-11), and the bone check log F3QCPF51 (`bone_f3qcpf51.sql` + `bone_f
 is a structure-only seed (no data). So is DelayHUB's Delay report `delay_report_f3pfpf67.sql` (its rows come every day from
 DelayHUB through the connector set up from `.env`, docs/DELAY_REPORT.md). The RFT IR logs of 2026 (months 1–11:
 IR LINE PF1/PF2, IR Load, IR ปิดฉลาก — `database/seed/rft_ir_2026_*.sql`, one seed per monthly file, owner's request 2026-12-15)
-are published as seeds too; they were generated once from the factory's Excel files. So are the SAP goods receipts of 2026 (`rft_sap_2026_*.sql`, months 1–11,
+are published as seeds too; they were generated once from the factory's Excel files. `rft_ir_2026_pbi_missing.sql` adds the 161 IR LINE rows of 2026 (mostly the TNVS Seal sheet of PF1 05/07) that only the
+owner's Power BI report RFT_Report_ITC-SK_11 had (owner's request 2026-12-15); it skips IRs already in the sheet. So are the SAP goods receipts of 2026 (`rft_sap_2026_*.sql`, months 1–11,
 split in parts of 4000 rows to stay under the 120 s request timeout) and the settings file RFT ตั้งค่า + its sheet "SAP Line"
 (`rft_00_settings.sql`: batch digit 6 + plant + PKG → line, used by the per-line %RFT page). Do not add other company data there without the owner asking for it.
 
