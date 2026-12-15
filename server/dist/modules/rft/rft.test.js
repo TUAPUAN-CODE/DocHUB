@@ -196,7 +196,10 @@ const lines_1 = require("./lines");
     strict_1.default.equal(lineOfBatch('600001_BC1', 'Cup'), 'Cup1');
     strict_1.default.equal(lineOfBatch('A_', 'Sachet'), 'Pouch Sachet');
     strict_1.default.equal(lineOfBatch('5B', 'Cup'), 'Cup11');
-    strict_1.default.equal(lineOfCode('B', 'Spout'), null);
+    strict_1.default.equal(lineOfCode('B', 'Spout'), 'Spout 1');
+    strict_1.default.equal(lineOfCode('G', 'Spout'), 'Spout 2');
+    strict_1.default.equal(lineOfCode('H', 'Spout'), 'Spout 3');
+    strict_1.default.equal(lineOfCode('C', 'Spout'), null);
     for (const x of ['A', 'D', 'E', 'F'])
         strict_1.default.equal(lineOfBatch(`${x}_`, 'Pouch'), `Auto ${x}`);
     strict_1.default.equal(decodeBatch('6S9BZSUBZ1', 2026).prodDate, null); // 31 February
