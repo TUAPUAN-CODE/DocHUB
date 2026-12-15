@@ -69,4 +69,11 @@ export const lineApi = {
   report: (qy: LineQuery & { by: By }) => get<LinesReport>('/rft/lines-report', clean({ ...qy })),
   pareto: (qy: LineQuery & { source: ParetoSource; group: ParetoGroup; key?: string }) => get<{ items: ParetoRow[]; detail: DetailRow[] }>('/rft/pareto', clean({ ...qy })),
   saveBaselines: (b: Baselines) => put<Baselines>('/rft/baselines', b),
+  batch: (code: string, material?: string) => get<BatchInfo>('/rft/batch', clean({ code, material })),
 };
+/** a batch code read with the standard SRDCS002 */
+export interface BatchInfo {
+  batch: string; prodDate: string | null; year: number | null; month: number | null; day: number | null;
+  plantCode: string | null; plant: string | null; shiftCode: string | null; shift: string | null; lineCode: string | null; digit6: string | null;
+  pkgOfMaterial: string | null; lines: { pkg: string; line: string | null; from: string | null }[];
+}

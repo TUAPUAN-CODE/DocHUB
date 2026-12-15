@@ -10,7 +10,8 @@ import { parseDaily } from './daily';
 import { checkFile, checkSheets, coverage, FileReport, SourceKind } from './diagnose';
 import { LINE_TYPES, PLANT_OF_ID } from './lines';
 import { dailyVals, irLineVals, irWhVals, sapVals, signature, Vals } from './mapRows';
-import { RFT_NAMES } from './model';
+import { pkgOfMaterial, RFT_NAMES } from './model';
+import { decodeBatch, lineOfBatch } from './batchCode';
 import { detectKind, targetOf } from './naming';
 import { parseIrLineRows, parseIrWhRows, parseSapRows, periodOfFileName, readSheets } from './parse';
 import { loadRegistry } from './registry';
@@ -253,6 +254,24 @@ router.get('/rft/lines-report', reportPage, ah(async (req, res) => {
   const [inputs, lines, map] = await Promise.all([cachedInputs(o.year, o.fresh), registry(), sapLineMap()]);
   const ev = lineEvents(inputs.pd, inputs.label, inputs.load, inputs.sap, map, lines);
   ok(res, { ...buildLineReport(ev, range(o), o.by as By), targets: inputs.targets, mapped: map.length, baselines: await getBaselines() });
+}));
+
+/** read a batch code (SRDCS002): production date, shift, plant, seamer / sealer → line for each container type (or the one of `material`) */
+router.get('/rft/batch', reportPage, ah(async (req, res) => {
+  const o = parse(z.object({ code: z.string().min(1).max(40), material: z.string().max(40).optional() }), req.query);
+  const info = decodeBatch(o.code);
+  if (!info) throw badRequest('รหัส Batch สั้นเกินไป (ต้องมีอย่างน้อย 9 ตัว)');
+  const lines = await registry();
+  const pkgOfMat = o.material ? pkgOfMaterial(o.material) : null;
+  const pkgs = pkgOfMat ? [pkgOfMat] : ['Can', 'Cup', 'Pouch', 'Sachet'];
+  const map = await sapLineMap();
+  const byPkg = pkgs.map((pkg) => {
+    const sheet = map.find((m) => m.pkg.toUpperCase() === pkg.toUpperCase() && m.code.toUpperCase() === (info.digit6 ?? '').toUpperCase());
+    const rule = lineOfBatch(info.batch, pkg);
+    const name = sheet?.line ?? rule;
+    return { pkg, line: name ? lines.resolve(name, [pkg]).line?.name ?? name : null, from: sheet ? 'SAP Line' : rule ? 'SRDCS002' : null, plantOfSheet: sheet?.plant ?? null };
+  });
+  ok(res, { ...info, pkgOfMaterial: pkgOfMat, lines: byPkg });
 }));
 
 router.get('/rft/pareto', reportPage, ah(async (req, res) => {
