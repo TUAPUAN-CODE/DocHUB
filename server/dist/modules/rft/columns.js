@@ -18,7 +18,7 @@ exports.IR_LINE_COLS = [
     { name: 'กะผลิต', dataType: 'select', width: 80, options: SHIFT, autoFill: 'shift' },
     { name: 'วันรายงาน', dataType: 'date', width: 120, required: true, autoFill: 'today', description: 'วันที่ในเลข IR (yymmdd) มาจากวันนี้' },
     { name: 'กะรายงาน', dataType: 'select', width: 80, options: SHIFT, autoFill: 'shift' },
-    { name: 'จุดตรวจสอบ', dataType: 'varchar', width: 110, description: 'Seal / Seam / Store / Retort / Packing' },
+    { name: 'จุดตรวจสอบ', dataType: 'select', width: 110, options: exports.AREAS, description: 'Seal / Seam / Store / Retort / Packing' },
     { name: 'โค๊ตผลิตภัณฑ์*', dataType: 'varchar', width: 190 },
     { name: 'Shot Code', dataType: 'varchar', width: 110 },
     { name: 'จำนวน กันของ', dataType: 'int', width: 110 },

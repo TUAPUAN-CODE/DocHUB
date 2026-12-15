@@ -2,6 +2,7 @@ import { looksLikeTemplate } from '../../services/docNumber';
 import type { DailyRow } from './daily';
 import { sheetLineHint } from './daily';
 import { LineRegistry } from './lines';
+import { AREAS } from './columns';
 import { IR_TEMPLATE } from './model';
 import { IrLineRow, IrWhRow, SapRow, toIsoDate } from './parse';
 
@@ -20,6 +21,13 @@ function lineValue(raw: string | null, lines: LineRegistry, hint: string[], note
   unresolved.add(raw); notes.push(`ไลน์เดิม: ${raw}`);
   return null;
 }
+/** the checkpoint typed in the old files → one of the 5 areas of the drop-down; anything else is kept in the note */
+const area = (v: string | null, notes: string[]): string | null => {
+  if (!v) return null;
+  const hit = AREAS.find((a) => a.toLowerCase() === v.replace(/\s+/g, '').toLowerCase());
+  if (!hit) notes.push(`จุดตรวจสอบเดิม: ${v}`);
+  return hit ?? null;
+};
 const note = (n: string[]) => (n.length ? n.join(' · ') : null);
 
 export function irLineVals(r: IrLineRow, lines: LineRegistry, unresolved: Set<string>): Vals {
@@ -28,7 +36,7 @@ export function irLineVals(r: IrLineRow, lines: LineRegistry, unresolved: Set<st
   return {
     'NRFT?': yn(r.nrft), 'รหัสเอกสาร': r.docCode, 'ตลาด': r.market, 'หมายเลข IR': irOk ? r.irNo : null, 'หมายเลข IR เดิม': irOk ? null : r.irNo,
     'โรง': plant(r.plant), 'วันผลิต': r.prodDate, 'กะผลิต': shift(r.prodShift), 'วันรายงาน': r.reportDate, 'กะรายงาน': shift(r.reportShift),
-    'จุดตรวจสอบ': r.checkpoint, 'โค๊ตผลิตภัณฑ์*': r.productCode, 'Shot Code': r.shotCode, 'จำนวน กันของ': r.holdQty, 'จำนวน (NRFT)': r.nrftQty,
+    'จุดตรวจสอบ': area(r.checkpoint, notes), 'โค๊ตผลิตภัณฑ์*': r.productCode, 'Shot Code': r.shotCode, 'จำนวน กันของ': r.holdQty, 'จำนวน (NRFT)': r.nrftQty,
     'ไลน์': lineValue(r.line, lines, ['Pouch'], notes, unresolved), 'ปัญหา': r.problem, 'รายละเอียดของปัญหา': r.detail, 'สาเหตุของปัญหา': r.cause, 'Status': r.status,
     'หมายเหตุนำเข้า': note(notes),
   };

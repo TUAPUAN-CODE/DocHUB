@@ -9,6 +9,11 @@ export const RFT_NAMES = {
   pf2: 'PF2',
   wh: 'WH Load',
   sap: 'Quantity SAP',
+  /** folder of the monthly IR files: IR QC DATA / IR LINE / PF1 | PF2 / <ปี> / <เดือน>, IR QC DATA / IR Load | IR ปิดฉลาก / <ปี> / <เดือน> */
+  irData: 'IR QC DATA',
+  irLine: 'IR LINE',
+  irLoad: 'IR Load',
+  irLabel: 'IR ปิดฉลาก',
   settingsFile: 'RFT ตั้งค่า',
   irSheet: 'ตั้งค่าเลข IR',
   pkgSheet: 'PKG Digit',
@@ -68,3 +73,8 @@ export const normYN = (v: unknown): 'Y' | 'N' | null => {
   const s = String(v ?? '').trim().toUpperCase();
   return s === 'Y' ? 'Y' : s === 'N' ? 'N' : null;
 };
+
+/** names of the monthly files (ym = yyyy-MM) — data.ts finds them by these prefixes, buildRft.ts creates them */
+export const irLineFile = (plant: string, ym: string) => `IR LINE ${plant} ${ym}`;
+export const irLoadFile = (ym: string) => `IR Load ${ym}`;
+export const irLabelFile = (ym: string) => `IR ปิดฉลาก ${ym}`;

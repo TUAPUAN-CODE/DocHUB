@@ -146,4 +146,13 @@ const lines_1 = require("./lines");
     strict_1.default.ok(Math.abs(day.kpi.all.rftPct - 0.97) < 1e-9);
     strict_1.default.equal(day.daily.all.find((p) => p.bucket === '2026-11-03').production, 5000);
 });
+(0, node_test_1.default)('monthly IR files: names, kinds and targets', async () => {
+    const { detectKind, targetOf } = await Promise.resolve().then(() => __importStar(require('./naming')));
+    strict_1.default.deepEqual((0, parse_1.periodOfFileName)('IR LINE PF1 2026-01'), { year: 2026, month: 1 });
+    strict_1.default.equal(detectKind('IR LINE PF2 2026-03'), 'ir_line');
+    strict_1.default.equal(detectKind('IR Load 2026-03'), 'ir_wh');
+    strict_1.default.deepEqual(targetOf('ir_line', 'NRFT2026-05-PF2.xlsx', 'PF2', null), { file: 'IR LINE PF2 2026-05', sheet: 'IR QC Line' });
+    strict_1.default.deepEqual(targetOf('ir_wh', 'IR-PD2026-05-หลุดไป WH.xlsx', null, null), { file: 'IR ปิดฉลาก 2026-05', sheet: 'IR QC ปิดฉลาก' });
+    strict_1.default.deepEqual(targetOf('ir_wh', 'NRFT2026-05-WH.xlsx', null, null), { file: 'IR Load 2026-05', sheet: 'IR QC Load' });
+});
 //# sourceMappingURL=rft.test.js.map

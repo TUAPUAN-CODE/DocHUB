@@ -3,7 +3,6 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.detectKind = detectKind;
 const express_1 = require("express");
 const multer_1 = __importDefault(require("multer"));
 const zod_1 = require("zod");
@@ -17,6 +16,7 @@ const diagnose_1 = require("./diagnose");
 const lines_1 = require("./lines");
 const mapRows_1 = require("./mapRows");
 const model_1 = require("./model");
+const naming_1 = require("./naming");
 const parse_1 = require("./parse");
 const registry_1 = require("./registry");
 const report_1 = require("./report");
@@ -25,21 +25,8 @@ const checkPage = (0, service_1.requirePage)('rftCheck');
 const reportPage = (0, service_1.requirePage)('rftReport');
 const upload = (0, multer_1.default)({ storage: multer_1.default.memoryStorage(), limits: { fileSize: 40 * 1024 * 1024, files: 10 } });
 const KINDS = ['ir_line', 'ir_wh', 'sap', 'daily'];
-const pad = (n) => String(n).padStart(2, '0');
 const registry = async () => (await (0, registry_1.loadRegistry)()).registry;
 const utf8 = (n) => Buffer.from(n, 'latin1').toString('utf8'); // multer gives latin1; Thai names arrive as UTF-8 bytes
-/** which layout a file is, from its name (the page lets the user pick when the name says nothing) */
-function detectKind(name) {
-    if (/^F3PF/i.test(name.trim()))
-        return 'daily';
-    if (/quantity|sap/i.test(name))
-        return 'sap';
-    if (/IR-PD|NRFT.*WH|WH.*NRFT|load|ปิดฉลาก/i.test(name))
-        return 'ir_wh';
-    if (/NRFT/i.test(name))
-        return 'ir_line';
-    return null;
-}
 const SAVE = `DELETE FROM RftChecks WHERE file_name = @n AND kind = @k;
   INSERT INTO RftChecks (file_name, kind, period_year, period_month, plant, status, rows_read, rows_kept, report_json, checked_by)
   VALUES (@n, @k, @y, @m, @p, @s, @rr, @rk, @j, @u)`;
@@ -59,7 +46,7 @@ router.post('/rft/check', checkPage, upload.array('files', 10), (0, http_1.ah)(a
     const reports = [];
     for (const f of files) {
         const name = utf8(f.originalname);
-        const kind = body.kind ?? detectKind(name) ?? detectKind(f.originalname);
+        const kind = body.kind ?? (0, naming_1.detectKind)(name) ?? (0, naming_1.detectKind)(f.originalname);
         if (!kind) {
             reports.push(unknownKind(name));
             continue;
@@ -130,19 +117,6 @@ router.get('/rft/lines', checkPage, (0, http_1.ah)(async (_req, res) => {
     const info = await (0, registry_1.loadRegistry)();
     (0, http_1.ok)(res, { sources: info.sources, lines: info.registry.lines.map((l) => ({ ...l, type: l.typeId ? lines_1.LINE_TYPES[l.typeId] ?? null : null, plant: l.plantId ? lines_1.PLANT_OF_ID[l.plantId] ?? null : null })) });
 }));
-function targetOf(kind, name, plantHint, fileDate) {
-    const per = fileDate ? { year: +fileDate.slice(0, 4), month: +fileDate.slice(5, 7) } : (0, parse_1.periodOfFileName)(name);
-    if (!per)
-        return null;
-    const ym = `${per.year}-${pad(per.month)}`;
-    if (kind === 'ir_line')
-        return plantHint ? { file: `NRFT ${ym} ${plantHint}`, sheet: 'IR QC Line' } : null;
-    if (kind === 'ir_wh')
-        return /IR-PD|ปิดฉลาก/i.test(name) ? { file: `IR ปิดฉลาก ${ym}`, sheet: 'IR QC ปิดฉลาก' } : { file: `IR Load ${ym}`, sheet: 'IR QC Load' };
-    if (kind === 'sap')
-        return { file: `Product Quantity ${ym} SAP`, sheet: 'SAP' };
-    return { file: `ยอดผลิตรายวัน ${ym}`, sheet: 'ยอดผลิตรายวัน' };
-}
 async function sheetByNames(file, sheet) {
     const r = await (0, db_1.q)(`WITH t AS (SELECT folder_id FROM Folders WHERE folder_name = @root AND parent_id IS NULL AND is_deleted = 0
                               UNION ALL SELECT c.folder_id FROM Folders c JOIN t ON c.parent_id = t.folder_id WHERE c.is_deleted = 0)
@@ -159,7 +133,7 @@ router.post('/rft/import-plan', checkPage, upload.array('files', 10), (0, http_1
     const items = [];
     for (const f of files) {
         const name = utf8(f.originalname);
-        const kind = body.kind ?? detectKind(name) ?? detectKind(f.originalname);
+        const kind = body.kind ?? (0, naming_1.detectKind)(name) ?? (0, naming_1.detectKind)(f.originalname);
         if (!kind) {
             items.push({ file: name, kind: 'ir_line', targetFile: null, sheetId: null, report: unknownKind(name), error: 'ไม่รู้ประเภทไฟล์', rows: [], duplicates: 0, unresolvedLines: [] });
             continue;
@@ -197,7 +171,7 @@ router.post('/rft/import-plan', checkPage, upload.array('files', 10), (0, http_1
             plant = null;
             vals = p.rows.map((r) => (0, mapRows_1.dailyVals)(r, name, lines, unresolved));
         }
-        const t = targetOf(kind, name, plant, fileDate);
+        const t = (0, naming_1.targetOf)(kind, name, plant, fileDate);
         if (!t) {
             item.error = kind === 'daily' ? 'อ่านวันที่จากชื่อไฟล์ไม่ได้ (ต้องเป็นแบบ F3PFPF06-02-11-26 DS.xlsx)' : 'บอกเดือน/โรงจากชื่อไฟล์ไม่ได้ — ตั้งชื่อแบบ NRFT2026-11-PF1.xlsx';
             continue;

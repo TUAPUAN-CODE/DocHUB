@@ -7,6 +7,7 @@ exports.dailyVals = dailyVals;
 exports.signature = signature;
 const docNumber_1 = require("../../services/docNumber");
 const daily_1 = require("./daily");
+const columns_1 = require("./columns");
 const model_1 = require("./model");
 const parse_1 = require("./parse");
 const yn = (v) => (v === 'Y' || v === 'N' ? v : null);
@@ -27,6 +28,15 @@ function lineValue(raw, lines, hint, notes, unresolved) {
     notes.push(`ไลน์เดิม: ${raw}`);
     return null;
 }
+/** the checkpoint typed in the old files → one of the 5 areas of the drop-down; anything else is kept in the note */
+const area = (v, notes) => {
+    if (!v)
+        return null;
+    const hit = columns_1.AREAS.find((a) => a.toLowerCase() === v.replace(/\s+/g, '').toLowerCase());
+    if (!hit)
+        notes.push(`จุดตรวจสอบเดิม: ${v}`);
+    return hit ?? null;
+};
 const note = (n) => (n.length ? n.join(' · ') : null);
 function irLineVals(r, lines, unresolved) {
     const notes = [];
@@ -34,7 +44,7 @@ function irLineVals(r, lines, unresolved) {
     return {
         'NRFT?': yn(r.nrft), 'รหัสเอกสาร': r.docCode, 'ตลาด': r.market, 'หมายเลข IR': irOk ? r.irNo : null, 'หมายเลข IR เดิม': irOk ? null : r.irNo,
         'โรง': plant(r.plant), 'วันผลิต': r.prodDate, 'กะผลิต': shift(r.prodShift), 'วันรายงาน': r.reportDate, 'กะรายงาน': shift(r.reportShift),
-        'จุดตรวจสอบ': r.checkpoint, 'โค๊ตผลิตภัณฑ์*': r.productCode, 'Shot Code': r.shotCode, 'จำนวน กันของ': r.holdQty, 'จำนวน (NRFT)': r.nrftQty,
+        'จุดตรวจสอบ': area(r.checkpoint, notes), 'โค๊ตผลิตภัณฑ์*': r.productCode, 'Shot Code': r.shotCode, 'จำนวน กันของ': r.holdQty, 'จำนวน (NRFT)': r.nrftQty,
         'ไลน์': lineValue(r.line, lines, ['Pouch'], notes, unresolved), 'ปัญหา': r.problem, 'รายละเอียดของปัญหา': r.detail, 'สาเหตุของปัญหา': r.cause, 'Status': r.status,
         'หมายเหตุนำเข้า': note(notes),
     };

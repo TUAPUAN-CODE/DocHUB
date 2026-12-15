@@ -11,6 +11,7 @@ import { checkFile, checkSheets, coverage, FileReport, SourceKind } from './diag
 import { LINE_TYPES, PLANT_OF_ID } from './lines';
 import { dailyVals, irLineVals, irWhVals, sapVals, signature, Vals } from './mapRows';
 import { RFT_NAMES } from './model';
+import { detectKind, targetOf } from './naming';
 import { parseIrLineRows, parseIrWhRows, parseSapRows, periodOfFileName, readSheets } from './parse';
 import { loadRegistry } from './registry';
 import { buildReport, Inputs, ProdSource } from './report';
@@ -20,18 +21,8 @@ const checkPage = requirePage('rftCheck');
 const reportPage = requirePage('rftReport');
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 40 * 1024 * 1024, files: 10 } });
 const KINDS = ['ir_line', 'ir_wh', 'sap', 'daily'] as const;
-const pad = (n: number) => String(n).padStart(2, '0');
 const registry = async () => (await loadRegistry()).registry;
 const utf8 = (n: string) => Buffer.from(n, 'latin1').toString('utf8');           // multer gives latin1; Thai names arrive as UTF-8 bytes
-
-/** which layout a file is, from its name (the page lets the user pick when the name says nothing) */
-export function detectKind(name: string): SourceKind | null {
-  if (/^F3PF/i.test(name.trim())) return 'daily';
-  if (/quantity|sap/i.test(name)) return 'sap';
-  if (/IR-PD|NRFT.*WH|WH.*NRFT|load|ปิดฉลาก/i.test(name)) return 'ir_wh';
-  if (/NRFT/i.test(name)) return 'ir_line';
-  return null;
-}
 
 const SAVE = `DELETE FROM RftChecks WHERE file_name = @n AND kind = @k;
   INSERT INTO RftChecks (file_name, kind, period_year, period_month, plant, status, rows_read, rows_kept, report_json, checked_by)
@@ -119,16 +110,6 @@ router.get('/rft/lines', checkPage, ah(async (_req, res) => {
 interface PlanItem {
   file: string; kind: SourceKind; targetFile: string | null; sheetId: string | null; report: FileReport; error?: string;
   rows: { rowNo: number; values: Record<string, unknown> }[]; duplicates: number; unresolvedLines: string[];
-}
-
-function targetOf(kind: SourceKind, name: string, plantHint: string | null, fileDate: string | null): { file: string; sheet: string } | null {
-  const per = fileDate ? { year: +fileDate.slice(0, 4), month: +fileDate.slice(5, 7) } : periodOfFileName(name);
-  if (!per) return null;
-  const ym = `${per.year}-${pad(per.month)}`;
-  if (kind === 'ir_line') return plantHint ? { file: `NRFT ${ym} ${plantHint}`, sheet: 'IR QC Line' } : null;
-  if (kind === 'ir_wh') return /IR-PD|ปิดฉลาก/i.test(name) ? { file: `IR ปิดฉลาก ${ym}`, sheet: 'IR QC ปิดฉลาก' } : { file: `IR Load ${ym}`, sheet: 'IR QC Load' };
-  if (kind === 'sap') return { file: `Product Quantity ${ym} SAP`, sheet: 'SAP' };
-  return { file: `ยอดผลิตรายวัน ${ym}`, sheet: 'ยอดผลิตรายวัน' };
 }
 
 async function sheetByNames(file: string, sheet: string): Promise<string | null> {
