@@ -28,7 +28,9 @@ are published as start-up seeds, and so is the Metal Detector problem log F3QCPP
 request 2026-11), and the bone check log F3QCPF51 (`bone_f3qcpf51.sql` + `bone_f3qcpf51_data.sql`, a compact data seed written by
 `server/scripts/buildBone.ts --data-sql`). The empty Quality Highlight - Incoming file + dashboard (`quality_highlight_incoming.sql`)
 is a structure-only seed (no data). So is DelayHUB's Delay report `delay_report_f3pfpf67.sql` (its rows come every day from
-DelayHUB through the connector set up from `.env`, docs/DELAY_REPORT.md). Do not add other company data there without the owner asking for it.
+DelayHUB through the connector set up from `.env`, docs/DELAY_REPORT.md). The RFT IR logs of 2026 (months 1–11:
+IR LINE PF1/PF2, IR Load, IR ปิดฉลาก — `database/seed/rft_ir_2026_*.sql`, one seed per monthly file, owner's request 2026-12-15)
+are published as seeds too; they were generated once from the factory's Excel files. Do not add other company data there without the owner asking for it.
 
 - `database/seed/*.sql` run at start-up after the migrations, once per database (`AppliedSeeds`), each in its own
   transaction; a failing seed is logged and the server still starts (`applySeeds` in `server/src/scripts/migrate.ts`).
