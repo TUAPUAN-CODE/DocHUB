@@ -89,6 +89,7 @@ const module_10 = __importDefault(require("./modules/apps/module"));
 const module_11 = __importDefault(require("./modules/dashAcks/module"));
 const module_12 = __importStar(require("./modules/workspace/module"));
 const rootAccount_1 = require("./scripts/rootAccount");
+const bootstrap_1 = require("./modules/mdInPipe/bootstrap");
 const module_13 = __importDefault(require("./modules/exportArchive/module"));
 const module_14 = __importDefault(require("./modules/approvals/module"));
 const module_15 = __importStar(require("./modules/inkcode/module"));
@@ -165,6 +166,7 @@ const server = http_1.default.createServer(app);
     .then(() => (0, migrate_1.applyMigrations)())
     .then(() => (0, migrate_1.applySeeds)().catch((e) => logger_1.logger.error(`Seeds skipped: ${e?.message}`)))
     .then(() => (0, rootAccount_1.ensureRootAccount)().catch((e) => logger_1.logger.error(`Root account not checked: ${e?.message}`)))
+    .then(() => (0, bootstrap_1.ensureMdInPipe)().catch((e) => logger_1.logger.error(`MD in pipe: ไม่ได้สร้างไฟล์ F3QCPFB7 (จะลองใหม่ตอนเปิดระบบครั้งหน้า): ${e?.message}`)))
     .then(() => (0, module_2.ensureTypedBaselines)().catch((e) => logger_1.logger.error(`Doc types: first Revs not checked: ${e?.message}`)))
     .then(() => {
     module_6.default.startTrafficFlush();
