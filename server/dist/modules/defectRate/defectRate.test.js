@@ -15,6 +15,7 @@ const service_3 = require("./service");
 /** The columns of the customer files (zz_defect_rate_v5_customers.sql), read back out of the SQL; the older seeds are checked for history only */
 const seed = (f) => node_fs_1.default.readFileSync(node_path_1.default.resolve(__dirname, '../../../../database/seed', f), 'utf8');
 const V5 = seed('zz_defect_rate_v5_customers.sql');
+const V6 = seed('zz_defect_rate_v6_short_names.sql');
 const SQL = V5;
 const ROW = /\('([0-9a-f-]{36})', '([0-9a-f-]{36})', N'((?:[^']|'')*)', N'(\w+)', \d+, \d+, \d, (NULL|N'(?:[^']|'')*'),/g;
 const unq = (s) => s.replace(/''/g, "'");
@@ -79,7 +80,10 @@ for (const c of service_3.CUSTOMERS) {
     strict_1.default.deepEqual(service_3.CUSTOMERS.map((c) => c.label), ['Soup Cup', 'Appetizer', 'Selection', 'Greenies', 'Nutro', 'Trio']);
     strict_1.default.equal(new Set(service_3.CUSTOMERS.map((c) => c.sheetId)).size, 6);
     for (const c of service_3.CUSTOMERS) {
-        strict_1.default.ok(V5.includes(`'${c.fileId}', N'${service_3.FILE.fileName(c.key)}', folder_id`), c.key);
+        strict_1.default.ok(V5.includes(`'${c.fileId}', N'${service_3.FILE.oldFileName(c.key)}', folder_id`), c.key);
+        // v6: the file keeps only the customer's name
+        strict_1.default.ok(V6.includes(`('${c.fileId}', N'${service_3.FILE.oldFileName(c.key)}', N'${service_3.FILE.fileName(c.key)}')`), c.key);
+        strict_1.default.equal(service_3.FILE.fileName(c.key), c.label);
         strict_1.default.ok(V5.includes(`VALUES ('${c.sheetId}', '${c.fileId}', N'${c.label}', 0,`), c.key);
     }
     // the 11 sheets per line of the earlier seeds → their files are soft-deleted (restorable), nothing is dropped
@@ -88,7 +92,7 @@ for (const c of service_3.CUSTOMERS) {
         strict_1.default.ok(V5.includes(`'${id}'`), id);
     strict_1.default.ok(V5.includes('SET is_deleted = 1'));
     strict_1.default.ok(!V5.includes('DROP ') && !V5.includes('DELETE '));
-    const order = ['zz_defect_rate_cups_sheets.sql', 'zz_defect_rate_cups_split.sql', 'zz_defect_rate_cups_v3_names.sql', 'zz_defect_rate_lines_v4.sql', 'zz_defect_rate_v5_customers.sql'];
+    const order = ['zz_defect_rate_cups_sheets.sql', 'zz_defect_rate_cups_split.sql', 'zz_defect_rate_cups_v3_names.sql', 'zz_defect_rate_lines_v4.sql', 'zz_defect_rate_v5_customers.sql', 'zz_defect_rate_v6_short_names.sql'];
     strict_1.default.deepEqual([...order].sort(), order);
     strict_1.default.deepEqual((0, service_3.options)().lines.map((l) => l.label), service_3.LINES.map((l) => `Cup${l}`));
 });

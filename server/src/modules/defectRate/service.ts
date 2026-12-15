@@ -3,7 +3,8 @@ import { badRequest } from '../../shared/http';
 
 /**
  * Defect Rate (LNW, OVF) dashboard — data typed by QC, one data-entry file per CUSTOMER (zz_defect_rate_v5_customers.sql):
- *   "Defect Rate (LNW, OVF) Soup Cup" (Sharejoy, Spread, Warw) · "… Appetizer" · "… Selection" · "… Greenies" · "… Nutro" · "… Trio",
+ *   "Soup Cup" (Sharejoy, Spread, Warw) · "Appetizer" · "Selection" · "Greenies" · "Nutro" · "Trio" in the folder "Defect Rate (LNW, OVF)"
+ *   (zz_defect_rate_v6_short_names.sql; first named "Defect Rate (LNW, OVF) <customer>"),
  *   each with one sheet named after the customer. Every row says its production line in the column Line ("2", "Cup2", "Cup 2" → Cup2).
  * The dashboard looks at either
  *   - one customer: all the rows of its sheet (every line), or
@@ -27,7 +28,7 @@ export type Customer = (typeof CUSTOMERS)[number]['key'];
 export const CUSTOMER_KEYS = CUSTOMERS.map((c) => c.key) as [Customer, ...Customer[]];
 const byKey = (k: Customer) => CUSTOMERS.find((c) => c.key === k)!;
 
-export const FILE = { folder: 'Defect Rate (LNW, OVF)', fileName: (c: Customer) => `Defect Rate (LNW, OVF) ${byKey(c).label}` };
+export const FILE = { folder: 'Defect Rate (LNW, OVF)', fileName: (c: Customer) => byKey(c).label, oldFileName: (c: Customer) => `Defect Rate (LNW, OVF) ${byKey(c).label}` };
 export const COLS = { date: 'Date', pd: 'PD Quantity', lnw: 'LNW', ovf: 'OVF', line: 'Line' };
 
 /** the old links (?cup=2 | 3 | 3wh | 9 | 10 | 11 and ?customer=…&line=…) open the line view */
@@ -46,9 +47,9 @@ export async function customerSheet(c: Customer): Promise<{ sheetId: string; fil
   const x = byKey(c);
   const r = await q1(
     `SELECT TOP 1 s.sheet_id, s.file_id FROM Sheets s JOIN Files f ON f.file_id = s.file_id
-     WHERE f.is_deleted = 0 AND s.is_deleted = 0 AND (s.sheet_id = @sid OR (f.file_name = @f AND s.sheet_name = @s))
+     WHERE f.is_deleted = 0 AND s.is_deleted = 0 AND (s.sheet_id = @sid OR (f.file_name IN (@f, @f2) AND s.sheet_name = @s))
      ORDER BY CASE WHEN s.sheet_id = @sid THEN 0 ELSE 1 END, f.created_at`,
-    { sid: T.uuid(x.sheetId), f: FILE.fileName(c), s: x.label },
+    { sid: T.uuid(x.sheetId), f: FILE.fileName(c), f2: FILE.oldFileName(c), s: x.label },
   );
   return r ? { sheetId: String(r.sheet_id).toLowerCase(), fileId: String(r.file_id).toLowerCase() } : null;
 }
