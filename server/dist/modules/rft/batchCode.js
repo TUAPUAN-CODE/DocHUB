@@ -14,7 +14,7 @@ exports.lineOfBatch = lineOfBatch;
  *   char 8      month   A B C D E F G H J K L M = 1–12
  *   char 9      day     1–9, A–H = 10–17, J–P = 18–24 (no I, Q), R S T = 25–27, V W X = 28–30, Z = 31
  *   char 10     shift   day 1–4, night A–D, S = both (Power BI: 1–9 / X / Y / Z = DS, anything else NS; Sachet writes the sealer here)
- * Line code by container: Can = seamer letter (Can B … Can Z); Cup = sealer 1–9, A–D = 10–13; Pouch = sealer table below; Sachet = A.
+ * Line code by container: Can = seamer letter (Can B … Can Z); Cup = sealer 1–9, A–D = 10–13, E = Cup 14; Pouch = sealer table below; Sachet = A.
  * Chars 8–10 agree with SAP's Date of Manufacture in 99.6 % of the 2026 rows; SAP has day and month swapped in about 30 % of them
  * (only where the day is ≤ 12), so the batch is the reliable production date.
  */
@@ -31,7 +31,9 @@ exports.POUCH_SEALERS = {
 };
 /** Spout sealer letters (owner, 2026-12-15): B = Spout 1, G = Spout 2, H = Spout 3 */
 const SPOUT_SEALERS = { B: 'Spout 1', G: 'Spout 2', H: 'Spout 3' };
-const CUP_SEALERS = { ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [String(n), `Cup${n}`])), A: 'Cup10', B: 'Cup11', C: 'Cup12', D: 'Cup13' };
+const CUP_SEALERS = { ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [String(n), `Cup${n}`])), A: 'Cup10', B: 'Cup11', C: 'Cup12', D: 'Cup13',
+    // E = Cup 14 (2026-12-15): SAP's 22 Cup batches "…E_" of PF1 (March / June) are the products that IR QC Line logged on Cup 14 those days
+    E: 'Cup 14' };
 const clean = (b) => String(b ?? '').trim().toUpperCase().replace(/\s+/g, '');
 /** chars 8–10 → date and shift; `refYear` (e.g. the posting year) picks the decade for the 1-digit year */
 function decodeBatch(raw, refYear) {

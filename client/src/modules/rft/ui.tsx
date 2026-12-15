@@ -1,0 +1,105 @@
+import type { ReactNode } from 'react';
+import { cn } from '@/lib/cn';
+import type { LineNumbers, LineResult, LineSeries, LinesReport } from './api';
+
+/**
+ * Shared pieces of the RFT Report pages: the three ways to look at the data (year to year, month to month, day to day in a month),
+ * the labels of a bucket and the cards every tab is built from.
+ */
+export type View = 'y' | 'm' | 'd';
+export const VIEWS: { key: View; label: string; hint: string }[] = [
+  { key: 'y', label: 'รายปี', hint: 'เทียบปีต่อปี' },
+  { key: 'm', label: 'รายเดือน', hint: 'เทียบเดือนต่อเดือนในปีที่เลือก' },
+  { key: 'd', label: 'รายวัน', hint: 'เทียบวันต่อวันในเดือนที่เลือก' },
+];
+export const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+export const MONTHS_FULL = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+/** the years a "รายปี" view compares: the chosen year and the two before it */
+export const yearsOf = (year: number) => [year - 2, year - 1, year];
+export const periodText = (view: View, year: number, month: number | null) =>
+  view === 'y' ? `ปี ${yearsOf(year)[0]}–${year}` : view === 'd' && month ? `${MONTHS_FULL[month - 1]} ${year}` : `ปี ${year}`;
+/** 2026 → 2026 · 2026-03 → มี.ค. · 2026-03-07 → 7 */
+export const bucketLabel = (b: string) => (b.length === 4 ? b : b.length === 7 ? MONTHS[+b.slice(5) - 1] : String(+b.slice(8)));
+export const bucketHead = (v: View) => (v === 'y' ? 'ปี' : v === 'm' ? 'เดือน' : 'วันที่');
+
+export const pct = (v: number | null | undefined, d = 2) => (v === null || v === undefined ? '–' : (v * 100).toFixed(d) + '%');
+export const num = (v: number | null | undefined) => (v === null || v === undefined ? '–' : Math.round(v).toLocaleString());
+
+/** segmented buttons (รายปี | รายเดือน | รายวัน …) */
+export function Segmented<K extends string>({ value, options, onChange, className }: { value: K; options: { key: K; label: string; hint?: string }[]; onChange: (k: K) => void; className?: string }) {
+  return (
+    <div role="tablist" className={cn('inline-flex rounded-xl border border-line bg-ink/[0.03] p-1', className)}>
+      {options.map((o) => (
+        <button key={o.key} type="button" role="tab" aria-selected={o.key === value} title={o.hint} onClick={() => onChange(o.key)}
+          className={cn('min-w-[4.5rem] rounded-lg px-3 py-1.5 text-sm font-medium transition-colors', o.key === value ? 'bg-primary text-white shadow-sm' : 'text-ink/70 hover:bg-ink/5 hover:text-ink')}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Card({ title, sub, right, children, className, pad = true }: { title?: ReactNode; sub?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; pad?: boolean }) {
+  return (
+    <section className={cn('min-w-0 rounded-2xl border border-line bg-surface shadow-sm', className)}>
+      {(title || right) && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-line/70 px-4 py-2.5">
+          <div className="mr-auto min-w-0">
+            {title && <h2 className="text-[15px] font-semibold">{title}</h2>}
+            {sub && <div className="text-xs text-muted">{sub}</div>}
+          </div>
+          {right}
+        </div>
+      )}
+      <div className={cn(pad && 'p-3 sm:p-4')}>{children}</div>
+    </section>
+  );
+}
+
+/** a KPI tile; `vs` = the target the value is compared with (green at or above it, red below) */
+export function Kpi({ title, value, sub, rate, vs, big }: { title: string; value: string; sub?: ReactNode; rate?: number | null; vs?: number; big?: boolean }) {
+  const tone = rate == null || vs === undefined ? null : rate >= vs ? 'good' : 'bad';
+  return (
+    <div className={cn('relative overflow-hidden rounded-2xl border border-line bg-surface p-3 shadow-sm sm:p-4', tone === 'good' && 'border-emerald-200', tone === 'bad' && 'border-red-200')}>
+      <div className={cn('absolute inset-x-0 top-0 h-1', tone === 'good' ? 'bg-emerald-500' : tone === 'bad' ? 'bg-red-500' : 'bg-primary/40')} />
+      <div className="text-xs font-medium text-muted">{title}</div>
+      <div className={cn('mt-1 font-semibold tabular-nums tracking-tight', big ? 'text-4xl' : 'text-2xl sm:text-[28px]', tone === 'good' && 'text-emerald-600', tone === 'bad' && 'text-red-600')}>{value}</div>
+      {tone && rate != null && vs !== undefined && (
+        <div className={cn('mt-0.5 text-xs font-medium', tone === 'good' ? 'text-emerald-700' : 'text-red-700')}>
+          {rate - vs >= 0 ? '▲ +' : '▼ '}{((rate - vs) * 100).toFixed(2)} จากเป้า {(vs * 100).toFixed(1)}%
+        </div>
+      )}
+      {sub && <div className="mt-0.5 text-xs text-muted">{sub}</div>}
+    </div>
+  );
+}
+
+const numbers = (p: number, pd: number, lb: number, wh: number): LineNumbers => {
+  const r = (n: number) => (p > 0 ? 1 - n / p : null);
+  return { production: p, nrftPd: pd, nrftLabel: lb, nrftTotal: pd + lb, nrftWh: wh, rftPct: r(pd + lb), rftPdPct: r(pd), rftWhPct: r(wh) };
+};
+const blank = (bucket: string): LineSeries => ({ bucket, ...numbers(0, 0, 0, 0) });
+
+/** "รายปี": one lines report per year (each asked by year) put together as one report with a bucket per year */
+export function mergeYears(parts: { year: number; rep: LinesReport | null }[]): LinesReport | null {
+  const have = parts.filter((p): p is { year: number; rep: LinesReport } => !!p.rep);
+  if (!have.length) return null;
+  const last = have[have.length - 1].rep;
+  const buckets = parts.map((p) => String(p.year));
+  const sum = (xs: LineNumbers[]) => numbers(xs.reduce((a, x) => a + x.production, 0), xs.reduce((a, x) => a + x.nrftPd, 0), xs.reduce((a, x) => a + x.nrftLabel, 0), xs.reduce((a, x) => a + x.nrftWh, 0));
+  const yearPoint = (rep: LinesReport | undefined, y: string, pick: (r: LinesReport) => LineNumbers | undefined): LineSeries => {
+    const x = rep ? pick(rep) : undefined;
+    return x ? { bucket: y, ...numbers(x.production, x.nrftPd, x.nrftLabel, x.nrftWh) } : blank(y);
+  };
+  const byYear = new Map(have.map((p) => [String(p.year), p.rep]));
+  const names = [...new Set(have.flatMap((p) => p.rep.lines.map((l) => l.line)))];
+  const lines: LineResult[] = names.map((name) => {
+    const series = buckets.map((y) => yearPoint(byYear.get(y), y, (r) => r.lines.find((l) => l.line === name)));
+    const any = have.map((p) => p.rep.lines.find((l) => l.line === name)).filter(Boolean).pop()!;
+    return { line: name, plant: any.plant, pkg: any.pkg, ...sum(series), series };
+  });
+  const order = new Map(last.lines.map((l, i) => [l.line, i]));
+  lines.sort((a, b) => (order.get(a.line) ?? 1e6) - (order.get(b.line) ?? 1e6) || a.line.localeCompare(b.line, 'th', { numeric: true }));
+  const tSeries = buckets.map((y) => yearPoint(byYear.get(y), y, (r) => r.total));
+  return { ...last, by: 'year', from: `${buckets[0]}-01-01`, to: last.to, buckets, total: { ...sum(tSeries), series: tSeries }, lines };
+}

@@ -1,22 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bar, CartesianGrid, ComposedChart, LabelList, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ArrowDown, ArrowUp, RefreshCw, Save, ScanLine } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, RefreshCw, Save, ScanLine } from 'lucide-react';
 import { apiError } from '@/api/client';
 import { Button } from '@/components/ui/Button';
 import { Select, TextInput } from '@/components/ui/Inputs';
 import { cn } from '@/lib/cn';
 import { toast } from '@/store/ui';
 import { BatchInfo, Baselines, By, DetailRow, LineQuery, LineResult, LineSeries, lineApi, LinesReport, ParetoGroup, ParetoRow, ParetoSource } from './api';
+import { bucketHead, bucketLabel, Card, mergeYears, num, pct, periodText, View, yearsOf } from './ui';
 
 /**
  * %RFT per line (production from SAP mapped to lines by the sheet "SAP Line" of RFT ตั้งค่า), the Summary RFT tables of the monthly
  * slides (month × shift), a Pareto that can be grouped and sorted every way with the IR rows behind each bar, and baselines that are
  * set on this page (one for all lines + one per line) and drawn on the charts next to the yearly target.
  */
-const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
-const pct = (v: number | null | undefined, d = 2) => (v === null || v === undefined ? '–' : (v * 100).toFixed(d) + '%');
-const num = (v: number | null | undefined) => (v === null || v === undefined ? '–' : Math.round(v).toLocaleString());
-const bucketLabel = (b: string) => (b.length === 4 ? b : b.length === 7 ? `${MONTHS[+b.slice(5) - 1]} ${b.slice(2, 4)}` : `${+b.slice(8)} ${MONTHS[+b.slice(5, 7) - 1]}`);
 const NO_LINE = '(ไม่ระบุไลน์)';
 const SHIFT_TH: Record<string, string> = { DS: 'กะเช้า (DS)', NS: 'กะดึก (NS)', 'DS,NS': 'ทั้งสองกะ (S)' };
 
@@ -34,8 +31,8 @@ function BatchDecoder() {
   const d = info?.prodDate ? new Date(info.prodDate + 'T00:00:00') : null;
   const row = (k: string, v: React.ReactNode) => <div className="flex justify-between gap-3 border-b border-line/50 py-1"><span className="text-muted">{k}</span><span className="text-right font-medium">{v ?? '–'}</span></div>;
   return (
-    <div className="rounded-xl border border-line bg-surface p-3">
-      <div className="mb-2 flex items-center gap-1 font-semibold"><ScanLine className="h-4 w-4" />ถอดรหัส Batch <span className="text-xs font-normal text-muted">(มาตรฐาน SRDCS002 Code Date System for Pet Food)</span></div>
+    <div>
+      <div className="mb-2 text-xs text-muted">อ่านวันผลิต กะ และไลน์จากรหัส Batch ตามมาตรฐาน SRDCS002 (Code Date System for Pet Food)</div>
       <div className="flex flex-wrap items-end gap-2">
         <label className="text-xs text-muted">รหัส Batch<TextInput value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} onKeyDown={(e) => e.key === 'Enter' && read()} placeholder="เช่น 6S9KAS4KA1" className="mt-0.5 block w-44 font-mono text-base" /></label>
         <label className="text-xs text-muted">Material / โค้ดผลิตภัณฑ์ (ไม่ใส่ก็ได้)<TextInput value={material} onChange={(e) => setMaterial(e.target.value.toUpperCase())} onKeyDown={(e) => e.key === 'Enter' && read()} className="mt-0.5 block w-56 font-mono text-base" /></label>
@@ -129,10 +126,17 @@ function ParetoChart({ rows, height = 300 }: { rows: ParetoRow[]; height?: numbe
 
 function pctInput(v: number | null | undefined) { return v === null || v === undefined ? '' : (v * 100).toFixed(2); }
 
-export default function RftLinesView({ year, month }: { year: number; month: number | null }) {
-  const [by, setBy] = useState<By>(month ? 'day' : 'month');
-  const [from, setFrom] = useState(month ? `${year}-${String(month).padStart(2, '0')}-01` : `${year}-01-01`);
-  const [to, setTo] = useState(month ? `${year}-${String(month).padStart(2, '0')}-${new Date(year, month, 0).getDate()}` : `${year}-12-31`);
+/** the period of a view: the month in "รายวัน", else the whole year */
+const rangeOf = (view: View, y: number, month: number | null) => {
+  if (view === 'd' && month) { const mm = String(month).padStart(2, '0'); return { from: `${y}-${mm}-01`, to: `${y}-${mm}-${new Date(y, month, 0).getDate()}` }; }
+  return { from: `${y}-01-01`, to: `${y}-12-31` };
+};
+const BY: Record<View, By> = { y: 'year', m: 'month', d: 'day' };
+
+/** `present` = the slide of the Present mode: the Summary table and the trend only, no filters / tools */
+export default function RftLinesView({ year, month, view, present }: { year: number; month: number | null; view: View; present?: boolean }) {
+  const by = BY[view];
+  const { from, to } = rangeOf(view, year, month);
   const [plant, setPlant] = useState(''); const [pkg, setPkg] = useState(''); const [shift, setShift] = useState('');
   const [sel, setSel] = useState<string>('');
   const [rep, setRep] = useState<LinesReport | null>(null);
@@ -145,27 +149,27 @@ export default function RftLinesView({ year, month }: { year: number; month: num
   const [base, setBase] = useState<Baselines>({ default: null, lines: {} });
   const [baseEdit, setBaseEdit] = useState({ def: '', line: '' });
 
-  // the period follows the page's year / month
-  useEffect(() => {
-    setBy(month ? 'day' : 'month');
-    setFrom(month ? `${year}-${String(month).padStart(2, '0')}-01` : `${year}-01-01`);
-    setTo(month ? `${year}-${String(month).padStart(2, '0')}-${new Date(year, month, 0).getDate()}` : `${year}-12-31`);
-  }, [year, month]);
-
   const qy: LineQuery = { year, from, to, plant, pkg, shift };
+  // "รายปี": one report per year (the chosen year must answer; an earlier year without data is only empty)
+  const ask = (q: LineQuery, fresh?: boolean): Promise<LinesReport | null> => view !== 'y'
+    ? lineApi.report({ ...q, by, fresh })
+    : Promise.all(yearsOf(year).map((y) => {
+      const r = lineApi.report({ ...q, year: y, ...rangeOf('y', y, null), by: 'year', fresh });
+      return (y === year ? r : r.catch(() => null)).then((rep) => ({ year: y, rep }));
+    })).then(mergeYears);
   useEffect(() => {
     let live = true;
     setLoading(true); setErr(null);
     const fresh = freshNext.current || undefined;
     freshNext.current = false;
-    lineApi.report({ ...qy, by, fresh }).then((r) => { if (!live) return; setRep(r); setBase(r.baselines); })
+    ask(qy, fresh).then((r) => { if (!live) return; setRep(r); if (r) setBase(r.baselines); })
       .catch((e) => { if (live) { setRep(null); setErr(apiError(e).message); } }).finally(() => live && setLoading(false));
-    // Summary RFT (slides): the same numbers split by shift, by month
-    Promise.all(['DS', 'NS'].map((s) => lineApi.report({ ...qy, shift: s, by: 'month' }).catch(() => null)))
+    // Summary RFT (slides): the same numbers split by shift
+    Promise.all(['DS', 'NS'].map((s) => ask({ ...qy, shift: s }).catch(() => null)))
       .then(([ds, ns]) => live && setShifts({ DS: ds, NS: ns }));
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [year, from, to, plant, pkg, shift, by, tick]);
+  }, [year, from, to, plant, pkg, shift, view, tick]);
 
   const target = rep?.targets[String(year)];
   const lineSort = useSort<'line' | 'production' | 'nrftPd' | 'nrftLabel' | 'nrftTotal' | 'rftPct' | 'gap'>('line');
@@ -189,6 +193,7 @@ export default function RftLinesView({ year, month }: { year: number; month: num
   const [pKey, setPKey] = useState<string | null>(null);
   const [detail, setDetail] = useState<DetailRow[]>([]);
   useEffect(() => {
+    if (present) return;                                  // the Present slide shows no Pareto
     let live = true;
     setPKey(null); setDetail([]);
     lineApi.pareto({ ...qy, line: sel || undefined, source: pSrc, group: pGroup }).then((r) => live && setPRows(r.items)).catch((e) => toast.error(apiError(e).message));
@@ -208,139 +213,165 @@ export default function RftLinesView({ year, month }: { year: number; month: num
   const dSorted = useMemo(() => [...detail].sort(dSort.cmp<DetailRow>((r, k) => r[k] as string | number | null)), [detail, dSort.key, dSort.dir]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const unmappedQty = rep?.lines.find((l) => l.line === NO_LINE)?.production ?? 0;
+  const unmapped = (rep?.unmappedCodes ?? []).filter((u) => Math.abs(u.qty) >= 1);
   const summaryRows = ['DS', 'NS'].flatMap((s) => (shifts[s]?.total.series ?? []).map((p) => ({ ...p, shift: s }))).sort((a, b) => a.bucket.localeCompare(b.bucket) || a.shift.localeCompare(b.shift));
   const tot = rep?.total;
 
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-end gap-2 rounded-xl border border-line bg-surface p-3">
-        <label className="text-xs text-muted">ดูเป็น<Select value={by} onChange={(e) => setBy(e.target.value as By)} className="mt-0.5 block text-base"><option value="day">รายวัน</option><option value="month">รายเดือน</option><option value="year">รายปี</option></Select></label>
-        <label className="text-xs text-muted">ตั้งแต่<TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-0.5 block text-base" /></label>
-        <label className="text-xs text-muted">ถึง<TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-0.5 block text-base" /></label>
-        <label className="text-xs text-muted">โรง<Select value={plant} onChange={(e) => setPlant(e.target.value)} className="mt-0.5 block text-base"><option value="">ทั้งหมด</option><option>PF1</option><option>PF2</option></Select></label>
-        <label className="text-xs text-muted">PKG<Select value={pkg} onChange={(e) => setPkg(e.target.value)} className="mt-0.5 block text-base"><option value="">ทั้งหมด</option>{['Can', 'Cup', 'Pouch', 'Spout', 'Sachet'].map((x) => <option key={x}>{x}</option>)}</Select></label>
-        <label className="text-xs text-muted">กะ<Select value={shift} onChange={(e) => setShift(e.target.value)} className="mt-0.5 block text-base"><option value="">ทั้งหมด</option><option>DS</option><option>NS</option></Select></label>
-        <Button variant="secondary" onClick={reload} disabled={loading}><RefreshCw className={cn('mr-1 h-4 w-4', loading && 'animate-spin')} />โหลดใหม่</Button>
-      </div>
+  const viewWord = view === 'y' ? 'รายปี' : view === 'm' ? 'รายเดือน' : 'รายวัน';
+  const period = periodText(view, year, month);
+  const emptyText = loading ? 'กำลังโหลด… (ครั้งแรกของปีอาจใช้เวลาสักครู่)' : err ? 'โหลดข้อมูลไม่สำเร็จ' : 'ไม่มีข้อมูลในช่วงนี้';
 
-      {err && (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          <span className="min-w-0 flex-1">โหลดข้อมูล %RFT รายไลน์ไม่สำเร็จ: {err}</span>
-          <Button variant="secondary" onClick={reload} disabled={loading}><RefreshCw className="mr-1 h-4 w-4" />ลองอีกครั้ง</Button>
-        </div>
-      )}
-
-      <BatchDecoder />
-
-      {rep && unmappedQty > 0 && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          ยอดผลิต {num(unmappedQty)} ({pct(tot && tot.production ? unmappedQty / tot.production : null, 1)}) ยังไม่รู้ไลน์ (ทั้งชีต SAP Line และมาตรฐานรหัส SRDCS002 ไม่ได้บอก) — รหัส Batch (digit 6) ที่ยังไม่ได้จับคู่:{' '}
-          {rep.unmappedCodes.slice(0, 12).map((u) => `${u.plant ?? ''} ${u.pkg ?? ''} ${u.code} (${num(u.qty)})`).join(' · ')}
-          <div className="mt-1 text-xs">แก้ได้ที่ไฟล์ <b>RFT Report ITC-SK › RFT ตั้งค่า › ชีต SAP Line</b> (เลือกไลน์ในคอลัมน์ ไลน์) แล้วกด “โหลดใหม่”</div>
-        </div>
-      )}
-
-      {/* Summary RFT like the slides */}
-      <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-        <div className="bg-cyan-100 p-2 text-center text-base font-semibold">Summary RFT ITC-SK {plant || pkg ? `(${[plant, pkg].filter(Boolean).join(' · ')})` : '(Total)'}</div>
+  const summary = (
+    <Card pad={false} title={`Summary RFT ITC-SK ${plant || pkg || shift ? `(${[plant, pkg, shift].filter(Boolean).join(' · ')})` : '(Total)'}`} sub={`${period} · แยกกะ`}>
+      <div className="overflow-x-auto">
         <table className="w-full text-sm">
-          <thead><tr className={head}>{['Month', 'Shift', '%NRFT (PD)', '%RFT (PD)', '%NRFT (PD+WH)', '%RFT (PD+WH)', 'S-NRFT PD', 'S-NRFT Labelling', 'S-Total NRFT', 'S-PD Quantity'].map((h, i) => <th key={h} className={cn('whitespace-nowrap p-2 font-medium', i > 1 && 'text-right')}>{h}</th>)}</tr></thead>
+          <thead><tr className={head}>{[bucketHead(view), 'กะ', '%NRFT (PD)', '%RFT (PD)', '%NRFT (PD+WH)', '%RFT (PD+WH)', 'NRFT PD', 'NRFT ปิดฉลาก', 'รวม NRFT', 'ยอดผลิต'].map((h, i) => <th key={h} className={cn('whitespace-nowrap px-3 py-2 font-medium', i > 1 && 'text-right')}>{h}</th>)}</tr></thead>
           <tbody>
             {summaryRows.map((p, i) => (
-              <tr key={p.bucket + p.shift} className={cn('border-b border-line/50', i % 2 === 0 && 'bg-cyan-50/60')}>
-                <td className="p-2">{bucketLabel(p.bucket)}</td><td className="p-2">{p.shift}</td>
-                <td className="p-2 text-right tabular-nums">{pct(p.rftPdPct === null ? null : 1 - p.rftPdPct)}</td><td className="p-2 text-right tabular-nums">{pct(p.rftPdPct)}</td>
-                <td className="p-2 text-right tabular-nums">{pct(p.rftPct === null ? null : 1 - p.rftPct)}</td>
-                <td className={cn('p-2 text-right font-medium tabular-nums', target && p.rftPct !== null && p.rftPct < target && 'text-red-600')}>{pct(p.rftPct)}</td>
-                <td className="p-2 text-right tabular-nums">{num(p.nrftPd)}</td><td className="p-2 text-right tabular-nums">{num(p.nrftLabel)}</td><td className="p-2 text-right tabular-nums">{num(p.nrftTotal)}</td><td className="p-2 text-right tabular-nums">{num(p.production)}</td>
+              <tr key={p.bucket + p.shift} className={cn('border-b border-line/50', Math.floor(i / 2) % 2 === 0 && 'bg-cyan-50/60')}>
+                <td className="whitespace-nowrap px-3 py-1.5">{p.shift === 'DS' ? bucketLabel(p.bucket) : ''}</td><td className="px-3 py-1.5">{p.shift}</td>
+                <td className="px-3 py-1.5 text-right tabular-nums">{pct(p.rftPdPct === null ? null : 1 - p.rftPdPct)}</td><td className="px-3 py-1.5 text-right tabular-nums">{pct(p.rftPdPct)}</td>
+                <td className="px-3 py-1.5 text-right tabular-nums">{pct(p.rftPct === null ? null : 1 - p.rftPct)}</td>
+                <td className={cn('px-3 py-1.5 text-right font-semibold tabular-nums', target && p.rftPct !== null && (p.rftPct < target ? 'text-red-600' : 'text-emerald-700'))}>{pct(p.rftPct)}</td>
+                <td className="px-3 py-1.5 text-right tabular-nums">{num(p.nrftPd)}</td><td className="px-3 py-1.5 text-right tabular-nums">{num(p.nrftLabel)}</td><td className="px-3 py-1.5 text-right tabular-nums">{num(p.nrftTotal)}</td><td className="px-3 py-1.5 text-right tabular-nums">{num(p.production)}</td>
               </tr>
             ))}
+            {!summaryRows.length && <tr><td className="p-4 text-muted" colSpan={10}>{emptyText}</td></tr>}
             {tot && (
-              <tr className="border-t-2 border-line font-semibold text-amber-900">
-                <td className="p-2">Total</td><td />
-                <td className="p-2 text-right tabular-nums">{pct(tot.rftPdPct === null ? null : 1 - tot.rftPdPct)}</td><td className="p-2 text-right tabular-nums">{pct(tot.rftPdPct)}</td>
-                <td className="p-2 text-right tabular-nums">{pct(tot.rftPct === null ? null : 1 - tot.rftPct)}</td><td className="p-2 text-right tabular-nums">{pct(tot.rftPct)}</td>
-                <td className="p-2 text-right tabular-nums">{num(tot.nrftPd)}</td><td className="p-2 text-right tabular-nums">{num(tot.nrftLabel)}</td><td className="p-2 text-right tabular-nums">{num(tot.nrftTotal)}</td><td className="p-2 text-right tabular-nums">{num(tot.production)}</td>
+              <tr className="border-t-2 border-line bg-amber-50/70 font-semibold text-amber-900">
+                <td className="px-3 py-2">รวม</td><td />
+                <td className="px-3 py-2 text-right tabular-nums">{pct(tot.rftPdPct === null ? null : 1 - tot.rftPdPct)}</td><td className="px-3 py-2 text-right tabular-nums">{pct(tot.rftPdPct)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{pct(tot.rftPct === null ? null : 1 - tot.rftPct)}</td><td className="px-3 py-2 text-right tabular-nums">{pct(tot.rftPct)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{num(tot.nrftPd)}</td><td className="px-3 py-2 text-right tabular-nums">{num(tot.nrftLabel)}</td><td className="px-3 py-2 text-right tabular-nums">{num(tot.nrftTotal)}</td><td className="px-3 py-2 text-right tabular-nums">{num(tot.production)}</td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
+    </Card>
+  );
 
-      {/* trend of the chosen line (or all lines) with target + baseline, and the baseline editor */}
-      <div className="rounded-xl border border-line bg-surface p-3">
-        <div className="mb-2 flex flex-wrap items-end gap-2">
-          <div className="mr-auto text-sm font-medium">%RFT {sel ? `ไลน์ ${sel}` : 'ทุกไลน์รวม'} — {by === 'day' ? 'รายวัน' : by === 'month' ? 'รายเดือน' : 'รายปี'}</div>
-          <label className="text-xs text-muted">ไลน์<Select value={sel} onChange={(e) => setSel(e.target.value)} className="mt-0.5 block text-base"><option value="">ทุกไลน์รวม</option>{(rep?.lines ?? []).map((l) => <option key={l.line} value={l.line}>{l.line}</option>)}</Select></label>
-          <label className="text-xs text-muted">Baseline ทุกไลน์ (%)<TextInput inputMode="decimal" className="mt-0.5 block w-28 text-base" placeholder={pctInput(base.default) || 'เช่น 97.5'} value={baseEdit.def} onChange={(e) => setBaseEdit((b) => ({ ...b, def: e.target.value }))} /></label>
-          {sel && <label className="text-xs text-muted">Baseline {sel} (%)<TextInput inputMode="decimal" className="mt-0.5 block w-28 text-base" placeholder={pctInput(base.lines[sel]) || 'ใช้ค่าทุกไลน์'} value={baseEdit.line} onChange={(e) => setBaseEdit((b) => ({ ...b, line: e.target.value }))} /></label>}
-          <Button onClick={() => {
-            const next: Baselines = { default: baseEdit.def.trim() ? parse(baseEdit.def) : base.default, lines: { ...base.lines } };
-            if (sel && baseEdit.line.trim()) { const v = parse(baseEdit.line); if (v === null) delete next.lines[sel]; else next.lines[sel] = v; }
-            if (sel && baseEdit.line.trim() === '-') delete next.lines[sel];
-            setBaseEdit({ def: '', line: '' }); void saveBase(next);
-          }}><Save className="mr-1 h-4 w-4" />บันทึก Baseline</Button>
+  const trendTitle = `%RFT ${sel ? `ไลน์ ${sel}` : 'ทุกไลน์รวม'} · ${viewWord}`;
+  const trend = <TrendChart series={chosen ? chosen.series : rep?.total.series ?? []} target={target} baseline={chosenBase} height={present ? 420 : 300} />;
+
+  if (present) {
+    return (
+      <div className="grid gap-4 xl:grid-cols-5">
+        <Card className="xl:col-span-2" title={trendTitle} sub={period}>{rep ? trend : <div className="p-6 text-muted">{emptyText}</div>}</Card>
+        <div className="xl:col-span-3">{summary}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="text-xs text-muted">โรง<Select value={plant} onChange={(e) => setPlant(e.target.value)} className="mt-0.5 block text-base"><option value="">ทุกโรง</option><option>PF1</option><option>PF2</option></Select></label>
+        <label className="text-xs text-muted">PKG<Select value={pkg} onChange={(e) => setPkg(e.target.value)} className="mt-0.5 block text-base"><option value="">ทุก PKG</option>{['Can', 'Cup', 'Pouch', 'Spout', 'Sachet'].map((x) => <option key={x}>{x}</option>)}</Select></label>
+        <label className="text-xs text-muted">กะ<Select value={shift} onChange={(e) => setShift(e.target.value)} className="mt-0.5 block text-base"><option value="">ทุกกะ</option><option>DS</option><option>NS</option></Select></label>
+        <Button variant="secondary" onClick={reload} disabled={loading}><RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />โหลดใหม่</Button>
+      </div>
+
+      {err && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+          <AlertTriangle className="h-5 w-5 shrink-0" />
+          <span className="min-w-0 flex-1">โหลดข้อมูล %RFT รายไลน์ไม่สำเร็จ: {err}</span>
+          <Button variant="secondary" onClick={reload} disabled={loading}><RefreshCw className="h-4 w-4" />ลองอีกครั้ง</Button>
         </div>
-        <TrendChart series={chosen ? chosen.series : rep?.total.series ?? []} target={target} baseline={chosenBase} />
-        <div className="mt-1 text-xs text-muted">เส้นแดง = เป้าหมายปี (ชีต Target) · เส้นส้มประ = Baseline (ตั้งบนหน้านี้ ใส่ “-” ในช่องของไลน์เพื่อกลับไปใช้ค่าทุกไลน์)</div>
+      )}
+
+      {rep && unmappedQty > 0 && unmapped.length > 0 && (
+        <div className="flex gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
+          <div className="min-w-0">
+            ยอดผลิต <b>{num(unmappedQty)}</b> ({pct(tot && tot.production ? unmappedQty / tot.production : null, 1)}) ยังไม่รู้ไลน์ — รหัส Batch (digit 6) ที่ยังไม่ได้จับคู่:{' '}
+            {unmapped.slice(0, 12).map((u) => `${u.plant ?? ''} ${u.pkg ?? ''} ${u.code} (${num(u.qty)})`).join(' · ')}
+            <div className="mt-1 text-xs">เลือกไลน์ได้ที่ไฟล์ <b>RFT Report ITC-SK › RFT ตั้งค่า › ชีต SAP Line</b> (คอลัมน์ ไลน์) แล้วกด “โหลดใหม่”</div>
+          </div>
+        </div>
+      )}
+
+      <div className="grid gap-4 2xl:grid-cols-5">
+        <Card className="2xl:col-span-3" title={trendTitle} sub="เส้นแดง = เป้าหมายปี (ชีต Target) · เส้นส้มประ = Baseline"
+          right={<label className="text-xs text-muted">ไลน์<Select value={sel} onChange={(e) => setSel(e.target.value)} className="mt-0.5 block text-base"><option value="">ทุกไลน์รวม</option>{(rep?.lines ?? []).map((l) => <option key={l.line} value={l.line}>{l.line}</option>)}</Select></label>}>
+          {trend}
+          <details className="mt-2 rounded-xl border border-line/70 px-3 py-2 text-sm">
+            <summary className="cursor-pointer select-none text-muted">ตั้ง Baseline {base.default != null && <span className="ml-1 text-ink">(ทุกไลน์ {pct(base.default)}{sel && base.lines[sel] != null ? ` · ${sel} ${pct(base.lines[sel])}` : ''})</span>}</summary>
+            <div className="mt-2 flex flex-wrap items-end gap-2">
+              <label className="text-xs text-muted">Baseline ทุกไลน์ (%)<TextInput inputMode="decimal" className="mt-0.5 block w-28 text-base" placeholder={pctInput(base.default) || 'เช่น 97.5'} value={baseEdit.def} onChange={(e) => setBaseEdit((b) => ({ ...b, def: e.target.value }))} /></label>
+              {sel && <label className="text-xs text-muted">Baseline {sel} (%)<TextInput inputMode="decimal" className="mt-0.5 block w-28 text-base" placeholder={pctInput(base.lines[sel]) || 'ใช้ค่าทุกไลน์'} value={baseEdit.line} onChange={(e) => setBaseEdit((b) => ({ ...b, line: e.target.value }))} /></label>}
+              <Button onClick={() => {
+                const next: Baselines = { default: baseEdit.def.trim() ? parse(baseEdit.def) : base.default, lines: { ...base.lines } };
+                if (sel && baseEdit.line.trim()) { const v = parse(baseEdit.line); if (v === null) delete next.lines[sel]; else next.lines[sel] = v; }
+                if (sel && baseEdit.line.trim() === '-') delete next.lines[sel];
+                setBaseEdit({ def: '', line: '' }); void saveBase(next);
+              }}><Save className="h-4 w-4" />บันทึก</Button>
+            </div>
+            <div className="mt-1 text-xs text-muted">เลือกไลน์ก่อนเพื่อตั้งค่าเฉพาะไลน์ · ใส่ “-” ในช่องของไลน์เพื่อกลับไปใช้ค่าทุกไลน์</div>
+          </details>
+        </Card>
+        <div className="min-w-0 2xl:col-span-2">{summary}</div>
       </div>
 
       {/* all lines × periods */}
-      <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className={head}>
-              <Th k="line" s={lineSort}>ไลน์</Th>
-              <Th k="production" s={lineSort} right>ยอดผลิต</Th>
-              <Th k="nrftPd" s={lineSort} right>NRFT PD</Th>
-              <Th k="nrftLabel" s={lineSort} right>NRFT ปิดฉลาก</Th>
-              <Th k="nrftTotal" s={lineSort} right>รวม NRFT</Th>
-              <Th k="rftPct" s={lineSort} right>%RFT</Th>
-              <Th k="gap" s={lineSort} right>เทียบ Baseline</Th>
-              {(rep?.buckets ?? []).map((b) => <th key={b} className="whitespace-nowrap p-2 text-right font-medium">{bucketLabel(b)}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l, i) => {
-              const bl = base.lines[l.line] ?? base.default;
-              return (
-                <tr key={l.line} onClick={() => setSel(l.line === sel ? '' : l.line)} className={cn('cursor-pointer border-b border-line/50 hover:bg-cyan-50', i % 2 === 0 && 'bg-ink/[0.02]', l.line === sel && 'bg-cyan-100')}>
-                  <td className="whitespace-nowrap p-2 font-medium">{l.line}<span className="ml-1 text-xs text-muted">{[l.plant, l.pkg].filter(Boolean).join(' ')}</span></td>
-                  <td className="p-2 text-right tabular-nums">{num(l.production)}</td>
-                  <td className="p-2 text-right tabular-nums">{num(l.nrftPd)}</td>
-                  <td className="p-2 text-right tabular-nums">{num(l.nrftLabel)}</td>
-                  <td className="p-2 text-right tabular-nums">{num(l.nrftTotal)}</td>
-                  <td className={cn('p-2 text-right font-semibold tabular-nums', bl != null && l.rftPct !== null && (l.rftPct < bl ? 'text-red-600' : 'text-emerald-700'))}>{l.production > 0 ? pct(l.rftPct) : '–'}</td>
-                  <td className="p-2 text-right tabular-nums">{bl == null || l.rftPct === null || l.production <= 0 ? '–' : `${l.rftPct - bl >= 0 ? '+' : ''}${((l.rftPct - bl) * 100).toFixed(2)}`}</td>
-                  {l.series.map((p) => <td key={p.bucket} className={cn('p-2 text-right tabular-nums', bl != null && p.production > 0 && p.rftPct !== null && p.rftPct < bl && 'bg-red-50 text-red-700')}>{p.production > 0 ? pct(p.rftPct, 1) : p.nrftTotal ? <span className="text-xs text-muted">NRFT {num(p.nrftTotal)}</span> : ''}</td>)}
-                </tr>
-              );
-            })}
-            {!lines.length && <tr><td className="p-4 text-muted" colSpan={7}>{loading ? 'กำลังโหลด… (ครั้งแรกของปีอาจใช้เวลาสักครู่)' : err ? 'โหลดข้อมูลไม่สำเร็จ' : 'ไม่มีข้อมูลในช่วงนี้'}</td></tr>}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Pareto */}
-      <div className="rounded-xl border border-line bg-surface p-3">
-        <div className="mb-2 flex flex-wrap items-end gap-2">
-          <div className="mr-auto text-sm font-medium">Pareto NRFT {sel ? `— ${sel}` : ''}</div>
-          <label className="text-xs text-muted">ข้อมูล<Select value={pSrc} onChange={(e) => setPSrc(e.target.value as ParetoSource)} className="mt-0.5 block text-base"><option value="all">PD + ปิดฉลาก</option><option value="pd">PD (IR LINE)</option><option value="label">ปิดฉลาก</option><option value="load">WH Load</option></Select></label>
-          <label className="text-xs text-muted">จัดกลุ่มตาม<Select value={pGroup} onChange={(e) => setPGroup(e.target.value as ParetoGroup)} className="mt-0.5 block text-base"><option value="problem">ปัญหา</option><option value="line">ไลน์</option><option value="area">จุดตรวจสอบ</option><option value="shift">กะ</option><option value="pkg">PKG</option><option value="plant">โรง</option></Select></label>
-        </div>
-        <ParetoChart rows={pSorted.slice().sort((a, b) => b.qty - a.qty)} />
-        <div className="mt-2 overflow-x-auto">
+      <Card pad={false} title={`%RFT แยกไลน์ · ${viewWord}`} sub={`${period} · แตะแถวเพื่อดูกราฟของไลน์นั้น`}>
+        <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr className={head}><Th k="key" s={pSort}>{{ problem: 'ปัญหา', line: 'ไลน์', area: 'จุดตรวจสอบ', shift: 'กะ', pkg: 'PKG', plant: 'โรง' }[pGroup]}</Th><Th k="qty" s={pSort} right>จำนวน NRFT</Th><Th k="count" s={pSort} right>ครั้ง (IR)</Th><Th k="share" s={pSort} right>สัดส่วน</Th><Th k="cum" s={pSort} right>สะสม</Th></tr></thead>
-            <tbody>{pSorted.map((r) => (
-              <tr key={r.key} onClick={() => setPKey(r.key === pKey ? null : r.key)} className={cn('cursor-pointer border-b border-line/50 hover:bg-cyan-50', r.key === pKey && 'bg-cyan-100')}>
-                <td className="p-2">{r.key}</td><td className="p-2 text-right tabular-nums">{num(r.qty)}</td><td className="p-2 text-right tabular-nums">{r.count}</td><td className="p-2 text-right tabular-nums">{pct(r.share, 1)}</td><td className={cn('p-2 text-right tabular-nums', r.cum <= 0.8 && 'font-semibold')}>{pct(r.cum, 1)}</td>
+            <thead>
+              <tr className={head}>
+                <Th k="line" s={lineSort}>ไลน์</Th>
+                <Th k="production" s={lineSort} right>ยอดผลิต</Th>
+                <Th k="nrftPd" s={lineSort} right>NRFT PD</Th>
+                <Th k="nrftLabel" s={lineSort} right>NRFT ปิดฉลาก</Th>
+                <Th k="nrftTotal" s={lineSort} right>รวม NRFT</Th>
+                <Th k="rftPct" s={lineSort} right>%RFT</Th>
+                <Th k="gap" s={lineSort} right>เทียบ Baseline</Th>
+                {(rep?.buckets ?? []).map((b) => <th key={b} className="whitespace-nowrap p-2 text-right font-medium">{bucketLabel(b)}</th>)}
               </tr>
-            ))}{!pSorted.length && <tr><td className="p-3 text-muted" colSpan={5}>ไม่มี NRFT ในช่วงนี้</td></tr>}</tbody>
+            </thead>
+            <tbody>
+              {lines.map((l, i) => {
+                const bl = base.lines[l.line] ?? base.default;
+                return (
+                  <tr key={l.line} onClick={() => setSel(l.line === sel ? '' : l.line)} className={cn('cursor-pointer border-b border-line/50 hover:bg-cyan-50', i % 2 === 0 && 'bg-ink/[0.02]', l.line === sel && 'bg-cyan-100')}>
+                    <td className="sticky left-0 whitespace-nowrap bg-inherit p-2 font-medium">{l.line}<span className="ml-1 text-xs text-muted">{[l.plant, l.pkg].filter(Boolean).join(' ')}</span></td>
+                    <td className="p-2 text-right tabular-nums">{num(l.production)}</td>
+                    <td className="p-2 text-right tabular-nums">{num(l.nrftPd)}</td>
+                    <td className="p-2 text-right tabular-nums">{num(l.nrftLabel)}</td>
+                    <td className="p-2 text-right tabular-nums">{num(l.nrftTotal)}</td>
+                    <td className={cn('p-2 text-right font-semibold tabular-nums', bl != null && l.rftPct !== null && (l.rftPct < bl ? 'text-red-600' : 'text-emerald-700'))}>{l.production > 0 ? pct(l.rftPct) : '–'}</td>
+                    <td className="p-2 text-right tabular-nums">{bl == null || l.rftPct === null || l.production <= 0 ? '–' : `${l.rftPct - bl >= 0 ? '+' : ''}${((l.rftPct - bl) * 100).toFixed(2)}`}</td>
+                    {l.series.map((p) => <td key={p.bucket} className={cn('p-2 text-right tabular-nums', bl != null && p.production > 0 && p.rftPct !== null && p.rftPct < bl && 'bg-red-50 text-red-700')}>{p.production > 0 ? pct(p.rftPct, 1) : p.nrftTotal ? <span className="text-xs text-muted">NRFT {num(p.nrftTotal)}</span> : ''}</td>)}
+                  </tr>
+                );
+              })}
+              {!lines.length && <tr><td className="p-4 text-muted" colSpan={7}>{emptyText}</td></tr>}
+            </tbody>
           </table>
         </div>
+      </Card>
+
+      {/* Pareto */}
+      <Card title={`Pareto NRFT${sel ? ` · ${sel}` : ''}`} sub={view === 'y' ? `ปี ${year}` : period}
+        right={<div className="flex flex-wrap items-end gap-2">
+          <label className="text-xs text-muted">ข้อมูล<Select value={pSrc} onChange={(e) => setPSrc(e.target.value as ParetoSource)} className="mt-0.5 block text-base"><option value="all">PD + ปิดฉลาก</option><option value="pd">PD (IR LINE)</option><option value="label">ปิดฉลาก</option><option value="load">WH Load</option></Select></label>
+          <label className="text-xs text-muted">จัดกลุ่มตาม<Select value={pGroup} onChange={(e) => setPGroup(e.target.value as ParetoGroup)} className="mt-0.5 block text-base"><option value="problem">ปัญหา</option><option value="line">ไลน์</option><option value="area">จุดตรวจสอบ</option><option value="shift">กะ</option><option value="pkg">PKG</option><option value="plant">โรง</option></Select></label>
+        </div>}>
+        <div className="grid gap-4 xl:grid-cols-2">
+          <ParetoChart rows={pSorted.slice().sort((a, b) => b.qty - a.qty)} />
+          <div className="max-h-[340px] overflow-auto rounded-xl border border-line/70">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0"><tr className={head}><Th k="key" s={pSort}>{{ problem: 'ปัญหา', line: 'ไลน์', area: 'จุดตรวจสอบ', shift: 'กะ', pkg: 'PKG', plant: 'โรง' }[pGroup]}</Th><Th k="qty" s={pSort} right>จำนวน NRFT</Th><Th k="count" s={pSort} right>ครั้ง (IR)</Th><Th k="share" s={pSort} right>สัดส่วน</Th><Th k="cum" s={pSort} right>สะสม</Th></tr></thead>
+              <tbody>{pSorted.map((r) => (
+                <tr key={r.key} onClick={() => setPKey(r.key === pKey ? null : r.key)} className={cn('cursor-pointer border-b border-line/50 hover:bg-cyan-50', r.key === pKey && 'bg-cyan-100')}>
+                  <td className="p-2">{r.key}</td><td className="p-2 text-right tabular-nums">{num(r.qty)}</td><td className="p-2 text-right tabular-nums">{r.count}</td><td className="p-2 text-right tabular-nums">{pct(r.share, 1)}</td><td className={cn('p-2 text-right tabular-nums', r.cum <= 0.8 && 'font-semibold')}>{pct(r.cum, 1)}</td>
+                </tr>
+              ))}{!pSorted.length && <tr><td className="p-3 text-muted" colSpan={5}>ไม่มี NRFT ในช่วงนี้</td></tr>}</tbody>
+            </table>
+          </div>
+        </div>
         {pKey && (
-          <div className="mt-3 overflow-x-auto">
+          <div className="mt-4 overflow-x-auto">
             <div className="mb-1 text-sm font-medium">รายการ IR ของ “{pKey}” ({dSorted.length.toLocaleString()} รายการ{dSorted.length >= 500 ? ' แรก' : ''}) — คลิกหัวตารางเพื่อเรียง</div>
             <table className="w-full text-sm">
               <thead><tr className={head}><Th k="date" s={dSort}>วันที่</Th><Th k="source" s={dSort}>แหล่ง</Th><Th k="irNo" s={dSort}>หมายเลข IR</Th><Th k="line" s={dSort}>ไลน์</Th><Th k="shift" s={dSort}>กะ</Th><Th k="area" s={dSort}>จุดตรวจสอบ</Th><Th k="problem" s={dSort}>ปัญหา</Th><th className="p-2 font-medium">รายละเอียด</th><Th k="qty" s={dSort} right>จำนวน</Th></tr></thead>
@@ -350,7 +381,12 @@ export default function RftLinesView({ year, month }: { year: number; month: num
             </table>
           </div>
         )}
-      </div>
+      </Card>
+
+      <details className="group rounded-2xl border border-line bg-surface shadow-sm">
+        <summary className="flex cursor-pointer select-none items-center gap-2 px-4 py-3 text-[15px] font-semibold"><ScanLine className="h-4 w-4" />ถอดรหัส Batch<ChevronDown className="ml-auto h-4 w-4 transition-transform group-open:rotate-180" /></summary>
+        <div className="border-t border-line/70 p-4"><BatchDecoder /></div>
+      </details>
     </div>
   );
 }

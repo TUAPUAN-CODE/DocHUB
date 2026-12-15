@@ -86,7 +86,7 @@ export function lineEvents(pd: IrLineRow[], label: IrWhRow[], load: IrWhRow[], s
   const wh = (rows: IrWhRow[]): Ev[] => rows.filter((r) => r.nrft === 'Y' && r.reportDate && r.rework).map((r) => ({
     date: r.reportDate!, line: whLine(r), plant: r.plant, pkg: pkgOf(whLine(r) === NO_LINE ? null : whLine(r), r.pkg), shift: r.reportShift, qty: r.rework!,
   }));
-  return { prod, pd: ir(pd), label: wh(label), load: wh(load), unmapped: [...unmapped.values()].sort((a, b) => b.qty - a.qty) };
+  return { prod, pd: ir(pd), label: wh(label), load: wh(load), unmapped: [...unmapped.values()].filter((u) => Math.abs(u.qty) >= 1).sort((a, b) => b.qty - a.qty) };   // 101 + 102 that cancel out are not worth a warning
 }
 
 const pass = (e: Ev, f: LineFilter) => e.date >= f.from && e.date <= f.to && (!f.plant || e.plant === f.plant) && (!f.pkg || e.pkg === f.pkg)

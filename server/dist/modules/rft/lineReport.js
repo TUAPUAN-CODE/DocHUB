@@ -103,7 +103,7 @@ function lineEvents(pd, label, load, sap, map, lines) {
     const wh = (rows) => rows.filter((r) => r.nrft === 'Y' && r.reportDate && r.rework).map((r) => ({
         date: r.reportDate, line: whLine(r), plant: r.plant, pkg: pkgOf(whLine(r) === exports.NO_LINE ? null : whLine(r), r.pkg), shift: r.reportShift, qty: r.rework,
     }));
-    return { prod, pd: ir(pd), label: wh(label), load: wh(load), unmapped: [...unmapped.values()].sort((a, b) => b.qty - a.qty) };
+    return { prod, pd: ir(pd), label: wh(label), load: wh(load), unmapped: [...unmapped.values()].filter((u) => Math.abs(u.qty) >= 1).sort((a, b) => b.qty - a.qty) }; // 101 + 102 that cancel out are not worth a warning
 }
 const pass = (e, f) => e.date >= f.from && e.date <= f.to && (!f.plant || e.plant === f.plant) && (!f.pkg || e.pkg === f.pkg)
     && (!f.shift || e.shift === f.shift) && (!f.line || e.line === f.line);

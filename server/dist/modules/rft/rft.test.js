@@ -197,6 +197,8 @@ const cellValue_1 = require("../../shared/cellValue");
     strict_1.default.equal(lineOfBatch('600001_BC1', 'Cup'), 'Cup1');
     strict_1.default.equal(lineOfBatch('A_', 'Sachet'), 'Pouch Sachet');
     strict_1.default.equal(lineOfBatch('5B', 'Cup'), 'Cup11');
+    strict_1.default.equal(lineOfBatch('66070E_L21', 'Cup'), 'Cup 14');
+    strict_1.default.equal(lineOfBatch('E_', 'Cup'), 'Cup 14');
     strict_1.default.equal(lineOfCode('B', 'Spout'), 'Spout 1');
     strict_1.default.equal(lineOfCode('G', 'Spout'), 'Spout 2');
     strict_1.default.equal(lineOfCode('H', 'Spout'), 'Spout 3');

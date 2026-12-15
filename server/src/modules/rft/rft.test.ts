@@ -164,6 +164,8 @@ test('batch code SRDCS002: date / shift / line of the three layouts', async () =
   assert.equal(lineOfBatch('600001_BC1', 'Cup'), 'Cup1');
   assert.equal(lineOfBatch('A_', 'Sachet'), 'Pouch Sachet');
   assert.equal(lineOfBatch('5B', 'Cup'), 'Cup11');
+  assert.equal(lineOfBatch('66070E_L21', 'Cup'), 'Cup 14');
+  assert.equal(lineOfBatch('E_', 'Cup'), 'Cup 14');
   assert.equal(lineOfCode('B', 'Spout'), 'Spout 1');
   assert.equal(lineOfCode('G', 'Spout'), 'Spout 2');
   assert.equal(lineOfCode('H', 'Spout'), 'Spout 3');
