@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { normalizeValue, toColumnDef } from '../../shared/cellValue';
+import { mergeDefectGroups, splitPeriod } from '../netweight/service';
 import { compileFormula, evaluate, FValue, topoOrder } from '../formula';
 import { fromF } from '../formula/service';
 import { COLS, CUSTOMERS, customerOfRow, customerOfText, sumForCustomer, FILE, LINES, LINES_OF, OLD_CUP, options, scaleOf, sheetName, SHEETS, V3_FILE_NAME } from './service';
@@ -137,4 +138,28 @@ test('a line\'s rows are split per customer: each day adds up only the rows of t
   assert.deepEqual(sumForCustomer(g, 'trio', '2').days, []);
   // a line with no main customer: the country-only row is counted as unassigned
   assert.deepEqual(sumForCustomer(g, 'soup', '5'), { days: [{ day: '2026-06-01', pd: 1000, lnw: 5, ovf: 1 }], unassigned: 1 });
+});
+
+test('scale database over a long period: read in pieces of at most 61 days that cover it exactly', () => {
+  const p = splitPeriod('2026-01-01', '2026-12-31');
+  assert.equal(p[0][0], '2026-01-01');
+  assert.equal(p[p.length - 1][1], '2026-12-31');
+  for (let i = 1; i < p.length; i++) assert.equal(Date.parse(p[i][0]) - Date.parse(p[i - 1][1]), 86_400_000);
+  for (const [a, b] of p) assert.ok((Date.parse(b) - Date.parse(a)) / 86_400_000 + 1 <= 61);
+  assert.deepEqual(splitPeriod('2026-12-15', '2026-12-15'), [['2026-12-15', '2026-12-15']]);
+});
+
+test('scale database pieces merged: readings / LNW / OVF per day; a WO\'s quantity counted once, on its first day, even across pieces', () => {
+  const g = [
+    // piece 1: WO 7 weighed on 02-28 · piece 2: the same WO again on 03-01 (must not add its quantity twice)
+    { d: '2026-02-28', pwo: 1, xwo: 7, readings: 100, lnw: 2, ovf: 1, qty: 5000 },
+    { d: '2026-03-01', pwo: 1, xwo: 7, readings: 50, lnw: 1, ovf: 0, qty: 5000 },
+    { d: '2026-03-01', pwo: 2, xwo: 8, readings: 20, lnw: 0, ovf: 1, qty: 800 },
+  ];
+  assert.deepEqual(mergeDefectGroups(g), [
+    { day: '2026-02-28', pd: 5000, lnw: 2, ovf: 1, readings: 100 },
+    { day: '2026-03-01', pd: 800, lnw: 1, ovf: 1, readings: 70 },
+  ]);
+  // order of the pieces does not matter
+  assert.deepEqual(mergeDefectGroups([...g].reverse()), mergeDefectGroups(g));
 });

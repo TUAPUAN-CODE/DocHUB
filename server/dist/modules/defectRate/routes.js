@@ -17,10 +17,9 @@ router.get('/defect-rate', (0, service_1.requirePage)('defectRate'), (0, http_1.
     const days = (Date.parse(q.to) - Date.parse(q.from)) / 86_400_000;
     if (!(days >= 0))
         throw (0, http_1.badRequest)('วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่ม');
-    // the scale database has millions of rows: it keeps its old limit
-    const max = (0, service_2.scaleOf)(q.customer, q.line) ? 122 : 366;
-    if (days + 1 > max)
-        throw (0, http_1.badRequest)(`เลือกได้ไม่เกิน ${max} วันต่อครั้ง`);
+    // the scale database is read in pieces of two months (defectByDayLong), so it has the same limit as the typed tables
+    if (days + 1 > 366)
+        throw (0, http_1.badRequest)('เลือกได้ไม่เกิน 366 วันต่อครั้ง');
     (0, http_1.ok)(res, await (0, service_2.defectRate)(q.customer, q.line, q.from, q.to));
 }));
 exports.default = router;

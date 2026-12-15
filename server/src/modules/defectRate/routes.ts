@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { ah, badRequest, ok, parse } from '../../shared/http';
 import { requirePage } from '../pageAccess/service';
-import { CUSTOMER_KEYS, defectRate, LINES, LINES_OF, options, scaleOf } from './service';
+import { CUSTOMER_KEYS, defectRate, LINES, LINES_OF, options } from './service';
 
 const router = Router();
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'วันที่ต้องเป็นรูปแบบ yyyy-MM-dd');
@@ -16,9 +16,8 @@ router.get('/defect-rate', requirePage('defectRate'), ah(async (req, res) => {
   if (!LINES_OF[q.customer].includes(q.line)) throw badRequest(`ลูกค้านี้ไม่มีไลน์ Cup${q.line}`);
   const days = (Date.parse(q.to) - Date.parse(q.from)) / 86_400_000;
   if (!(days >= 0)) throw badRequest('วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่ม');
-  // the scale database has millions of rows: it keeps its old limit
-  const max = scaleOf(q.customer, q.line) ? 122 : 366;
-  if (days + 1 > max) throw badRequest(`เลือกได้ไม่เกิน ${max} วันต่อครั้ง`);
+  // the scale database is read in pieces of two months (defectByDayLong), so it has the same limit as the typed tables
+  if (days + 1 > 366) throw badRequest('เลือกได้ไม่เกิน 366 วันต่อครั้ง');
   ok(res, await defectRate(q.customer, q.line, q.from, q.to));
 }));
 

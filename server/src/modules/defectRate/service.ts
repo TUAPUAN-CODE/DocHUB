@@ -1,6 +1,6 @@
 import { q, q1, T } from '../../config/db';
 import { badRequest } from '../../shared/http';
-import { defectByDay, enabled as scaleDbEnabled } from '../netweight/service';
+import { defectByDayLong, enabled as scaleDbEnabled } from '../netweight/service';
 
 /**
  * Defect Rate (LNW, OVF) dashboard: pick a customer, then one of its production lines (Cup1 … Cup11).
@@ -157,7 +157,7 @@ export async function defectRate(customer: Customer, line: Line, from: string, t
   const scale = scaleOf(customer, line);
   if (scale) {
     if (!scaleDbEnabled()) throw badRequest('ยังไม่ได้ตั้งค่าฐานเครื่องชั่ง — ติดต่อผู้ดูแลระบบ');
-    const rows = await defectByDay(from, to, scale[0], scale[1]);
+    const rows = await defectByDayLong(from, to, scale[0], scale[1]);
     return { customer, line, source: 'db', unassigned: 0, fileId: null, sheetId: null, rows: rows.map((x) => ({ ...x, src: 'db' as const })) };
   }
   const entered = await enteredByDay(customer, line, from, to);
