@@ -183,21 +183,43 @@ router.post('/rft/import-plan', checkPage, upload.array('files', 10), ah(async (
 // The report pages
 // ---------------------------------------------------------------------------------------------------------------------------------
 /**
- * The year's rows are read from many sheets (SAP alone is ~190k rows). One load per year at a time: requests that come while it runs
- * (the per-line page asks 4 times at once, "โหลดใหม่" too) share it instead of starting another one. A finished load is kept 5 minutes
- * (30 s while the start-up seeds are still writing data), a failed one is dropped so the next request tries again.
+ * The year's rows are read from many sheets (~240k rows, about a minute on the factory server). So the page never waits for that:
+ *  - one load per year at a time; requests that come while it runs share it;
+ *  - a finished load is served at once; when it is older than 5 minutes (30 s while seeds run) a new load starts in the background and
+ *    replaces it when done ("โหลดใหม่" = fresh waits for a new load);
+ *  - the current year is loaded in the background after the start-up seeds, and kept fresh every 10 minutes while the pages are in use.
  */
 const NOLOCK = { nolock: true } as const;
-const inputCache = new Map<number, { done: number | null; p: Promise<Inputs> }>();
-function cachedInputs(year: number, fresh = false): Promise<Inputs> {
-  const c = inputCache.get(year);
-  if (c && c.done === null) return c.p;
-  const ttl = seedState.running ? 30_000 : 300_000;
-  if (!fresh && c && c.done !== null && Date.now() - c.done < ttl) return c.p;
-  const entry: { done: number | null; p: Promise<Inputs> } = { done: null, p: loadInputs(year) };
+type Entry = { done: number | null; p: Promise<Inputs>; ready: Promise<Inputs> | null };
+const inputCache = new Map<number, Entry>();
+function startLoad(year: number, prev: Entry | undefined): Entry {
+  const entry: Entry = { done: null, p: loadInputs(year), ready: prev?.done ? prev.p : null };
   inputCache.set(year, entry);
-  entry.p.then(() => { entry.done = Date.now(); }, () => { if (inputCache.get(year) === entry) inputCache.delete(year); });
-  return entry.p;
+  entry.p.then(() => { entry.done = Date.now(); entry.ready = null; }, (e) => {
+    logger.error(`RFT ${year}: อ่านข้อมูลไม่สำเร็จ — ${(e as Error)?.message}`);
+    if (inputCache.get(year) === entry) { if (prev?.done) inputCache.set(year, prev); else inputCache.delete(year); }
+  });
+  return entry;
+}
+let lastUsed = 0;
+function cachedInputs(year: number, fresh = false): Promise<Inputs> {
+  lastUsed = Date.now();
+  const c = inputCache.get(year);
+  if (c && c.done === null) return fresh || !c.ready ? c.p : c.ready;        // a load is running: serve the previous one meanwhile
+  if (c && c.done !== null && !fresh) {
+    if (Date.now() - c.done > (seedState.running ? 30_000 : 300_000)) startLoad(year, c);
+    return c.p;
+  }
+  return startLoad(year, c).p;
+}
+/** keep the current year warm so nobody waits for the first load (started once the start-up seeds are done) */
+let warming = false;
+export function warmRftReport() {
+  if (warming) return;
+  warming = true;
+  const warm = () => { const y = new Date().getFullYear(); const c = inputCache.get(y); if (!c || (c.done !== null && Date.now() - c.done > 240_000)) startLoad(y, c).p.catch(() => undefined); };
+  warm();
+  setInterval(() => { if (Date.now() - lastUsed < 30 * 60_000) warm(); }, 600_000).unref?.();
 }
 async function sapLineMap(): Promise<SapLineMap[]> {
   const rows = (await sheetObjects(RFT_NAMES.settingsFile, 'SAP Line', NOLOCK)) ?? [];
@@ -217,7 +239,7 @@ async function loadInputs(year: number): Promise<Inputs> {
     const def = DATA_SHEETS.find((d) => d.key === key)!;
     const found = await findSheets(def, year, NOLOCK);
     sheets += found.length;
-    return inBatches(found, 3, (f) => sheetAsRows(f.sheetId, NOLOCK));
+    return inBatches(found, 4, (f) => sheetAsRows(f.sheetId, NOLOCK));
   };
   const objs = (rows: unknown[][]) => { const h = (rows[0] ?? []) as string[]; return rows.slice(1).map((r) => Object.fromEntries(h.map((x, i) => [x, r[i]]))); };
   const pd = (await read('pd')).flatMap((r) => (r.length > 1 ? parseIrLineRows(r) : []));
@@ -281,7 +303,8 @@ const lineFilter = z.object({
   year: z.coerce.number().int().min(2000).max(2100),
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   plant: z.string().max(10).optional(), pkg: z.string().max(20).optional(), shift: z.string().max(5).optional(), line: z.string().max(60).optional(),
-  fresh: z.coerce.boolean().optional(),
+  // z.coerce.boolean() reads the string "false" as true (the page sent fresh=false on every request and reloaded the whole year each time)
+  fresh: z.preprocess((v) => v === true || v === 'true' || v === '1', z.boolean()).optional(),
 });
 const range = (o: z.infer<typeof lineFilter>) => ({ from: o.from ?? `${o.year}-01-01`, to: o.to ?? `${o.year}-12-31`, plant: o.plant || null, pkg: o.pkg || null, shift: o.shift || null, line: o.line || null });
 

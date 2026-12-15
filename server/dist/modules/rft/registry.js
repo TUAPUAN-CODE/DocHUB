@@ -27,17 +27,22 @@ async function fromDelayHub() {
         return { at: Date.now(), lines: [], state: 'error', count: 0, error: e.message };
     }
 }
+let asking = null;
 async function loadRegistry() {
-    if (!cache || Date.now() - cache.at > 10 * 60_000)
-        cache = await fromDelayHub();
+    // one DelayHUB call at a time: the report page sends several requests at once and each used to ask (and log a failure) by itself
+    if (!cache || Date.now() - cache.at > 10 * 60_000) {
+        asking ??= fromDelayHub().finally(() => { asking = null; });
+        cache = await asking;
+    }
+    const got = cache;
     const sheetRows = await (0, data_1.sheetObjects)(model_1.RFT_NAMES.settingsFile, 'ไลน์').catch(() => null);
     const fromSheet = (sheetRows ?? []).filter((r) => String(r['ชื่อไลน์'] ?? '').trim()).map((r) => ({
         id: Number(r['line_id']) || 0, name: String(r['ชื่อไลน์']).trim(), typeId: TYPE_ID.get(String(r['ประเภท'] ?? '')) ?? null,
         plantId: PLANT_ID.get(String(r['โรง'] ?? '')) ?? null, pkg: r['นับเป็น PKG'] ? String(r['นับเป็น PKG']) : null,
     }));
     return {
-        registry: (0, lines_1.mergeRegistry)([...cache.lines, ...fromSheet]),
-        sources: { startup: lines_1.DEFAULT_LINES.length, delayhub: cache.state, delayhubCount: cache.count, delayhubError: cache.error, sheet: sheetRows ? 'ok' : 'missing', sheetCount: fromSheet.length },
+        registry: (0, lines_1.mergeRegistry)([...got.lines, ...fromSheet]),
+        sources: { startup: lines_1.DEFAULT_LINES.length, delayhub: got.state, delayhubCount: got.count, delayhubError: got.error, sheet: sheetRows ? 'ok' : 'missing', sheetCount: fromSheet.length },
     };
 }
 //# sourceMappingURL=registry.js.map

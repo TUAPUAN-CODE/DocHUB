@@ -32,33 +32,47 @@ async function findSheets(def, year, opts = {}) {
     }
     return out;
 }
+/** where a column type keeps its value in Cells (bit is read as INT: MAX() does not take bit) */
+function storage(type) {
+    if (type === 'int')
+        return { field: 'value_int', expr: 'c.value_int' };
+    if (type === 'float')
+        return { field: 'value_float', expr: 'c.value_float' };
+    if (type === 'date' || type === 'datetime')
+        return { field: 'value_date', expr: 'c.value_date' };
+    if (type === 'boolean')
+        return { field: 'value_bool', expr: 'CAST(c.value_bool AS INT)' };
+    if (type === 'multi_select' || type === 'image')
+        return { field: 'value_json', expr: 'c.value_json' };
+    return { field: 'value_text', expr: 'c.value_text' };
+}
 /**
- * a sheet of DocHUB as rows (header = the column names, so the Excel parsers read it unchanged). One set-based query for the whole sheet:
- * paging 1,000 rows at a time (OFFSET + a cell query per page) took minutes for the ~190k SAP rows of a year and stopped at 30,000 rows.
+ * a sheet of DocHUB as rows (header = the column names, so the Excel parsers read it unchanged). One query for the whole sheet that
+ * pivots the cells in SQL (one result row per sheet row): paging 1,000 rows at a time took minutes for the ~190k SAP rows of a year,
+ * and one result row per cell (~3M for SAP) still took about a minute.
  */
 async function sheetAsRows(sheetId, opts = {}) {
     const nl = opts.nolock ? ' WITH (NOLOCK)' : '';
     const cols = await (0, cellWriter_1.loadColumns)(sheetId);
-    const at = new Map(cols.map((c, i) => [String(c.column_id).toLowerCase(), i]));
     const out = [cols.map((c) => c.column_name)];
-    const cells = await (0, db_1.q)(`SELECT r.row_id, c.column_id, c.value_text, c.value_int, c.value_float, c.value_date, c.value_bool, c.value_json
+    if (!cols.length)
+        return out;
+    const params = { s: db_1.T.uuid(sheetId) };
+    const st = cols.map((c) => storage(String(c.data_type)));
+    const exprs = cols.map((c, i) => { params[`c${i}`] = db_1.T.uuid(String(c.column_id)); return `MAX(CASE WHEN c.column_id = @c${i} THEN ${st[i].expr} END) AS v${i}`; });
+    const rows = await (0, db_1.q)(`SELECT ${exprs.join(', ')}
      FROM Rows r${nl} JOIN Cells c${nl} ON c.row_id = r.row_id
      WHERE r.sheet_id = @s AND r.is_deleted = 0
-     ORDER BY r.row_order, r.row_id`, { s: db_1.T.uuid(sheetId) });
-    let rowId = null;
-    let row = [];
-    for (const c of cells) {
-        const id = String(c.row_id).toLowerCase();
-        if (id !== rowId) {
-            rowId = id;
-            row = cols.map(() => null);
-            out.push(row);
-        }
-        const i = at.get(String(c.column_id).toLowerCase());
-        if (i === undefined)
-            continue;
-        const v = (0, cellValue_1.fromStorage)(cols[i].data_type, c);
-        row[i] = v === undefined || v === '' ? null : v;
+     GROUP BY r.row_id, r.row_order
+     ORDER BY r.row_order, r.row_id`, params);
+    for (const r of rows) {
+        out.push(cols.map((c, i) => {
+            const raw = r[`v${i}`];
+            if (raw === null || raw === undefined)
+                return null;
+            const v = (0, cellValue_1.fromStorage)(c.data_type, { [st[i].field]: raw });
+            return v === undefined || v === '' ? null : v;
+        }));
     }
     return out;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bar, CartesianGrid, ComposedChart, LabelList, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ArrowDown, ArrowUp, RefreshCw, Save, ScanLine } from 'lucide-react';
 import { apiError } from '@/api/client';
@@ -140,6 +140,8 @@ export default function RftLinesView({ year, month }: { year: number; month: num
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  const freshNext = useRef(false);                       // only the request after "โหลดใหม่" asks the server to read the data again
+  const reload = () => { freshNext.current = true; setTick((t) => t + 1); };
   const [base, setBase] = useState<Baselines>({ default: null, lines: {} });
   const [baseEdit, setBaseEdit] = useState({ def: '', line: '' });
 
@@ -154,7 +156,9 @@ export default function RftLinesView({ year, month }: { year: number; month: num
   useEffect(() => {
     let live = true;
     setLoading(true); setErr(null);
-    lineApi.report({ ...qy, by, fresh: tick > 0 }).then((r) => { if (!live) return; setRep(r); setBase(r.baselines); })
+    const fresh = freshNext.current || undefined;
+    freshNext.current = false;
+    lineApi.report({ ...qy, by, fresh }).then((r) => { if (!live) return; setRep(r); setBase(r.baselines); })
       .catch((e) => { if (live) { setRep(null); setErr(apiError(e).message); } }).finally(() => live && setLoading(false));
     // Summary RFT (slides): the same numbers split by shift, by month
     Promise.all(['DS', 'NS'].map((s) => lineApi.report({ ...qy, shift: s, by: 'month' }).catch(() => null)))
@@ -216,13 +220,13 @@ export default function RftLinesView({ year, month }: { year: number; month: num
         <label className="text-xs text-muted">โรง<Select value={plant} onChange={(e) => setPlant(e.target.value)} className="mt-0.5 block text-base"><option value="">ทั้งหมด</option><option>PF1</option><option>PF2</option></Select></label>
         <label className="text-xs text-muted">PKG<Select value={pkg} onChange={(e) => setPkg(e.target.value)} className="mt-0.5 block text-base"><option value="">ทั้งหมด</option>{['Can', 'Cup', 'Pouch', 'Spout', 'Sachet'].map((x) => <option key={x}>{x}</option>)}</Select></label>
         <label className="text-xs text-muted">กะ<Select value={shift} onChange={(e) => setShift(e.target.value)} className="mt-0.5 block text-base"><option value="">ทั้งหมด</option><option>DS</option><option>NS</option></Select></label>
-        <Button variant="secondary" onClick={() => setTick((t) => t + 1)} disabled={loading}><RefreshCw className={cn('mr-1 h-4 w-4', loading && 'animate-spin')} />โหลดใหม่</Button>
+        <Button variant="secondary" onClick={reload} disabled={loading}><RefreshCw className={cn('mr-1 h-4 w-4', loading && 'animate-spin')} />โหลดใหม่</Button>
       </div>
 
       {err && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
           <span className="min-w-0 flex-1">โหลดข้อมูล %RFT รายไลน์ไม่สำเร็จ: {err}</span>
-          <Button variant="secondary" onClick={() => setTick((t) => t + 1)} disabled={loading}><RefreshCw className="mr-1 h-4 w-4" />ลองอีกครั้ง</Button>
+          <Button variant="secondary" onClick={reload} disabled={loading}><RefreshCw className="mr-1 h-4 w-4" />ลองอีกครั้ง</Button>
         </div>
       )}
 

@@ -138,7 +138,7 @@ getPool()
     server.listen(env.port, '0.0.0.0', () => {
       logger.info(`DataSheet Pro API listening on http://0.0.0.0:${env.port} (LAN: http://172.48.0.116:${env.port})`);
       // seeds can be large (data seeds of tens of thousands of rows): they run after the server is up, so the web never waits for them
-      void applySeeds().catch((e) => logger.error(`Seeds skipped: ${e?.message}`)).then(() => logger.info('Seeds done'));
+      void applySeeds().catch((e) => logger.error(`Seeds skipped: ${e?.message}`)).then(() => { logger.info('Seeds done'); rftModule.warm(); });
     });
     // jobs that must run on ONE server: whoever holds the lease runs them, another server takes over if it stops (see services/leader.ts)
     leaderTask('trash-purge', () => { void purgeExpiredTrash(); const t = setInterval(() => void purgeExpiredTrash(), 6 * 3600_000); return () => clearInterval(t); });

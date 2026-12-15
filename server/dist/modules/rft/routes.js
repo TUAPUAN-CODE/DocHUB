@@ -3,6 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.warmRftReport = warmRftReport;
 const express_1 = require("express");
 const multer_1 = __importDefault(require("multer"));
 const zod_1 = require("zod");
@@ -218,24 +219,52 @@ router.post('/rft/import-plan', checkPage, upload.array('files', 10), (0, http_1
 // The report pages
 // ---------------------------------------------------------------------------------------------------------------------------------
 /**
- * The year's rows are read from many sheets (SAP alone is ~190k rows). One load per year at a time: requests that come while it runs
- * (the per-line page asks 4 times at once, "โหลดใหม่" too) share it instead of starting another one. A finished load is kept 5 minutes
- * (30 s while the start-up seeds are still writing data), a failed one is dropped so the next request tries again.
+ * The year's rows are read from many sheets (~240k rows, about a minute on the factory server). So the page never waits for that:
+ *  - one load per year at a time; requests that come while it runs share it;
+ *  - a finished load is served at once; when it is older than 5 minutes (30 s while seeds run) a new load starts in the background and
+ *    replaces it when done ("โหลดใหม่" = fresh waits for a new load);
+ *  - the current year is loaded in the background after the start-up seeds, and kept fresh every 10 minutes while the pages are in use.
  */
 const NOLOCK = { nolock: true };
 const inputCache = new Map();
+function startLoad(year, prev) {
+    const entry = { done: null, p: loadInputs(year), ready: prev?.done ? prev.p : null };
+    inputCache.set(year, entry);
+    entry.p.then(() => { entry.done = Date.now(); entry.ready = null; }, (e) => {
+        logger_1.logger.error(`RFT ${year}: อ่านข้อมูลไม่สำเร็จ — ${e?.message}`);
+        if (inputCache.get(year) === entry) {
+            if (prev?.done)
+                inputCache.set(year, prev);
+            else
+                inputCache.delete(year);
+        }
+    });
+    return entry;
+}
+let lastUsed = 0;
 function cachedInputs(year, fresh = false) {
+    lastUsed = Date.now();
     const c = inputCache.get(year);
     if (c && c.done === null)
+        return fresh || !c.ready ? c.p : c.ready; // a load is running: serve the previous one meanwhile
+    if (c && c.done !== null && !fresh) {
+        if (Date.now() - c.done > (migrate_1.seedState.running ? 30_000 : 300_000))
+            startLoad(year, c);
         return c.p;
-    const ttl = migrate_1.seedState.running ? 30_000 : 300_000;
-    if (!fresh && c && c.done !== null && Date.now() - c.done < ttl)
-        return c.p;
-    const entry = { done: null, p: loadInputs(year) };
-    inputCache.set(year, entry);
-    entry.p.then(() => { entry.done = Date.now(); }, () => { if (inputCache.get(year) === entry)
-        inputCache.delete(year); });
-    return entry.p;
+    }
+    return startLoad(year, c).p;
+}
+/** keep the current year warm so nobody waits for the first load (started once the start-up seeds are done) */
+let warming = false;
+function warmRftReport() {
+    if (warming)
+        return;
+    warming = true;
+    const warm = () => { const y = new Date().getFullYear(); const c = inputCache.get(y); if (!c || (c.done !== null && Date.now() - c.done > 240_000))
+        startLoad(y, c).p.catch(() => undefined); };
+    warm();
+    setInterval(() => { if (Date.now() - lastUsed < 30 * 60_000)
+        warm(); }, 600_000).unref?.();
 }
 async function sapLineMap() {
     const rows = (await (0, data_1.sheetObjects)(model_1.RFT_NAMES.settingsFile, 'SAP Line', NOLOCK)) ?? [];
@@ -258,7 +287,7 @@ async function loadInputs(year) {
         const def = data_1.DATA_SHEETS.find((d) => d.key === key);
         const found = await (0, data_1.findSheets)(def, year, NOLOCK);
         sheets += found.length;
-        return inBatches(found, 3, (f) => (0, data_1.sheetAsRows)(f.sheetId, NOLOCK));
+        return inBatches(found, 4, (f) => (0, data_1.sheetAsRows)(f.sheetId, NOLOCK));
     };
     const objs = (rows) => { const h = (rows[0] ?? []); return rows.slice(1).map((r) => Object.fromEntries(h.map((x, i) => [x, r[i]]))); };
     const pd = (await read('pd')).flatMap((r) => (r.length > 1 ? (0, parse_1.parseIrLineRows)(r) : []));
@@ -323,7 +352,8 @@ const lineFilter = zod_1.z.object({
     year: zod_1.z.coerce.number().int().min(2000).max(2100),
     from: zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     plant: zod_1.z.string().max(10).optional(), pkg: zod_1.z.string().max(20).optional(), shift: zod_1.z.string().max(5).optional(), line: zod_1.z.string().max(60).optional(),
-    fresh: zod_1.z.coerce.boolean().optional(),
+    // z.coerce.boolean() reads the string "false" as true (the page sent fresh=false on every request and reloaded the whole year each time)
+    fresh: zod_1.z.preprocess((v) => v === true || v === 'true' || v === '1', zod_1.z.boolean()).optional(),
 });
 const range = (o) => ({ from: o.from ?? `${o.year}-01-01`, to: o.to ?? `${o.year}-12-31`, plant: o.plant || null, pkg: o.pkg || null, shift: o.shift || null, line: o.line || null });
 router.get('/rft/lines-report', reportPage, (0, http_1.ah)(async (req, res) => {

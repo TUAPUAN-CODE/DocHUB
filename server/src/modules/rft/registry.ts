@@ -12,9 +12,10 @@ export interface RegistryInfo { registry: LineRegistry; sources: { startup: numb
 
 const TYPE_ID = new Map(Object.entries(LINE_TYPES).map(([id, n]) => [n, +id]));
 const PLANT_ID = new Map(Object.entries(PLANT_OF_ID).map(([id, n]) => [n, +id]));
-let cache: { at: number; lines: LineDef[]; state: RegistryInfo['sources']['delayhub']; count: number; error?: string } | null = null;
+type Fetched = { at: number; lines: LineDef[]; state: RegistryInfo['sources']['delayhub']; count: number; error?: string };
+let cache: Fetched | null = null;
 
-async function fromDelayHub(): Promise<NonNullable<typeof cache>> {
+async function fromDelayHub(): Promise<Fetched> {
   const base = String(process.env.DELAYHUB_URL ?? '').replace(/\/+$/, '').replace(/\/api$/, '');
   const key = String(process.env.DELAYHUB_EXPORT_KEY ?? '');
   if (!base || !key) return { at: Date.now(), lines: [], state: 'off', count: 0 };
@@ -30,15 +31,21 @@ async function fromDelayHub(): Promise<NonNullable<typeof cache>> {
   }
 }
 
+let asking: Promise<Fetched> | null = null;
 export async function loadRegistry(): Promise<RegistryInfo> {
-  if (!cache || Date.now() - cache.at > 10 * 60_000) cache = await fromDelayHub();
+  // one DelayHUB call at a time: the report page sends several requests at once and each used to ask (and log a failure) by itself
+  if (!cache || Date.now() - cache.at > 10 * 60_000) {
+    asking ??= fromDelayHub().finally(() => { asking = null; });
+    cache = await asking;
+  }
+  const got: Fetched = cache;
   const sheetRows = await sheetObjects(RFT_NAMES.settingsFile, 'ไลน์').catch(() => null);
   const fromSheet: LineDef[] = (sheetRows ?? []).filter((r) => String(r['ชื่อไลน์'] ?? '').trim()).map((r) => ({
     id: Number(r['line_id']) || 0, name: String(r['ชื่อไลน์']).trim(), typeId: TYPE_ID.get(String(r['ประเภท'] ?? '')) ?? null,
     plantId: PLANT_ID.get(String(r['โรง'] ?? '')) ?? null, pkg: r['นับเป็น PKG'] ? String(r['นับเป็น PKG']) : null,
   }));
   return {
-    registry: mergeRegistry([...cache.lines, ...fromSheet]),
-    sources: { startup: DEFAULT_LINES.length, delayhub: cache.state, delayhubCount: cache.count, delayhubError: cache.error, sheet: sheetRows ? 'ok' : 'missing', sheetCount: fromSheet.length },
+    registry: mergeRegistry([...got.lines, ...fromSheet]),
+    sources: { startup: DEFAULT_LINES.length, delayhub: got.state, delayhubCount: got.count, delayhubError: got.error, sheet: sheetRows ? 'ok' : 'missing', sheetCount: fromSheet.length },
   };
 }
