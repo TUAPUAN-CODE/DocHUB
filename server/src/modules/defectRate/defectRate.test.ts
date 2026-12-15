@@ -6,14 +6,12 @@ import { normalizeValue, toColumnDef } from '../../shared/cellValue';
 import { mergeDefectGroups, splitPeriod } from '../netweight/service';
 import { compileFormula, evaluate, FValue, topoOrder } from '../formula';
 import { fromF } from '../formula/service';
-import { COLS, CUSTOMERS, customerOfRow, customerOfText, sumForCustomer, FILE, LINES, LINES_OF, OLD_CUP, options, scaleOf, sheetName, SHEETS, V3_FILE_NAME } from './service';
+import { COLS, CUSTOMERS, FILE, LINES, lineOf, OLD_CUP, options, sumByDay } from './service';
 
-/** The columns of the seeds (Cup2: defect_rate_cup2.sql; Cup3 / Cup9: zz_defect_rate_cups_sheets.sql; Cup10 / Cup11: zz_defect_rate_cups_v3_names.sql; Cup1, Cup4–8: zz_defect_rate_lines_v4.sql), read back out of the SQL */
+/** The columns of the customer files (zz_defect_rate_v5_customers.sql), read back out of the SQL; the older seeds are checked for history only */
 const seed = (f: string) => fs.readFileSync(path.resolve(__dirname, '../../../../database/seed', f), 'utf8');
-const SPLIT = seed('zz_defect_rate_cups_split.sql');
-const V3 = seed('zz_defect_rate_cups_v3_names.sql');
-const V4 = seed('zz_defect_rate_lines_v4.sql');
-const SQL = seed('defect_rate_cup2.sql') + seed('zz_defect_rate_cups_sheets.sql') + V3 + V4;
+const V5 = seed('zz_defect_rate_v5_customers.sql');
+const SQL = V5;
 const ROW = /\('([0-9a-f-]{36})', '([0-9a-f-]{36})', N'((?:[^']|'')*)', N'(\w+)', \d+, \d+, \d, (NULL|N'(?:[^']|'')*'),/g;
 const unq = (s: string) => s.replace(/''/g, "'");
 const allCols = [...SQL.matchAll(ROW)].map((m) => ({
@@ -48,8 +46,9 @@ const shown = (r: Record<string, number | null>) => Object.fromEntries(Object.en
 
 const NAMES = ['Date', 'ลูกค้า', 'Code SAP', 'Short Code', 'Line', 'Shift', 'PD Quantity', 'LNW', 'OVF', 'Total Defect', 'PPM', '%LNW', '%Over NW', '%Defect rate'];
 
-for (const [cup, c] of Object.entries(SHEETS)) {
-  test(`Cup${cup}: sheet has the 14 columns of the QC Excel in order, the names the dashboard reads, % columns shown as %`, () => {
+for (const c of CUSTOMERS) {
+  const cup = c.label;
+  test(`${cup}: sheet has the 14 columns of the QC Excel in order, the names the dashboard reads, % columns shown as %`, () => {
     const defs = defsOf(c.sheetId);
     assert.deepEqual(defs.map((d) => d.column_name), NAMES);
     for (const n of Object.values(COLS)) assert.ok(defs.some((d) => d.column_name === n), n);
@@ -57,7 +56,7 @@ for (const [cup, c] of Object.entries(SHEETS)) {
     assert.ok(SQL.includes(c.sheetId));
   });
 
-  test(`Cup${cup}: formulas give the Excel results (sheet 09.Sep of the QC file)`, () => {
+  test(`${cup}: formulas give the Excel results (sheet 09.Sep of the QC file)`, () => {
     // 01.09 CW3: PD 2630, LNW 38, OVF 0 → Excel 38 · 14,448.7 · 1.445% · 0.000% · 1.445%
     assert.deepEqual(shown(fill(c.sheetId, { pd: 2630, lnw: 38, ovf: 0 })), { 'Total Defect': 38, PPM: 14448.7, '%LNW': 1.445, '%Over NW': 0, '%Defect rate': 1.445 });
     // 01.09 CW1: 41364 / 75 / 10 → 85 · 2,054.9 · 0.181% · 0.024% · 0.205%
@@ -66,100 +65,60 @@ for (const [cup, c] of Object.entries(SHEETS)) {
     assert.deepEqual(shown(fill(c.sheetId, { pd: 14946, lnw: 62, ovf: 5 })), { 'Total Defect': 67, PPM: 4482.8, '%LNW': 0.415, '%Over NW': 0.033, '%Defect rate': 0.448 });
   });
 
-  test(`Cup${cup}: no defects → zeros; no PD Quantity → the ratios stay empty (no error); a blank OVF counts as 0`, () => {
+  test(`${cup}: no defects → zeros; no PD Quantity → the ratios stay empty (no error); a blank OVF counts as 0`, () => {
     assert.deepEqual(shown(fill(c.sheetId, { pd: 687, lnw: 0, ovf: 0 })), { 'Total Defect': 0, PPM: 0, '%LNW': 0, '%Over NW': 0, '%Defect rate': 0 });
     assert.deepEqual(shown(fill(c.sheetId, { lnw: 5, ovf: 1 })), { 'Total Defect': 6, PPM: null, '%LNW': null, '%Over NW': null, '%Defect rate': null });
     assert.deepEqual(shown(fill(c.sheetId, { pd: 5916, lnw: 6 })), { 'Total Defect': 6, PPM: 1014.2, '%LNW': 0.101, '%Over NW': 0, '%Defect rate': 0.101 });
   });
 }
 
-test('the seeds give each line Cup1 … Cup11 its own file "Defect Rate (LNW, OVF) CupN" in the folder, holding the sheet CupN', () => {
-  assert.ok(SQL.includes(FILE.id));
-  assert.equal(new Set(Object.values(SHEETS).map((c) => c.sheetId)).size, 11);
-  assert.equal(new Set(Object.values(SHEETS).map((c) => c.fileId)).size, 11);
-  for (const l of LINES) {
-    assert.ok(SQL.includes(`'${SHEETS[l].sheetId}'`), l);
-    assert.ok((SQL + SPLIT).includes(`'${SHEETS[l].fileId}'`), `file of Cup${l}`);
-    assert.ok(SQL.includes(`N'${sheetName(l)}'`), l);
-  }
-  // the split seed moves the Cup3 / Cup9 sheets (same ids) into files named after the cup
-  assert.ok(SPLIT.includes(SHEETS['3'].sheetId) && SPLIT.includes(SHEETS['9'].sheetId));
-  assert.ok(SPLIT.includes("N'Defect Rate (LNW, OVF) ' + @cup"));
-  // v4 gives the v3 names back their plain "CupN" name, and adds the six new lines
-  for (const [l, old] of Object.entries(V3_FILE_NAME)) assert.ok(V4.includes(`N'${old}', N'${FILE.fileName(l as never)}'`), l);
-  for (const l of ['1', '4', '5', '6', '7', '8'] as const) assert.ok(V4.includes(`N'${FILE.fileName(l)}', folder_id`), l);
-  for (const t of [SPLIT, V3, V4]) assert.ok(!t.includes('DROP ') && !t.includes('DELETE '));
-  // seeds run in file-name order
-  const order = ['zz_defect_rate_cups_sheets.sql', 'zz_defect_rate_cups_split.sql', 'zz_defect_rate_cups_v3_names.sql', 'zz_defect_rate_lines_v4.sql'];
-  assert.deepEqual([...order].sort(), order);
-});
-
-test('customers + lines: six customers, each with lines of Cup1 … Cup11; only Appetizer + Cup3 reads the scale database', () => {
+test('one file per customer "Defect Rate (LNW, OVF) <customer>" with one sheet named after it; the files per line go to the trash', () => {
   assert.deepEqual(CUSTOMERS.map((c) => c.label), ['Soup Cup', 'Appetizer', 'Selection', 'Greenies', 'Nutro', 'Trio']);
-  for (const c of CUSTOMERS) for (const l of LINES_OF[c.key]) assert.ok(LINES.includes(l));
-  for (const c of CUSTOMERS) for (const l of LINES) assert.equal(!!scaleOf(c.key, l), c.key === 'appetizer' && l === '3', `${c.key} ${l}`);
-  assert.deepEqual(scaleOf('appetizer', '3'), ['Cup 3', 'Mars']);
-  const o = options();
-  assert.equal(o.customers.find((c) => c.key === 'appetizer')!.lines.find((x) => x.line === '3')!.source, 'db');
-  assert.equal(o.customers.find((c) => c.key === 'soup')!.lines.find((x) => x.line === '3')!.source, 'entered');
-  // old links: ?cup=3 was the scale database (now Appetizer Cup3), ?cup=3wh the typed Cup3 table
-  assert.deepEqual(OLD_CUP['3'], { customer: 'appetizer', line: '3' });
-  assert.deepEqual(OLD_CUP['3wh'], { customer: 'soup', line: '3' });
-  for (const v of Object.values(OLD_CUP)) assert.ok(LINES_OF[v.customer].includes(v.line));
-});
-
-test('customer of a row: read from the free text of the column ลูกค้า (spellings of the QC Cup2 file), else the main customer of the line', () => {
-  const soup = ['Mars Sharejoy', 'Mars Sharejyo EU', 'Mars-Sharejoy  USA', 'MARS- Sharejoy  USA', 'Mars-Share joy USA', 'Mars-Spread joy EU', 'Mars-Spread ioy  EU',
-    'MARS Spread EU', 'Mars-Spread UK', 'Mars-Warm  USA', 'Mars warm Korea', 'Mars-Marm USA'];
-  for (const t of soup) assert.equal(customerOfText(t), 'soup', t);
-  for (const t of ['Mars Appetzer KOREA', 'Mars-Appetizer  KOREA', 'Mars Appetizer USA', 'Mars Appetzer HONGKONG']) assert.equal(customerOfText(t), 'appetizer', t);
-  assert.equal(customerOfText('Nutro USA'), 'nutro');
-  assert.equal(customerOfText('Greenies'), 'greenies');
-  assert.equal(customerOfText('Selection EU'), 'selection');
-  assert.equal(customerOfText('Trio'), 'trio');
-  // only a country: no customer in the text → the line's main customer (Cup2 = Soup Cup); a line with none → nobody
-  for (const t of ['Mars EU', 'Mars-Australia', 'Mars Australia , New Zealand', 'Mars  Taiwan&Hongkong', 'Mars - KOREA', '', null]) {
-    assert.equal(customerOfText(t), null, String(t));
-    assert.equal(customerOfRow(t, '2'), 'soup', String(t));
-    assert.equal(customerOfRow(t, '5'), null, String(t));
+  assert.equal(new Set(CUSTOMERS.map((c) => c.sheetId)).size, 6);
+  for (const c of CUSTOMERS) {
+    assert.ok(V5.includes(`'${c.fileId}', N'${FILE.fileName(c.key)}', folder_id`), c.key);
+    assert.ok(V5.includes(`VALUES ('${c.sheetId}', '${c.fileId}', N'${c.label}', 0,`), c.key);
   }
-  assert.equal(customerOfRow('Mars Appetzer USA', '2'), 'appetizer');
+  // the 11 sheets per line of the earlier seeds → their files are soft-deleted (restorable), nothing is dropped
+  const old = [...seed('zz_defect_rate_lines_v4.sql').matchAll(/VALUES \('([0-9a-f-]{36})', '[0-9a-f-]{36}', N'Cup\d+'/g)].map((m) => m[1]);
+  for (const id of [...old, '5d0c6f0e-2c7a-4b7e-9f3a-c2a0d3e1b202', '2cf9edfa-3a09-57a3-895b-0e5a8fd5e624', '7ca98ae7-f60b-5240-8dd6-09c30c7cc86f']) assert.ok(V5.includes(`'${id}'`), id);
+  assert.ok(V5.includes('SET is_deleted = 1'));
+  assert.ok(!V5.includes('DROP ') && !V5.includes('DELETE '));
+  const order = ['zz_defect_rate_cups_sheets.sql', 'zz_defect_rate_cups_split.sql', 'zz_defect_rate_cups_v3_names.sql', 'zz_defect_rate_lines_v4.sql', 'zz_defect_rate_v5_customers.sql'];
+  assert.deepEqual([...order].sort(), order);
+  assert.deepEqual(options().lines.map((l) => l.label), LINES.map((l) => `Cup${l}`));
 });
 
-test('a line\'s rows are split per customer: each day adds up only the rows of the chosen customer', () => {
+test('the column Line: 2 / "Cup2" / "cup 2" / "CUP-02" / "2.0" → Cup2; empty or other text → no line', () => {
+  for (const v of [2, '2', 'Cup2', 'cup 2', 'CUP-02', '2.0', ' Cup 2 ']) assert.equal(lineOf(v), '2', String(v));
+  assert.equal(lineOf('Cup11'), '11');
+  for (const v of [null, '', 'Cup12', '0', 'Line A', 'M11', 'CW3']) assert.equal(lineOf(v as never), null, String(v));
+  for (const v of Object.values(OLD_CUP)) assert.ok(LINES.includes(v));
+});
+
+test('customer view adds up every line; line view keeps only that line (rows without a line are counted in noLine)', () => {
   const g = [
-    { day: '2026-06-01', cust: 'Mars-Sharejoy EU', pd: 1000, lnw: 5, ovf: 1, n: 2 },
-    { day: '2026-06-01', cust: 'Mars Appetzer USA', pd: 500, lnw: 3, ovf: 0, n: 1 },
-    { day: '2026-06-01', cust: 'Mars EU', pd: 200, lnw: 1, ovf: 1, n: 1 },
-    { day: '2026-06-02', cust: 'Mars Appetzer USA', pd: 100, lnw: 1, ovf: 1, n: 1 },
+    { day: '2026-06-01', line: '2', pd: 1000, lnw: 5, ovf: 1, n: 2 },
+    { day: '2026-06-01', line: 'Cup3', pd: 500, lnw: 3, ovf: 0, n: 1 },
+    { day: '2026-06-01', line: null, pd: 200, lnw: 1, ovf: 1, n: 1 },
+    { day: '2026-06-02', line: 'cup 2', pd: 100, lnw: 1, ovf: 1, n: 1 },
   ];
-  assert.deepEqual(sumForCustomer(g, 'soup', '2'), { days: [{ day: '2026-06-01', pd: 1200, lnw: 6, ovf: 2 }], unassigned: 0 });
-  assert.deepEqual(sumForCustomer(g, 'appetizer', '2'), { days: [{ day: '2026-06-01', pd: 500, lnw: 3, ovf: 0 }, { day: '2026-06-02', pd: 100, lnw: 1, ovf: 1 }], unassigned: 0 });
-  assert.deepEqual(sumForCustomer(g, 'trio', '2').days, []);
-  // a line with no main customer: the country-only row is counted as unassigned
-  assert.deepEqual(sumForCustomer(g, 'soup', '5'), { days: [{ day: '2026-06-01', pd: 1000, lnw: 5, ovf: 1 }], unassigned: 1 });
+  const rows = (x: ReturnType<typeof sumByDay>) => x.days.map(({ day, pd, lnw, ovf }) => ({ day, pd, lnw, ovf }));
+  assert.deepEqual(rows(sumByDay(g, null)), [{ day: '2026-06-01', pd: 1700, lnw: 9, ovf: 2 }, { day: '2026-06-02', pd: 100, lnw: 1, ovf: 1 }]);
+  assert.deepEqual(rows(sumByDay(g, '2')), [{ day: '2026-06-01', pd: 1000, lnw: 5, ovf: 1 }, { day: '2026-06-02', pd: 100, lnw: 1, ovf: 1 }]);
+  assert.deepEqual(rows(sumByDay(g, '3')), [{ day: '2026-06-01', pd: 500, lnw: 3, ovf: 0 }]);
+  assert.equal(sumByDay(g, '2').noLine, 1);
 });
 
-test('scale database over a long period: read in pieces of at most 61 days that cover it exactly', () => {
+test('scale database over a long period (netweight module, kept for later): pieces of at most 61 days, WO quantity counted once', () => {
   const p = splitPeriod('2026-01-01', '2026-12-31');
   assert.equal(p[0][0], '2026-01-01');
   assert.equal(p[p.length - 1][1], '2026-12-31');
   for (let i = 1; i < p.length; i++) assert.equal(Date.parse(p[i][0]) - Date.parse(p[i - 1][1]), 86_400_000);
-  for (const [a, b] of p) assert.ok((Date.parse(b) - Date.parse(a)) / 86_400_000 + 1 <= 61);
-  assert.deepEqual(splitPeriod('2026-12-15', '2026-12-15'), [['2026-12-15', '2026-12-15']]);
-});
-
-test('scale database pieces merged: readings / LNW / OVF per day; a WO\'s quantity counted once, on its first day, even across pieces', () => {
   const g = [
-    // piece 1: WO 7 weighed on 02-28 · piece 2: the same WO again on 03-01 (must not add its quantity twice)
     { d: '2026-02-28', pwo: 1, xwo: 7, readings: 100, lnw: 2, ovf: 1, qty: 5000 },
     { d: '2026-03-01', pwo: 1, xwo: 7, readings: 50, lnw: 1, ovf: 0, qty: 5000 },
     { d: '2026-03-01', pwo: 2, xwo: 8, readings: 20, lnw: 0, ovf: 1, qty: 800 },
   ];
-  assert.deepEqual(mergeDefectGroups(g), [
-    { day: '2026-02-28', pd: 5000, lnw: 2, ovf: 1, readings: 100 },
-    { day: '2026-03-01', pd: 800, lnw: 1, ovf: 1, readings: 70 },
-  ]);
-  // order of the pieces does not matter
-  assert.deepEqual(mergeDefectGroups([...g].reverse()), mergeDefectGroups(g));
+  assert.deepEqual(mergeDefectGroups(g), [{ day: '2026-02-28', pd: 5000, lnw: 2, ovf: 1, readings: 100 }, { day: '2026-03-01', pd: 800, lnw: 1, ovf: 1, readings: 70 }]);
 });

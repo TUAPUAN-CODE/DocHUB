@@ -1,126 +1,70 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.options = exports.COLS = exports.sheetName = exports.SHEETS = exports.V3_FILE_NAME = exports.FILE = exports.OLD_CUP = exports.scaleOf = exports.SCALE_DB = exports.customerOfRow = exports.MAIN_OF = exports.LINES_OF = exports.CUSTOMER_KEYS = exports.CUSTOMERS = exports.LINES = void 0;
-exports.customerOfText = customerOfText;
-exports.lineSheet = lineSheet;
-exports.enteredByDay = enteredByDay;
-exports.sumForCustomer = sumForCustomer;
+exports.options = exports.OLD_CUP = exports.COLS = exports.FILE = exports.CUSTOMER_KEYS = exports.CUSTOMERS = exports.LINES = void 0;
+exports.lineOf = lineOf;
+exports.customerSheet = customerSheet;
+exports.sheetGroups = sheetGroups;
+exports.sumByDay = sumByDay;
 exports.defectRate = defectRate;
 const db_1 = require("../../config/db");
 const http_1 = require("../../shared/http");
-const service_1 = require("../netweight/service");
 /**
- * Defect Rate (LNW, OVF) dashboard: pick a customer, then one of its production lines (Cup1 … Cup11).
- *   customers: Soup Cup (Sharejoy, Spread, Warw) · Appetizer · Selection · Greenies · Nutro · Trio
- *   data of a customer + line = the rows typed into the sheet CupN of the file "Defect Rate (LNW, OVF) CupN" (one file per line) whose customer is that
- *   customer, added up per day. A line makes several customers' products, so each row's customer comes from its column "ลูกค้า" (free text such as
- *   "Mars-Sharejoy EU", "Mars Appetzer USA": customerOfText); a row that names only a country ("Mars EU") belongs to the main customer of the line
- *   (MAIN_OF), and a row of a line with no main customer yet belongs to nobody (counted in `unassigned` so the page can say so);
- *   one exception, SCALE_DB: Appetizer + Cup3 reads the scale database (netweight) only, never the typed table.
- * Which lines a customer has is LINES_OF below (for now every customer has every line — the owner will say later which line belongs to whom;
- * change it here only: the page reads it from GET /api/defect-rate/options).
+ * Defect Rate (LNW, OVF) dashboard — data typed by QC, one data-entry file per CUSTOMER (zz_defect_rate_v5_customers.sql):
+ *   "Defect Rate (LNW, OVF) Soup Cup" (Sharejoy, Spread, Warw) · "… Appetizer" · "… Selection" · "… Greenies" · "… Nutro" · "… Trio",
+ *   each with one sheet named after the customer. Every row says its production line in the column Line ("2", "Cup2", "Cup 2" → Cup2).
+ * The dashboard looks at either
+ *   - one customer: all the rows of its sheet (every line), or
+ *   - one line: the rows of every customer's sheet whose Line is that line
+ *   (both together also works: the customer's rows of that line). Rows of the same day are added together:
  *   Total defect = LNW + OVF · %LNW = LNW / PD · %Over NW = OVF / PD · %Defect rate = Total / PD · PPM = Total / PD × 1,000,000
+ * The scale database is no longer used here (owner's choice 2026-12-15); the files per line (Cup1 … Cup11) went to the trash.
  * A sheet is found by its seeded id, or — when the seed was skipped because a file of that name already existed — by file name + sheet name.
  */
 exports.LINES = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'];
 exports.CUSTOMERS = [
-    { key: 'soup', label: 'Soup Cup', note: 'Sharejoy, Spread, Warw' },
-    { key: 'appetizer', label: 'Appetizer', note: '' },
-    { key: 'selection', label: 'Selection', note: '' },
-    { key: 'greenies', label: 'Greenies', note: '' },
-    { key: 'nutro', label: 'Nutro', note: '' },
-    { key: 'trio', label: 'Trio', note: '' },
+    { key: 'soup', label: 'Soup Cup', note: 'Sharejoy, Spread, Warw', fileId: '5848cc0a-5310-5085-9d80-45fb42f70a3d', sheetId: 'aec49645-d138-55ab-b667-469f9b21b164' },
+    { key: 'appetizer', label: 'Appetizer', note: '', fileId: '79065483-7015-5e11-a9aa-9426bdd7ecb0', sheetId: 'dc508286-1fdd-5e6b-a901-cbc042ba5a10' },
+    { key: 'selection', label: 'Selection', note: '', fileId: 'aa3ea563-ec26-5d27-9a14-77f8cb7f0808', sheetId: '48382688-d427-5bff-b056-b7f2cc1b85c4' },
+    { key: 'greenies', label: 'Greenies', note: '', fileId: '1c9f75df-ac71-50ab-942a-f3df661f023c', sheetId: '94be119b-dc8d-5bea-aa73-74c9e5aa8f8c' },
+    { key: 'nutro', label: 'Nutro', note: '', fileId: '1800ece3-c75d-5684-84a3-44bc01a117f0', sheetId: 'cb949355-cc73-5cd5-bffd-a7242a635894' },
+    { key: 'trio', label: 'Trio', note: '', fileId: '796a7df7-d9fc-54b7-97ef-fd82b990631c', sheetId: '54b6efe5-d017-5c76-91c2-f6b9b0c96be9' },
 ];
 exports.CUSTOMER_KEYS = exports.CUSTOMERS.map((c) => c.key);
-/** the lines of each customer (in the order of the dropdown) */
-exports.LINES_OF = {
-    soup: exports.LINES, appetizer: exports.LINES, selection: exports.LINES, greenies: exports.LINES, nutro: exports.LINES, trio: exports.LINES,
-};
-/** the main customer of a line: rows whose "ลูกค้า" names no customer go there (the owner will give the other lines) */
-exports.MAIN_OF = { '2': 'soup', '3': 'soup', '9': 'appetizer' };
-/** the customer named in the free text of the column "ลูกค้า" (typos of the QC file included: Sharejyo, Appetzer, Marm …), or null */
-function customerOfText(text) {
-    const t = String(text ?? '').toLowerCase().replace(/\s+/g, ' ');
-    if (/app?e?t[ie]?[sz]e?r|appet/.test(t))
-        return 'appetizer';
-    if (/select/.test(t))
-        return 'selection';
-    if (/green/.test(t))
-        return 'greenies';
-    if (/nutr?o/.test(t))
-        return 'nutro';
-    if (/\btrio\b/.test(t))
-        return 'trio';
-    if (/share|sharejyo|spread|spead|warm|marm|soup/.test(t))
-        return 'soup';
-    return null;
+const byKey = (k) => exports.CUSTOMERS.find((c) => c.key === k);
+exports.FILE = { folder: 'Defect Rate (LNW, OVF)', fileName: (c) => `Defect Rate (LNW, OVF) ${byKey(c).label}` };
+exports.COLS = { date: 'Date', pd: 'PD Quantity', lnw: 'LNW', ovf: 'OVF', line: 'Line' };
+/** the old links (?cup=2 | 3 | 3wh | 9 | 10 | 11 and ?customer=…&line=…) open the line view */
+exports.OLD_CUP = { '2': '2', '3': '3', '3wh': '3', '9': '9', '10': '10', '11': '11' };
+/** the production line typed in the column Line: "2", "Cup2", "cup 2", "CUP-02", 2.0 → '2'; anything else → null */
+function lineOf(v) {
+    const m = String(v ?? '').trim().match(/^(?:cup)?[\s\-_.]*0*(\d{1,2})(?:\.0+)?$/i);
+    return m && exports.LINES.includes(m[1]) ? m[1] : null;
 }
-const customerOfRow = (text, line) => customerOfText(text) ?? exports.MAIN_OF[line] ?? null;
-exports.customerOfRow = customerOfRow;
-/** customer + line read from the scale database: [line on the scale database, customer name prefix there] */
-exports.SCALE_DB = { appetizer: { '3': ['Cup 3', 'Mars'] } };
-const scaleOf = (c, l) => exports.SCALE_DB[c]?.[l] ?? null;
-exports.scaleOf = scaleOf;
-/** the links of the old dashboard (?cup=2 | 3 | 3wh | 9 | 10 | 11) */
-exports.OLD_CUP = {
-    '2': { customer: 'soup', line: '2' }, '3wh': { customer: 'soup', line: '3' }, '3': { customer: 'appetizer', line: '3' },
-    '9': { customer: 'appetizer', line: '9' }, '10': { customer: 'soup', line: '10' }, '11': { customer: 'soup', line: '11' },
-};
-/**
- * one file per line in the folder "Defect Rate (LNW, OVF)": "Defect Rate (LNW, OVF) CupN" (zz_defect_rate_lines_v4.sql).
- * Older names are still recognised: "… Cup2 Sharejoy" etc. (zz_defect_rate_cups_v3_names.sql) and "Defect Rate (LNW, OVF)" (the sheets once shared one file)
- */
-exports.FILE = {
-    id: '5d0c6f0e-2c7a-4b7e-9f3a-c2a0d3e1b201', folder: 'Defect Rate (LNW, OVF)', oneFileName: 'Defect Rate (LNW, OVF)',
-    fileName: (line) => `Defect Rate (LNW, OVF) Cup${line}`,
-};
-/** names the v3 seed gave (only these lines had one) */
-exports.V3_FILE_NAME = {
-    '2': 'Defect Rate (LNW, OVF) Cup2 Sharejoy', '3': 'Defect Rate (LNW, OVF) Cup3 Sharejoy', '9': 'Defect Rate (LNW, OVF) Cup9 Appetizer',
-    '10': 'Defect Rate (LNW, OVF) Cup10 Nuto-Selection', '11': 'Defect Rate (LNW, OVF) Cup11 Nuto-Selection',
-};
-exports.SHEETS = {
-    '1': { fileId: '008c0703-cd72-5d7a-a79a-c6ddf3b95792', sheetId: '4d70fe6b-ebc5-586a-8fc8-9eb719ad55e5' },
-    '2': { fileId: '5d0c6f0e-2c7a-4b7e-9f3a-c2a0d3e1b201', sheetId: '5d0c6f0e-2c7a-4b7e-9f3a-c2a0d3e1b202' },
-    '3': { fileId: '4328b8c3-1ac2-568f-9958-e0cc2a8b6685', sheetId: '2cf9edfa-3a09-57a3-895b-0e5a8fd5e624' },
-    '4': { fileId: '840cf0cd-1fe8-5d3b-bbf5-1fb69149c42b', sheetId: 'b32b6c83-1304-52b3-9a6e-694772012717' },
-    '5': { fileId: 'b13a30df-66cc-5640-b64b-483d10d8d286', sheetId: 'ff3300e1-cf67-57ad-80e6-003012a3c770' },
-    '6': { fileId: '96621111-c159-5a82-9fca-cb1622470c0b', sheetId: '25883b2a-111e-543d-94c5-23e89a0ad943' },
-    '7': { fileId: '5e84eefe-e46f-5dec-9203-7594fb2da49a', sheetId: 'adb98d39-4a45-5578-89ab-2ac148d485b9' },
-    '8': { fileId: 'f7231216-20ac-58e4-b430-a9be030746e6', sheetId: '5cb2b368-6e19-54fe-854d-5c2b3a814636' },
-    '9': { fileId: '3e6d6487-79e1-5b17-a621-c19ed0f16bf8', sheetId: '7ca98ae7-f60b-5240-8dd6-09c30c7cc86f' },
-    '10': { fileId: '2839b24f-85d8-51a2-9c40-04a954ed6597', sheetId: 'e1f93e17-e9ee-58bb-a36c-138602a595d2' },
-    '11': { fileId: 'ece1b4f9-ea34-5bfa-8928-b394850ffecc', sheetId: '1079f3ae-f096-585d-a324-69608873d2b7' },
-};
-const sheetName = (line) => `Cup${line}`;
-exports.sheetName = sheetName;
-exports.COLS = { date: 'Date', pd: 'PD Quantity', lnw: 'LNW', ovf: 'OVF', customer: 'ลูกค้า' };
-async function lineSheet(line) {
+async function customerSheet(c) {
+    const x = byKey(c);
     const r = await (0, db_1.q1)(`SELECT TOP 1 s.sheet_id, s.file_id FROM Sheets s JOIN Files f ON f.file_id = s.file_id
-     WHERE f.is_deleted = 0 AND s.is_deleted = 0
-       AND (s.sheet_id = @sid OR (f.file_name IN (@f1, @f2, @f3) AND s.sheet_name = @s))
-     ORDER BY CASE WHEN s.sheet_id = @sid THEN 0 ELSE 1 END, f.created_at`, { sid: db_1.T.uuid(exports.SHEETS[line].sheetId), f1: exports.FILE.fileName(line), f2: exports.V3_FILE_NAME[line] ?? exports.FILE.fileName(line), f3: exports.FILE.oneFileName, s: (0, exports.sheetName)(line) });
+     WHERE f.is_deleted = 0 AND s.is_deleted = 0 AND (s.sheet_id = @sid OR (f.file_name = @f AND s.sheet_name = @s))
+     ORDER BY CASE WHEN s.sheet_id = @sid THEN 0 ELSE 1 END, f.created_at`, { sid: db_1.T.uuid(x.sheetId), f: exports.FILE.fileName(c), s: x.label });
     return r ? { sheetId: String(r.sheet_id).toLowerCase(), fileId: String(r.file_id).toLowerCase() } : null;
 }
 const addDay = (s) => new Date(Date.parse(`${s}T00:00:00Z`) + 86_400_000);
-/** the rows typed into the sheet of the line that belong to the customer, added up per day (null: the sheet or one of its four number columns is not there) */
-async function enteredByDay(customer, line, from, to) {
-    const sheet = await lineSheet(line);
+/** the rows of one customer's sheet, per (day, text of Line) — null: the sheet or one of its five columns is not there */
+async function sheetGroups(c, from, to) {
+    const sheet = await customerSheet(c);
     if (!sheet)
         return null;
     const { sheetId, fileId } = sheet;
     const cols = await (0, db_1.q)(`SELECT column_id, column_name FROM Columns WHERE sheet_id = @s AND is_deleted = 0`, { s: db_1.T.uuid(sheetId) });
     const id = (name) => {
-        const c = cols.find((x) => String(x.column_name).trim() === name);
-        return c ? db_1.T.uuid(String(c.column_id)) : null;
+        const x = cols.find((y) => String(y.column_name).trim() === name);
+        return x ? db_1.T.uuid(String(x.column_id)) : null;
     };
-    const cd = id(exports.COLS.date), cp = id(exports.COLS.pd), cl = id(exports.COLS.lnw), co = id(exports.COLS.ovf);
-    if (!cd || !cp || !cl || !co)
+    const cd = id(exports.COLS.date), cp = id(exports.COLS.pd), cl = id(exports.COLS.lnw), co = id(exports.COLS.ovf), cn = id(exports.COLS.line);
+    if (!cd || !cp || !cl || !co || !cn)
         return null;
-    // no "ลูกค้า" column: every row is the line's main customer's (a NULL id joins nothing)
-    const cc = id(exports.COLS.customer) ?? db_1.T.uuid('00000000-0000-0000-0000-000000000000');
-    // Cells.value_int / value_float: a pasted "2,630.0" may be stored either way, so take whichever is filled
-    const rows = await (0, db_1.q)(`SELECT CONVERT(varchar(10), d.value_date, 23) AS day, LTRIM(RTRIM(CAST(c.value_text AS NVARCHAR(400)))) AS cust,
+    // Cells.value_int / value_float: a pasted "2,630.0" may be stored either way, so take whichever is filled; Line is text, but read a number too
+    const rows = await (0, db_1.q)(`SELECT CONVERT(varchar(10), d.value_date, 23) AS day,
+            LTRIM(RTRIM(COALESCE(CAST(ln.value_text AS NVARCHAR(100)), CAST(ln.value_int AS NVARCHAR(30)), CAST(ln.value_float AS NVARCHAR(30))))) AS line,
             SUM(COALESCE(p.value_int, p.value_float, 0)) AS pd,
             SUM(COALESCE(l.value_int, l.value_float, 0)) AS lnw,
             SUM(COALESCE(o.value_int, o.value_float, 0)) AS ovf,
@@ -130,50 +74,47 @@ async function enteredByDay(customer, line, from, to) {
      LEFT JOIN Cells p ON p.row_id = r.row_id AND p.column_id = @cp
      LEFT JOIN Cells l ON l.row_id = r.row_id AND l.column_id = @cl
      LEFT JOIN Cells o ON o.row_id = r.row_id AND o.column_id = @co
-     LEFT JOIN Cells c ON c.row_id = r.row_id AND c.column_id = @cc
+     LEFT JOIN Cells ln ON ln.row_id = r.row_id AND ln.column_id = @cn
      WHERE r.sheet_id = @s AND r.is_deleted = 0 AND d.value_date >= @from AND d.value_date < @to
-     GROUP BY CONVERT(varchar(10), d.value_date, 23), LTRIM(RTRIM(CAST(c.value_text AS NVARCHAR(400))))`, { s: db_1.T.uuid(sheetId), cd, cp, cl, co, cc, from: db_1.T.dt(new Date(`${from}T00:00:00Z`)), to: db_1.T.dt(addDay(to)) });
-    const { days, unassigned } = sumForCustomer(rows.map((x) => ({ day: String(x.day), cust: x.cust == null ? null : String(x.cust), pd: Number(x.pd), lnw: Number(x.lnw), ovf: Number(x.ovf), n: Number(x.n) })), customer, line);
-    return { fileId, sheetId, unassigned, rows: days };
+     GROUP BY CONVERT(varchar(10), d.value_date, 23),
+              LTRIM(RTRIM(COALESCE(CAST(ln.value_text AS NVARCHAR(100)), CAST(ln.value_int AS NVARCHAR(30)), CAST(ln.value_float AS NVARCHAR(30)))))`, { s: db_1.T.uuid(sheetId), cd, cp, cl, co, cn, from: db_1.T.dt(new Date(`${from}T00:00:00Z`)), to: db_1.T.dt(addDay(to)) });
+    return { fileId, sheetId, groups: rows.map((x) => ({ day: String(x.day), line: x.line == null ? null : String(x.line), pd: Number(x.pd), lnw: Number(x.lnw), ovf: Number(x.ovf), n: Number(x.n) })) };
 }
-/** add up the (day, customer text) groups of the customer per day; unassigned = rows that belong to no customer */
-function sumForCustomer(groups, customer, line) {
+/** per day, the groups of the line (all lines when line is null); noLine = rows whose Line is not Cup1 … Cup11 */
+function sumByDay(groups, line) {
     const byDay = new Map();
-    let unassigned = 0;
+    let noLine = 0;
     for (const g of groups) {
-        const c = (0, exports.customerOfRow)(g.cust, line);
-        if (!c) {
-            unassigned += g.n;
+        const l = lineOf(g.line);
+        if (!l)
+            noLine += g.n;
+        if (line && l !== line)
             continue;
-        }
-        if (c !== customer)
-            continue;
-        const d = byDay.get(g.day) ?? { day: g.day, pd: 0, lnw: 0, ovf: 0 };
+        const d = byDay.get(g.day) ?? { day: g.day, pd: 0, lnw: 0, ovf: 0, readings: 0, src: 'entered' };
         d.pd += g.pd;
         d.lnw += g.lnw;
         d.ovf += g.ovf;
+        d.readings = d.pd;
         byDay.set(g.day, d);
     }
-    return { days: [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day)), unassigned };
+    return { days: [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day)), noLine };
 }
 async function defectRate(customer, line, from, to) {
-    const scale = (0, exports.scaleOf)(customer, line);
-    if (scale) {
-        if (!(0, service_1.enabled)())
-            throw (0, http_1.badRequest)('ยังไม่ได้ตั้งค่าฐานเครื่องชั่ง — ติดต่อผู้ดูแลระบบ');
-        const rows = await (0, service_1.defectByDayLong)(from, to, scale[0], scale[1]);
-        return { customer, line, source: 'db', unassigned: 0, fileId: null, sheetId: null, rows: rows.map((x) => ({ ...x, src: 'db' })) };
-    }
-    const entered = await enteredByDay(customer, line, from, to);
-    if (!entered)
-        throw (0, http_1.badRequest)(`ไม่พบชีต ${(0, exports.sheetName)(line)} ในไฟล์ "${exports.FILE.fileName(line)}" หรือคอลัมน์ Date / PD Quantity / LNW / OVF ถูกลบ — ตรวจในหน้าไฟล์ทั้งหมด`);
-    return { customer, line, source: 'entered', unassigned: entered.unassigned, fileId: entered.fileId, sheetId: entered.sheetId, rows: entered.rows.map((x) => ({ ...x, readings: x.pd, src: 'entered' })) };
+    if (!customer && !line)
+        throw (0, http_1.badRequest)('เลือกลูกค้าหรือไลน์ผลิต');
+    const keys = customer ? [customer] : exports.CUSTOMER_KEYS;
+    const sheets = await Promise.all(keys.map(async (k) => ({ k, s: await sheetGroups(k, from, to) })));
+    const missing = sheets.filter((x) => !x.s).map((x) => exports.FILE.fileName(x.k));
+    if (customer && missing.length)
+        throw (0, http_1.badRequest)(`ไม่พบไฟล์ "${missing[0]}" หรือคอลัมน์ Date / Line / PD Quantity / LNW / OVF ถูกลบ — ตรวจในหน้าไฟล์ทั้งหมด`);
+    const { days, noLine } = sumByDay(sheets.flatMap((x) => x.s?.groups ?? []), line);
+    const one = customer ? sheets[0].s : null;
+    return { customer, line, noLine, missing, fileId: one?.fileId ?? null, sheetId: one?.sheetId ?? null, rows: days };
 }
-/** what the page shows: the customers with their lines, which ones read the scale database, and the old ?cup= links */
+/** what the page shows: the customers (with their file names) and the lines */
 const options = () => ({
-    customers: exports.CUSTOMERS.map((c) => ({
-        ...c, lines: exports.LINES_OF[c.key].map((l) => ({ line: l, label: `Cup${l}`, source: (0, exports.scaleOf)(c.key, l) ? 'db' : 'entered', fileName: exports.FILE.fileName(l), main: exports.MAIN_OF[l] === c.key })),
-    })),
+    customers: exports.CUSTOMERS.map((c) => ({ key: c.key, label: c.label, note: c.note, fileName: exports.FILE.fileName(c.key) })),
+    lines: exports.LINES.map((l) => ({ line: l, label: `Cup${l}` })),
     oldCup: exports.OLD_CUP,
 });
 exports.options = options;

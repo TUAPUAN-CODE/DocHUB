@@ -2,23 +2,26 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { ah, badRequest, ok, parse } from '../../shared/http';
 import { requirePage } from '../pageAccess/service';
-import { CUSTOMER_KEYS, defectRate, LINES, LINES_OF, options } from './service';
+import { CUSTOMER_KEYS, defectRate, LINES, options } from './service';
 
 const router = Router();
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'วันที่ต้องเป็นรูปแบบ yyyy-MM-dd');
+const none = (v: unknown) => (v === '' || v === '-' ? undefined : v);
 
-/** the customers and their lines (the page builds its buttons and dropdown from this) */
+/** the customers and the lines (the page builds its buttons and dropdown from this) */
 router.get('/defect-rate/options', requirePage('defectRate'), ah(async (_req, res) => ok(res, options())));
 
-/** Defect Rate (LNW, OVF) of one customer + line: one row per day (typed table of the line, or the scale database for SCALE_DB) */
+/** Defect Rate (LNW, OVF) per day of one customer (all its lines) or one line (all customers) — or both */
 router.get('/defect-rate', requirePage('defectRate'), ah(async (req, res) => {
-  const q = parse(z.object({ from: date, to: date, customer: z.enum(CUSTOMER_KEYS), line: z.enum(LINES) }), req.query);
-  if (!LINES_OF[q.customer].includes(q.line)) throw badRequest(`ลูกค้านี้ไม่มีไลน์ Cup${q.line}`);
+  const q = parse(z.object({
+    from: date, to: date,
+    customer: z.preprocess(none, z.enum(CUSTOMER_KEYS).optional()),
+    line: z.preprocess(none, z.enum(LINES).optional()),
+  }), req.query);
   const days = (Date.parse(q.to) - Date.parse(q.from)) / 86_400_000;
   if (!(days >= 0)) throw badRequest('วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่ม');
-  // the scale database is read in pieces of two months (defectByDayLong), so it has the same limit as the typed tables
   if (days + 1 > 366) throw badRequest('เลือกได้ไม่เกิน 366 วันต่อครั้ง');
-  ok(res, await defectRate(q.customer, q.line, q.from, q.to));
+  ok(res, await defectRate(q.customer ?? null, q.line ?? null, q.from, q.to));
 }));
 
 export default router;

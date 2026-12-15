@@ -2,19 +2,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowDown, ArrowUp, FileSpreadsheet, TrendingDown } from 'lucide-react';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { apiError, get, http } from '@/api/client';
+import { apiError, get } from '@/api/client';
 import { Button } from '@/components/ui/Button';
 import { Segmented, TextInput } from '@/components/ui/Inputs';
 import { PageHeader } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
 import { toast } from '@/store/ui';
 
-type Basis = 'pd' | 'readings';
-interface Day { day: string; pd: number; lnw: number; ovf: number; readings: number }
-interface Result { rows: Day[]; fileId: string | null; sheetId: string | null; source: 'db' | 'entered'; unassigned: number }
-interface LineOpt { line: string; label: string; source: 'db' | 'entered'; fileName: string; main: boolean }
-interface CustomerOpt { key: string; label: string; note: string; lines: LineOpt[] }
-interface Options { customers: CustomerOpt[]; oldCup: Record<string, { customer: string; line: string }> }
+interface Day { day: string; pd: number; lnw: number; ovf: number }
+interface Result { rows: Day[]; fileId: string | null; sheetId: string | null; noLine: number; missing: string[] }
+interface CustomerOpt { key: string; label: string; note: string; fileName: string }
+interface LineOpt { line: string; label: string }
+interface Options { customers: CustomerOpt[]; lines: LineOpt[]; oldCup: Record<string, string> }
 /** the target line drawn on every chart (% of the base) */
 const BASE_LINE = 0.2;
 
@@ -27,17 +26,17 @@ const ppm = (n: number | null) => (n === null ? '–' : n.toLocaleString(undefin
 const startDefault = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return iso(d); };
 
 /**
- * Defect Rate (LNW, OVF) in one dashboard (switch buttons), line chart + table, with the Base Line 0.2% on the chart:
- *  pick a customer (buttons), then one of its production lines (dropdown). The list comes from the server (GET /defect-rate/options):
- *  a customer + line = the rows typed into the line's sheet (file "Defect Rate (LNW, OVF) CupN") whose column ลูกค้า is that customer, added up per day
- *  (the server sorts the rows out); Appetizer + Cup3 = the scale database only.
+ * Defect Rate (LNW, OVF): line chart + table, with the Base Line 0.2% on the chart. Data typed by QC, one file per customer
+ * ("Defect Rate (LNW, OVF) <customer>"), each row with its production line in the column Line. Two separate views:
+ *  - pick a customer → line "-": every line of that customer;
+ *  - pick a line → customer "-": that line, every customer.
+ * The lists come from the server (GET /defect-rate/options).
  */
 export default function DefectRatePage() {
   const [sp, setSp] = useSearchParams();
   const [opts, setOpts] = useState<Options | null>(null);
   const [from, setFrom] = useState(startDefault());
   const [to, setTo] = useState(iso(new Date()));
-  const [basis, setBasis] = useState<Basis>('readings');
   const [res, setRes] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -46,38 +45,33 @@ export default function DefectRatePage() {
     get<Options>('/defect-rate/options').then(setOpts).catch((e) => toast.error(apiError(e).message, 'โหลดรายชื่อลูกค้าไม่สำเร็จ'));
   }, []);
 
-  // ?customer=soup&line=2 (an old link ?cup=2 | 3 | 3wh | 9 | 10 | 11 is turned into one)
-  const old = opts && sp.get('cup') ? opts.oldCup[sp.get('cup')!] : undefined;
-  const customer = opts?.customers.find((c) => c.key === (sp.get('customer') ?? old?.customer)) ?? opts?.customers[0];
-  const lineOpt = customer?.lines.find((l) => l.line === (sp.get('line') ?? old?.line)) ?? customer?.lines[0];
-  const line = lineOpt?.line;
-  const scale = lineOpt?.source === 'db';
-  const title = customer && lineOpt ? `${customer.label} · ${lineOpt.label}` : '';
-  const go = useCallback((c: string, l: string) => setSp((p) => { const n = new URLSearchParams(p); n.delete('cup'); n.set('customer', c); n.set('line', l); return n; }, { replace: true }), [setSp]);
-  const setCustomer = (key: string) => {
-    const c = opts?.customers.find((x) => x.key === key);
-    if (c) go(key, c.lines.some((l) => l.line === line) ? line! : c.lines[0]?.line ?? '');
-  };
+  // ?customer=soup or ?line=2 (an old link ?cup=2 | 3 | 3wh | 9 | 10 | 11 opens that line); nothing → the first customer
+  const pCust = sp.get('customer'), pLine = sp.get('line') ?? (sp.get('cup') ? opts?.oldCup[sp.get('cup')!] : null);
+  const line = opts?.lines.find((l) => l.line === pLine) ?? null;
+  const customer = opts?.customers.find((c) => c.key === pCust) ?? (line || !opts ? null : opts.customers[0]);
+  const title = customer && line ? `${customer.label} · ${line.label}` : customer ? `${customer.label} · ทุกไลน์` : line ? `${line.label} · ทุกลูกค้า` : '';
+  const pick = (k: 'customer' | 'line', v: string) => setSp(() => {
+    const n = new URLSearchParams();
+    if (v !== '-') n.set(k, v);
+    return n;
+  }, { replace: true });
 
   const load = useCallback(async () => {
-    if (!customer || !line) return;
+    if (!customer && !line) return;
     setBusy(true);
     setErr(null);
-    try { // a year of the scale database is read in several pieces: allow it more than the usual 60 s
-      setRes((await http.get('/defect-rate', { params: { customer: customer.key, line, from, to }, timeout: 180_000 })).data.data as Result); }
+    try { setRes(await get<Result>('/defect-rate', { customer: customer?.key ?? '', line: line?.line ?? '', from, to })); }
     catch (e) { const m = apiError(e).message; setRes(null); setErr(m); toast.error(m, 'ดึงข้อมูลไม่สำเร็จ'); } finally { setBusy(false); }
-  }, [customer?.key, line, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [customer?.key, line?.line, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
 
   const rows = res?.rows ?? [];
-  // only the scale database has a second base (the sampled count); typed rows have PD Quantity only
-  const useBasis: Basis = scale ? basis : 'pd';
   const data = useMemo(() => rows.map((r) => {
-    const base = useBasis === 'pd' ? r.pd : r.readings;
+    const base = r.pd;
     const total = r.lnw + r.ovf;
     const rate = (n: number) => (base > 0 ? n / base : null);
     return { ...r, base, total, pLnw: rate(r.lnw), pOvf: rate(r.ovf), pTotal: rate(total), ppm: base > 0 ? (total / base) * 1_000_000 : null };
-  }), [rows, useBasis]);
+  }), [rows]);
 
   const chart = data.map((d) => ({
     date: shortDate(d.day),
@@ -86,7 +80,7 @@ export default function DefectRatePage() {
     'Total Defect': d.pTotal === null ? null : +(d.pTotal * 100).toFixed(3),
     'Base Line 0.2%': BASE_LINE,
   }));
-  const baseName = useBasis === 'pd' ? 'PD Quantity' : 'จำนวนที่สุ่ม';
+  const baseName = 'PD Quantity';
   const noBase = data.some((d) => d.base === 0);
   const th = 'border border-line p-2 text-center font-semibold text-ink';
   const fileLink = res?.fileId ? `/files/${res.fileId}${res.sheetId ? `?sheet=${res.sheetId}` : ''}` : null;
@@ -96,19 +90,19 @@ export default function DefectRatePage() {
       <PageHeader
         icon={<TrendingDown />}
         title="Defect Rate (LNW, OVF)"
-        subtitle={`Base Line 0.2% · ${title}${customer?.note ? ` (${customer.note})` : ''} — LNW = ชั่งต่ำกว่าน้ำหนักบนฉลาก · OVF = ชั่งเกินน้ำหนักสูงสุด ${scale ? '(อ่านจากฐานเครื่องชั่ง)' : '(รวมรายวันจากตารางที่ QC กรอก)'}`}
-        actions={fileLink && <Link to={fileLink} className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-medium hover:bg-primary/10"><FileSpreadsheet className="h-4 w-4" />เปิดตารางกรอกข้อมูล {lineOpt?.label}</Link>}
+        subtitle={`Base Line 0.2% · ${title}${customer?.note ? ` (${customer.note})` : ''} — LNW = ชั่งต่ำกว่าน้ำหนักบนฉลาก · OVF = ชั่งเกินน้ำหนักสูงสุด (รวมรายวันจากตารางที่ QC กรอก)`}
+        actions={fileLink && <Link to={fileLink} className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-medium hover:bg-primary/10"><FileSpreadsheet className="h-4 w-4" />เปิดตารางกรอกข้อมูล {customer?.label}</Link>}
       />
       <section className="flex flex-wrap items-end gap-3 rounded-2xl border border-line bg-surface p-4">
-        <div className="max-w-full text-xs text-muted">ลูกค้า (Customer)<div className="mt-0.5 max-w-full overflow-x-auto whitespace-nowrap">{opts ? <Segmented value={customer?.key ?? ''} onChange={setCustomer} options={opts.customers.map((c) => ({ value: c.key, label: c.label }))} /> : <span className="inline-block h-10" />}</div></div>
+        <div className="max-w-full text-xs text-muted">ลูกค้า (Customer)<div className="mt-0.5 max-w-full overflow-x-auto whitespace-nowrap">{opts ? <Segmented value={customer?.key ?? '-'} onChange={(v) => pick('customer', v)} options={[{ value: '-', label: '-' }, ...opts.customers.map((c) => ({ value: c.key, label: c.label }))]} /> : <span className="inline-block h-10" />}</div></div>
         <label className="text-xs text-muted">ไลน์ผลิต
-          <select value={line ?? ''} onChange={(e) => customer && go(customer.key, e.target.value)} disabled={!customer} className="ds-input mt-0.5 block h-10 min-w-[7.5rem] pl-3 pr-3 text-base">
-            {customer?.lines.map((l) => <option key={l.line} value={l.line}>{l.label}{l.source === 'db' ? ' (ฐานเครื่องชั่ง)' : ''}</option>)}
+          <select value={line?.line ?? '-'} onChange={(e) => pick('line', e.target.value)} disabled={!opts} className="ds-input mt-0.5 block h-10 min-w-[7.5rem] pl-3 pr-3 text-base">
+            <option value="-">-</option>
+            {opts?.lines.map((l) => <option key={l.line} value={l.line}>{l.label}</option>)}
           </select>
         </label>
         <label className="text-xs text-muted">ตั้งแต่<TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-0.5 block text-base" /></label>
         <label className="text-xs text-muted">ถึง<TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-0.5 block text-base" /></label>
-        {scale && <div className="text-xs text-muted">คิด % จาก<div className="mt-0.5"><Segmented value={basis} onChange={setBasis} options={[{ value: 'readings', label: 'จำนวนที่สุ่ม' }, { value: 'pd', label: 'PD Quantity' }]} /></div></div>}
         <Button loading={busy} onClick={() => void load()}>ดึงข้อมูล</Button>
       </section>
 
@@ -129,8 +123,9 @@ export default function DefectRatePage() {
             </LineChart>
           </ResponsiveContainer>
         </div>
-        {!!res?.unassigned && <div className="mt-1 text-xs text-amber-700">ตาราง {lineOpt?.label} มี {res.unassigned.toLocaleString()} แถวในช่วงนี้ที่ช่อง "ลูกค้า" ไม่ระบุชื่อลูกค้า และไลน์นี้ยังไม่ได้กำหนดลูกค้าหลัก — แถวเหล่านี้ไม่ได้นับในกราฟของลูกค้าใด</div>}
-        {noBase && <div className="mt-1 text-xs text-amber-700">บางวันไม่มี {baseName} จึงไม่มีจุดของวันนั้นในกราฟ{scale ? ' — เลือก "จำนวนที่สุ่ม" เพื่อดูครบทุกวัน' : ' — กรอก PD Quantity ของวันนั้นให้ครบ'}</div>}
+        {!!line && !!res?.noLine && <div className="mt-1 text-xs text-amber-700">มี {res.noLine.toLocaleString()} แถวในช่วงนี้ที่ช่อง Line ว่างหรือไม่ใช่ Cup1–Cup11 — ไม่ได้นับในไลน์ใด (ยังนับในกราฟของลูกค้านั้น) · แก้ช่อง Line ในไฟล์ลูกค้าให้เป็นเลขไลน์</div>}
+        {!!res?.missing?.length && <div className="mt-1 text-xs text-amber-700">ไม่พบไฟล์ {res.missing.join(', ')} — ข้อมูลของลูกค้าเหล่านี้ไม่ได้นับ</div>}
+        {noBase && <div className="mt-1 text-xs text-amber-700">บางวันไม่มี {baseName} จึงไม่มีจุดของวันนั้นในกราฟ{' — กรอก PD Quantity ของวันนั้นให้ครบ'}</div>}
       </section>
 
       <div className="overflow-x-auto rounded-xl border border-line bg-surface">
@@ -172,13 +167,13 @@ export default function DefectRatePage() {
                 </tr>
               );
             })}
-            {!data.length && <tr><td colSpan={10} className="p-4 text-center text-muted">{busy || !opts ? 'กำลังโหลด…' : err ? <span className="font-medium text-red-700">ดึงข้อมูลไม่สำเร็จ — {err}</span> : scale ? 'ไม่พบข้อมูลในช่วงนี้' : `ไม่พบข้อมูลในช่วงนี้ — กรอกข้อมูลในไฟล์ ${lineOpt?.fileName ?? ''}`}</td></tr>}
+            {!data.length && <tr><td colSpan={10} className="p-4 text-center text-muted">{busy || !opts ? 'กำลังโหลด…' : err ? <span className="font-medium text-red-700">ดึงข้อมูลไม่สำเร็จ — {err}</span> : customer ? `ไม่พบข้อมูลในช่วงนี้ — กรอกข้อมูลในไฟล์ ${customer.fileName}` : `ไม่พบข้อมูลของ ${line?.label ?? ''} ในช่วงนี้ — ช่อง Line ในไฟล์ลูกค้าต้องเป็น ${line?.line ?? ''} หรือ ${line?.label ?? ''}`}</td></tr>}
           </tbody>
         </table>
       </div>
       <p className="text-xs text-muted">
         Total Defect = LNW + OVF · %LNW = LNW ÷ {baseName} · %Over NW = OVF ÷ {baseName} · %Defect rate = Total Defect ÷ {baseName} · PPM = Total Defect ÷ {baseName} × 1,000,000 · เส้นประสีน้ำเงิน = Base Line 0.2% (%Defect rate ที่เกินเส้นแสดงเป็นสีแดง) · แถวสีเหลือง = วันล่าสุด · ลูกศร = เทียบ %Defect rate กับวันก่อนหน้า
-        {scale ? ' · ข้อมูลจากฐานเครื่องชั่งเท่านั้น (ไม่รวมตาราง Cup3 ที่ QC กรอก) · PD Quantity จากฐานนับครั้งเดียวในวันที่ใบสั่งผลิตถูกชั่งเป็นครั้งแรก' : ` · รวมแถวของวันเดียวกันในตาราง ${lineOpt?.label ?? ''} เฉพาะที่ช่อง "ลูกค้า" เป็น ${customer?.label ?? ''} (ทุก Code/กะ)${lineOpt?.main ? ` · แถวที่ช่องลูกค้าเขียนแค่ประเทศ (เช่น Mars EU) นับเป็น ${customer?.label} เพราะเป็นลูกค้าหลักของไลน์นี้` : ''}`}
+        {customer && line ? ` · แถวในไฟล์ ${customer.label} ที่ช่อง Line เป็น ${line.label}` : customer ? ` · ทุกแถวในไฟล์ ${customer.label} (ทุกไลน์ ทุก Code/กะ) รวมรายวัน` : line ? ` · แถวที่ช่อง Line เป็น ${line.label} จากไฟล์ของทุกลูกค้า รวมรายวัน` : ''}
       </p>
     </div>
   );
