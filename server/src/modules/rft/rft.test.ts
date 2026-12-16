@@ -267,3 +267,13 @@ test('sync: year folders outside the window are not opened; run time is HH:mm', 
   assert.equal(validRunAt('7:30'), false);
   assert.equal(validRunAt('24:00'), false);
 });
+
+import { splitNew } from './importPlan';
+import { signature } from './mapRows';
+test('import: a repeated row is skipped, the new rows after it are still taken (a file sent again with more rows)', () => {
+  const row = (doc: string, qty: number) => ({ 'Material Document': doc, Material: 'M1', 'Posting Date': '2026-11-02', Quantity: qty, Batch: 'B1' });
+  const seen = new Set([signature('sap', row('1', 10)), signature('sap', row('2', 20))]);
+  const { fresh, duplicates } = splitNew([row('1', 10), row('3', 30), row('2', 20), row('4', 40), row('4', 40)], seen, 'sap');
+  assert.equal(duplicates, 3);
+  assert.deepEqual(fresh.map((r) => r['Material Document']), ['3', '4']);
+});

@@ -296,4 +296,13 @@ const sync_1 = require("./sync");
     strict_1.default.equal((0, sync_1.validRunAt)('7:30'), false);
     strict_1.default.equal((0, sync_1.validRunAt)('24:00'), false);
 });
+const importPlan_1 = require("./importPlan");
+const mapRows_1 = require("./mapRows");
+(0, node_test_1.default)('import: a repeated row is skipped, the new rows after it are still taken (a file sent again with more rows)', () => {
+    const row = (doc, qty) => ({ 'Material Document': doc, Material: 'M1', 'Posting Date': '2026-11-02', Quantity: qty, Batch: 'B1' });
+    const seen = new Set([(0, mapRows_1.signature)('sap', row('1', 10)), (0, mapRows_1.signature)('sap', row('2', 20))]);
+    const { fresh, duplicates } = (0, importPlan_1.splitNew)([row('1', 10), row('3', 30), row('2', 20), row('4', 40), row('4', 40)], seen, 'sap');
+    strict_1.default.equal(duplicates, 3);
+    strict_1.default.deepEqual(fresh.map((r) => r['Material Document']), ['3', '4']);
+});
 //# sourceMappingURL=rft.test.js.map
