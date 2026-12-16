@@ -1,4 +1,4 @@
-import { get, post, put } from '@/api/client';
+import { del, get, post, put } from '@/api/client';
 
 export type Severity = 'error' | 'warn' | 'info';
 export type SourceKind = 'ir_line' | 'ir_wh' | 'sap' | 'daily';
@@ -32,6 +32,20 @@ export const rftApi = {
   checkData: (year: number) => post<{ year: number; reports: FileReport[] }>('/rft/check-data', { year }, { timeout: 300_000 }),
   checks: (year: number) => get<{ year: number; reports: FileReport[]; coverage: CoverageRow[]; years: number[] }>('/rft/checks', { year }),
   lines: () => get<{ lines: LineRow[] }>('/rft/lines'),
+};
+
+export interface SyncSource { plant: 'PF1' | 'PF2'; url: string }
+export interface SyncConfig { enabled: boolean; runAt: string; lookbackDays: number; sources: SyncSource[] }
+export interface SyncStatus { at: string; trigger: 'schedule' | 'manual'; status: 'ok' | 'warn' | 'error'; message: string; files: number; imported: number; rows: number; duplicates: number; changed: string[]; errors: string[] }
+export interface SyncState { configured: boolean; connected: boolean; account: string | null; name: string | null; signedAt: string | null; config: SyncConfig; last: SyncStatus | null; running: boolean }
+export interface SyncTest { window: { from: string; to: string }; sources: { plant: string; ok: boolean; error: string | null; files: number; fresh: number; sample: string[]; folders?: number; scanned?: number }[] }
+export const syncApi = {
+  state: () => get<SyncState>('/rft/sync'),
+  save: (c: Partial<SyncConfig>) => put<SyncState>('/rft/sync', c),
+  msStart: () => get<{ url: string }>('/rft/sync/ms/start'),
+  disconnect: () => del<SyncState>('/rft/sync/ms'),
+  test: (full: boolean) => post<SyncTest>('/rft/sync/test', { full }, { timeout: 300_000 }),
+  run: (full: boolean) => post<SyncStatus>('/rft/sync/run', { full }, { timeout: 900_000 }),
 };
 
 export type ProdSource = 'sap' | 'daily';

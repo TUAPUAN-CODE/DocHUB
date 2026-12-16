@@ -231,3 +231,39 @@ test('RFT daily: Thai (Buddhist) years are read as AD', () => {
   assert.equal(dateOfDailyName('F3PFPF06-02-11-2569 DS.xlsx'), '2026-11-02');
   assert.equal(dateOfDailyName('F3PFPF01 02-11-26 DS.xlsx'), '2026-11-02');
 });
+
+// ---- daily OneDrive pull (sync.ts) ----
+import { addDays, folderWanted, localToday, shareId, validRunAt, wantedFile, windowOf } from './sync';
+test('sync: sharing link id is "u!" + base64url', () => {
+  const id = shareId('https://thaiunion-my.sharepoint.com/:f:/g/personal/x/EqAb?e=1');
+  assert.ok(id.startsWith('u!'));
+  assert.ok(!/[=+/]/.test(id));
+  assert.equal(Buffer.from(id.slice(2).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString(), 'https://thaiunion-my.sharepoint.com/:f:/g/personal/x/EqAb?e=1');
+});
+test('sync: window = yesterday back N days, a full pull from 1 January', () => {
+  assert.equal(localToday(new Date('2026-12-16T18:30:00Z'), 420), '2026-12-17');           // 01:30 in Bangkok is already the next day
+  assert.equal(addDays('2026-03-01', -1), '2026-02-28');
+  assert.deepEqual(windowOf({ today: '2026-12-16', lookbackDays: 3 }), { from: '2026-12-13', to: '2026-12-15' });
+  assert.deepEqual(windowOf({ today: '2026-12-16', lookbackDays: 3, full: true }), { from: '2026-01-01', to: '2026-12-15' });
+});
+test('sync: only daily production files dated inside the window are taken', () => {
+  const win = { from: '2026-12-13', to: '2026-12-15' };
+  assert.equal(wantedFile('F3PFPF01 14-12-26 DS.xlsx', win), true);
+  assert.equal(wantedFile('F3PFPF06-15-12-26 NS.xlsm', win), true);
+  assert.equal(wantedFile('F3PFPF06-15-12-2569 NS.xlsx', win), true);                         // Thai year in the name
+  assert.equal(wantedFile('F3PFPF01 16-12-26 DS.xlsx', win), false);                         // today: still being filled
+  assert.equal(wantedFile('F3PFPF01 10-12-26 DS.xlsx', win), false);                         // before the window
+  assert.equal(wantedFile('~$F3PFPF01 14-12-26 DS.xlsx', win), false);                       // Excel lock file
+  assert.equal(wantedFile('F3PFPF01 14-12-26 DS.pdf', win), false);
+  assert.equal(wantedFile('สรุปยอด 14-12-26.xlsx', win), false);                              // not the form
+});
+test('sync: year folders outside the window are not opened; run time is HH:mm', () => {
+  const win = { from: '2026-12-30', to: '2027-01-02' };
+  assert.equal(folderWanted('2026', win), true);
+  assert.equal(folderWanted('2027', win), true);
+  assert.equal(folderWanted('2025', win), false);
+  assert.equal(folderWanted('12 ธันวาคม', win), true);
+  assert.equal(validRunAt('07:30'), true);
+  assert.equal(validRunAt('7:30'), false);
+  assert.equal(validRunAt('24:00'), false);
+});
