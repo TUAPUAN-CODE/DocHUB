@@ -283,13 +283,13 @@ import type { SapRow } from './parse';
 const sapRow = (o: Partial<SapRow>): SapRow => ({ row: 1, postingDate: '2026-11-02', entryDate: null, movementType: 101, materialDoc: '1', order: null, material: 'M1', description: null, batch: null,
   quantity: 100, unit: 'BAG', storageLocation: null, line: null, shift: null, plant: null, pkg: 'Pouch', ...o });
 test('SAP Raw: line and shift come from the batch code, typed values stay', () => {
-  // 663061_L21: chars 6–7 = "1_" (line code), last char "1" = day shift;  6S9LXS8LXA: line "S8", last char A = night
-  assert.equal(deriveFromBatch(sapRow({ batch: '663061_L21' })).line, '1_');
-  assert.equal(deriveFromBatch(sapRow({ batch: '663061_L21' })).shift, 'DS');
-  assert.equal(deriveFromBatch(sapRow({ batch: '6S9LXS8LXA' })).shift, 'NS');
-  assert.equal(deriveFromBatch(sapRow({ batch: '6S9LXS8LXZ' })).shift, 'DS');            // 1–9 / X / Y / Z = DS
-  assert.equal(deriveFromBatch(sapRow({ batch: '6S9LXS8LXS' })).shift, null);            // S = both shifts: not guessed
-  const typed = deriveFromBatch(sapRow({ batch: '663061_L21', line: '9_', shift: 'NS' }));
+  // invented codes of the SRDCS002 shape: chars 6–7 = line code ("3_"), last char 1 = day shift, A = night
+  assert.equal(deriveFromBatch(sapRow({ batch: '6S2MN3_LB1' })).line, '3_');
+  assert.equal(deriveFromBatch(sapRow({ batch: '6S2MN3_LB1' })).shift, 'DS');
+  assert.equal(deriveFromBatch(sapRow({ batch: '6S2MN3_LBA' })).shift, 'NS');
+  assert.equal(deriveFromBatch(sapRow({ batch: '6S2MN3_LBZ' })).shift, 'DS');            // 1–9 / X / Y / Z = DS
+  assert.equal(deriveFromBatch(sapRow({ batch: '6S2MN3_LBS' })).shift, null);            // S = both shifts: not guessed
+  const typed = deriveFromBatch(sapRow({ batch: '6S2MN3_LB1', line: '9_', shift: 'NS' }));
   assert.deepEqual([typed.line, typed.shift], ['9_', 'NS']);
   assert.equal(deriveFromBatch(sapRow({ batch: null })).line, null);
 });
