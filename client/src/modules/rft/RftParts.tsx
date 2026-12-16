@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
-import { AlertTriangle, ChevronLeft, ChevronRight, FileSpreadsheet, Send } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Bar, CartesianGrid, Cell, ComposedChart, LabelList, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { AlertTriangle, ChevronLeft, ChevronRight, FileSpreadsheet, Maximize2, Settings, X } from 'lucide-react';
 import { apiError } from '@/api/client';
 import { Button } from '@/components/ui/Button';
-import { Select, TextInput, Toggle } from '@/components/ui/Inputs';
+import { Select, TextInput } from '@/components/ui/Inputs';
 import { downloadTableXlsx, XlsxCell, XlsxCol } from '@/lib/xlsxTable';
 import { cn } from '@/lib/cn';
 import { toast } from '@/store/ui';
-import { AlertCfg, DetailRow, ParetoSource, Point, reportApi, RftReport, ShiftNrft, UncountedItem } from './api';
+import { DetailRow, lineApi, Pareto, ParetoSource, Point, reportApi, RftReport, ShiftNrft, UncountedItem } from './api';
 import { head, MultiSortToggle, Th, useSort } from './sortUtil';
 import { RateChart, RateField } from './RateChart';
 import { Card, num, pct } from './ui';
@@ -23,17 +23,62 @@ export const exportXlsx = (file: string, sheet: string, cols: XlsxCol[], rows: X
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const addDays = (s: string, n: number) => { const d = new Date(`${s}T00:00:00`); d.setDate(d.getDate() + n); return iso(d); };
 export const yesterday = () => addDays(iso(new Date()), -1);
-const thDate = (s: string) => new Date(`${s}T00:00:00`).toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
+const thDate = (s: string) => new Date(`${s}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
 const SRC: Record<ParetoSource, string> = { all: 'PD + ปิดฉลาก', pd: 'PD (IR LINE)', label: 'ปิดฉลาก', load: 'WH Load' };
 
-/** the NRFT rows staff entered (IR logs) for one day — yesterday when the page opens; the date can be changed to look at any other day */
-export function ProblemsTable() {
-  const [date, setDate] = useState(yesterday());
+type PCol = 'date' | 'source' | 'irNo' | 'plant' | 'pkg' | 'line' | 'shift' | 'area' | 'problem' | 'detail' | 'qty';
+const PCOLS: { k: PCol; label: string; def: boolean; right?: boolean; sortable?: boolean }[] = [
+  { k: 'date', label: 'วันที่', def: false, sortable: true }, { k: 'source', label: 'แหล่ง', def: true, sortable: true }, { k: 'irNo', label: 'หมายเลข IR', def: true, sortable: true },
+  { k: 'plant', label: 'โรง', def: true, sortable: true }, { k: 'pkg', label: 'PKG', def: true, sortable: true }, { k: 'line', label: 'ไลน์', def: true, sortable: true }, { k: 'shift', label: 'กะ', def: true, sortable: true },
+  { k: 'area', label: 'จุดตรวจสอบ', def: true, sortable: true }, { k: 'problem', label: 'ปัญหา', def: true, sortable: true }, { k: 'detail', label: 'รายละเอียด', def: true }, { k: 'qty', label: 'จำนวน', def: true, right: true, sortable: true },
+];
+const PCOLS_KEY = 'rft.problemCols';
+const loadCols = (): PCol[] => {
+  try { const v = JSON.parse(localStorage.getItem(PCOLS_KEY) ?? 'null'); if (Array.isArray(v)) return PCOLS.filter((c) => v.includes(c.k)).map((c) => c.k); } catch { /* private mode: the default columns */ }
+  return PCOLS.filter((c) => c.def).map((c) => c.k);
+};
+
+/** the ⚙ button of a table: tick the columns to show (kept in this browser) */
+function ColumnPicker({ chosen, onChange }: { chosen: PCol[]; onChange: (c: PCol[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, [open]);
+  return (
+    <div ref={ref} className="relative">
+      <Button size="sm" variant="secondary" aria-label="เลือกคอลัมน์ที่แสดง" aria-expanded={open} title="เลือกคอลัมน์ที่แสดง" onClick={() => setOpen((x) => !x)}><Settings className="h-4 w-4" /></Button>
+      {open && (
+        <div className="absolute right-0 z-30 mt-1 w-56 rounded-xl border border-line bg-surface p-2 shadow-lg">
+          <div className="px-1 pb-1 text-xs font-medium text-muted">คอลัมน์ที่แสดง</div>
+          {PCOLS.map((c) => (
+            <label key={c.k} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-ink/5">
+              <input type="checkbox" className="h-4 w-4" checked={chosen.includes(c.k)} disabled={chosen.includes(c.k) && chosen.length === 1}
+                onChange={() => onChange(PCOLS.filter((x) => (x.k === c.k ? !chosen.includes(x.k) : chosen.includes(x.k))).map((x) => x.k))} />
+              {c.label}
+            </label>
+          ))}
+          <button type="button" className="mt-1 w-full rounded-lg px-2 py-1.5 text-left text-xs text-primary hover:bg-ink/5" onClick={() => onChange(PCOLS.filter((c) => c.def).map((c) => c.k))}>คืนค่าเริ่มต้น</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** the NRFT rows staff entered (IR logs) for one day — yesterday when the page opens (or the day chosen in the Date list); the date can be changed to look at any other day */
+export function ProblemsTable({ day }: { day?: string | null }) {
+  const [date, setDate] = useState(day ?? yesterday());
+  useEffect(() => { if (day) setDate(day); }, [day]);
+  const [cols, setColsState] = useState<PCol[]>(loadCols);
+  const setCols = (c: PCol[]) => { setColsState(c); try { localStorage.setItem(PCOLS_KEY, JSON.stringify(c)); } catch { /* not kept */ } };
   const [source, setSource] = useState<ParetoSource>('all');
   const [plant, setPlant] = useState(''); const [shift, setShift] = useState('');
   const [data, setData] = useState<{ count: number; qty: number; rows: DetailRow[]; truncated: boolean } | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const s = useSort<'source' | 'irNo' | 'plant' | 'pkg' | 'line' | 'shift' | 'area' | 'problem' | 'qty'>('qty', -1);
+  const s = useSort<PCol>('qty', -1);
   useEffect(() => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
     let live = true;
@@ -43,7 +88,8 @@ export function ProblemsTable() {
   }, [date, source, plant, shift]);
   const rows = useMemo(() => [...(data?.rows ?? [])].sort(s.cmp<DetailRow>((r, k) => r[k] as string | number | null)), [data, s.sorts]); // eslint-disable-line react-hooks/exhaustive-deps
   const today = iso(new Date());
-  const cols: XlsxCol[] = [{ header: 'วันที่', fmt: 'date' }, { header: 'แหล่ง' }, { header: 'หมายเลข IR' }, { header: 'โรง' }, { header: 'PKG' }, { header: 'ไลน์' }, { header: 'กะ' }, { header: 'จุดตรวจสอบ' }, { header: 'ปัญหา', width: 36 }, { header: 'รายละเอียด', width: 48 }, { header: 'จำนวน NRFT', fmt: 'int' }];
+  const shown = PCOLS.filter((c) => cols.includes(c.k));
+  const xcols: XlsxCol[] = shown.map((c) => (c.k === 'date' ? { header: c.label, fmt: 'date' as const } : c.k === 'qty' ? { header: c.label, fmt: 'int' as const } : c.k === 'problem' ? { header: c.label, width: 36 } : c.k === 'detail' ? { header: c.label, width: 48 } : { header: c.label }));
   return (
     <Card pad={false} title={`ตารางปัญหา · ${thDate(date)}`} sub={date === yesterday() ? 'เมื่อวาน — เลือกวันที่อื่นเพื่อดูย้อนหลัง' : 'เลือกวันที่เพื่อดูรายการ IR ของวันนั้น'}
       right={<div className="flex flex-wrap items-end gap-2">
@@ -57,7 +103,8 @@ export function ProblemsTable() {
         <label className="text-xs text-muted">โรง<Select value={plant} onChange={(e) => setPlant(e.target.value)} className="mt-0.5 block text-base"><option value="">ทุกโรง</option><option>PF1</option><option>PF2</option></Select></label>
         <label className="text-xs text-muted">กะ<Select value={shift} onChange={(e) => setShift(e.target.value)} className="mt-0.5 block text-base"><option value="">ทุกกะ</option><option>DS</option><option>NS</option></Select></label>
         <MultiSortToggle s={s} />
-        <XlsxButton onClick={() => exportXlsx(`RFT_problems_${date}`, `ปัญหา ${date}`, cols, rows.map((r) => [r.date, r.source, r.irNo, r.plant, r.pkg, r.line, r.shift, r.area, r.problem, r.detail, r.qty]), `ตารางปัญหา NRFT ${date} · ${SRC[source]}${plant ? ` · ${plant}` : ''}${shift ? ` · ${shift}` : ''}`)} />
+        <ColumnPicker chosen={cols} onChange={setCols} />
+        <XlsxButton onClick={() => exportXlsx(`RFT_problems_${date}`, `ปัญหา ${date}`, xcols, rows.map((r) => shown.map((c) => r[c.k] as string | number | null)), `ตารางปัญหา NRFT ${date} · ${SRC[source]}${plant ? ` · ${plant}` : ''}${shift ? ` · ${shift}` : ''}`)} />
       </div>}>
       {err ? <div className="flex items-center gap-2 p-4 text-sm text-red-700"><AlertTriangle className="h-4 w-4" />โหลดไม่สำเร็จ: {err}</div>
         : !data ? <div className="p-4 text-sm text-muted">กำลังโหลด…</div> : (
@@ -66,13 +113,15 @@ export function ProblemsTable() {
             <div className="max-h-[420px] overflow-auto">
               <table className="w-full text-sm">
                 <thead className="sticky top-0"><tr className={head}>
-                  <Th k="source" s={s}>แหล่ง</Th><Th k="irNo" s={s}>หมายเลข IR</Th><Th k="plant" s={s}>โรง</Th><Th k="pkg" s={s}>PKG</Th><Th k="line" s={s}>ไลน์</Th><Th k="shift" s={s}>กะ</Th><Th k="area" s={s}>จุดตรวจสอบ</Th><Th k="problem" s={s}>ปัญหา</Th><th className="p-2 font-medium">รายละเอียด</th><Th k="qty" s={s} right>จำนวน</Th>
+                  {shown.map((c) => (c.sortable ? <Th key={c.k} k={c.k} s={s} right={c.right}>{c.label}</Th> : <th key={c.k} className="p-2 text-left font-medium">{c.label}</th>))}
                 </tr></thead>
                 <tbody>
                   {rows.map((r, i) => (
-                    <tr key={i} className="border-b border-line/50 align-top"><td className="p-2">{r.source}</td><td className="whitespace-nowrap p-2">{r.irNo}</td><td className="p-2">{r.plant}</td><td className="p-2">{r.pkg}</td><td className="whitespace-nowrap p-2">{r.line}</td><td className="p-2">{r.shift}</td><td className="p-2">{r.area}</td><td className="p-2">{r.problem}</td><td className="max-w-md p-2 text-xs text-muted">{r.detail}</td><td className="p-2 text-right font-medium tabular-nums">{num(r.qty)}</td></tr>
+                    <tr key={i} className="border-b border-line/50 align-top">
+                      {shown.map((c) => <td key={c.k} className={cn('p-2', c.right && 'text-right font-medium tabular-nums', (c.k === 'irNo' || c.k === 'line' || c.k === 'date') && 'whitespace-nowrap', c.k === 'detail' && 'max-w-md text-xs text-muted')}>{c.k === 'qty' ? num(r.qty) : (r[c.k] as string | null)}</td>)}
+                    </tr>
                   ))}
-                  {!rows.length && <tr><td colSpan={10} className="p-4 text-muted">ไม่มี NRFT ในวันที่เลือก — ลองเลือกวันอื่น หรือเปลี่ยนแหล่งข้อมูล</td></tr>}
+                  {!rows.length && <tr><td colSpan={shown.length} className="p-4 text-muted">ไม่มี NRFT ในวันที่เลือก — ลองเลือกวันอื่น หรือเปลี่ยนแหล่งข้อมูล</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -205,57 +254,157 @@ export function UncountedPanel({ items, total }: { items: UncountedItem[]; total
   );
 }
 
-// ------------------------------------------------------------------------------------------------ settings: targets per group, LINE message
-export const TARGET_GROUPS: { key: string; label: string }[] = [
-  { key: 'all', label: 'ITC-SK ทั้งหมด' }, { key: 'PF1', label: 'PF1' }, { key: 'PF2', label: 'PF2' }, { key: 'Can', label: 'Can' }, { key: 'Cup', label: 'Cup' },
-  { key: 'Pouch', label: 'Pouch' }, { key: 'Spout', label: 'Spout' }, { key: 'Sachet', label: 'Sachet' }, { key: 'WH', label: '%RFT WH' },
-];
-const parsePct = (s: string) => { const n = Number(s.replace('%', '').trim()); return s.trim() === '' || !Number.isFinite(n) || n <= 0 || n > 100 ? null : n / 100; };
+// ------------------------------------------------------------------------------------------------ NRFT by container type
+const PKG_COLOR: Record<string, string> = { Can: '#1D4ED8', Cup: '#F97316', Pouch: '#0EA5E9', Spout: '#F59E0B', Sachet: '#64748B' };
 
-export function GroupTargetsEditor({ current, yearTarget, onSaved }: { current: Record<string, number>; yearTarget: number; onSaved: (t: Record<string, number>) => void }) {
-  const [v, setV] = useState<Record<string, string>>({});
-  useEffect(() => setV(Object.fromEntries(TARGET_GROUPS.map((g) => [g.key, current[g.key] !== undefined ? (current[g.key] * 100).toFixed(2) : '']))), [current]);
-  const [busy, setBusy] = useState(false);
-  const save = async () => {
-    const next: Record<string, number> = {};
-    for (const g of TARGET_GROUPS) { const n = parsePct(v[g.key] ?? ''); if (n !== null) next[g.key] = n; }
-    setBusy(true);
-    try { onSaved(await reportApi.saveGroupTargets(next)); toast.success('บันทึกเป้าหมายแล้ว'); } catch (e) { toast.error(apiError(e).message); } finally { setBusy(false); }
-  };
+/** which container type causes the most NRFT in the period (a pie + a card) */
+export function PkgSplit({ rep, period }: { rep: RftReport; period: string }) {
+  const items = ALL_PKGS.map((p) => ({ pkg: p as string, nrft: rep.kpi[p]?.nrftTotal ?? 0 })).filter((x) => x.nrft > 0);
+  const total = items.reduce((a, x) => a + x.nrft, 0);
+  const top = [...items].sort((a, b) => b.nrft - a.nrft)[0];
   return (
-    <div>
-      <div className="mb-2 text-xs text-muted">เป้าหมาย %RFT แยกตามกลุ่ม — เว้นว่าง = ใช้เป้าของปี ({(yearTarget * 100).toFixed(2)}% จากชีต Target) · ใช้กับเส้นเป้าในกราฟ สีเขียว/แดง และข้อความ LINE</div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-        {TARGET_GROUPS.map((g) => <label key={g.key} className="text-xs text-muted">{g.label} (%)<TextInput inputMode="decimal" placeholder={(yearTarget * 100).toFixed(2)} value={v[g.key] ?? ''} onChange={(e) => setV((x) => ({ ...x, [g.key]: e.target.value }))} className="mt-0.5 block text-base" /></label>)}
-      </div>
-      <div className="mt-3"><Button loading={busy} onClick={() => void save()}>บันทึกเป้าหมาย</Button></div>
+    <Card title={`NRFT แยกตาม PKG · ${period}`} sub="NRFT PD + ปิดฉลาก ของแต่ละชนิดบรรจุภัณฑ์ (ไม่รวมแถวที่ไม่รู้ชนิด)">
+      {!total ? <div className="text-sm text-muted">ไม่มี NRFT ในช่วงนี้</div> : (
+        <div className="grid items-center gap-3 sm:grid-cols-2">
+          <div className="h-52">
+            <ResponsiveContainer>
+              <PieChart>
+                <Pie data={items} dataKey="nrft" nameKey="pkg" innerRadius="48%" outerRadius="85%" paddingAngle={2} label={(p) => `${((p.value / total) * 100).toFixed(0)}%`}>
+                  {items.map((x) => <Cell key={x.pkg} fill={PKG_COLOR[x.pkg]} />)}
+                </Pie>
+                <Tooltip formatter={(v: number, n: string) => [num(v), n]} />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="space-y-2">
+            {top && (
+              <div className="rounded-xl border border-sky-200 bg-sky-50 p-3">
+                <div className="text-xs text-sky-800">PKG ที่มี NRFT มากที่สุด</div>
+                <div className="text-xl font-semibold text-sky-900">{top.pkg} <span className="text-base font-medium">{((top.nrft / total) * 100).toFixed(1)}%</span></div>
+                <div className="text-xs text-sky-800">{num(top.nrft)} จาก {num(total)}</div>
+              </div>
+            )}
+            <ul className="space-y-1 text-sm">
+              {[...items].sort((a, b) => b.nrft - a.nrft).map((x) => (
+                <li key={x.pkg} className="flex items-center gap-2"><span className="h-3 w-3 rounded-sm" style={{ background: PKG_COLOR[x.pkg] }} /><span className="min-w-0 flex-1">{x.pkg}</span><span className="tabular-nums">{num(x.nrft)}</span><span className="w-12 text-right text-xs text-muted">{((x.nrft / total) * 100).toFixed(1)}%</span></li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ Pareto of problems (expandable, click a bar for the IR rows)
+export interface ParetoPeriod { year: number; month: number | null; day: number | null }
+const rangeOfPeriod = (p: ParetoPeriod) => {
+  if (p.month) {
+    const mm = String(p.month).padStart(2, '0');
+    return p.day ? { from: `${p.year}-${mm}-${String(p.day).padStart(2, '0')}`, to: `${p.year}-${mm}-${String(p.day).padStart(2, '0')}` } : { from: `${p.year}-${mm}-01`, to: `${p.year}-${mm}-${new Date(p.year, p.month, 0).getDate()}` };
+  }
+  return { from: `${p.year}-01-01`, to: `${p.year}-12-31` };
+};
+
+function ParetoBars({ rows, total, sel, onPick, height }: { rows: Pareto[]; total: number; sel: string | null; onPick: (k: string) => void; height: number }) {
+  let cum = 0;
+  const data = rows.slice(0, 20).map((r) => { cum += r.qty; return { problem: r.problem, k: r.problem.length > 24 ? r.problem.slice(0, 23) + '…' : r.problem, qty: r.qty, share: +((r.qty / total) * 100).toFixed(1), cum: +((cum / total) * 100).toFixed(1) }; });
+  return (
+    <div style={{ height }} className="w-full">
+      <ResponsiveContainer>
+        <ComposedChart data={data} margin={{ top: 24, right: 12, bottom: 56, left: 4 }}>
+          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+          <XAxis dataKey="k" tick={{ fontSize: 11 }} angle={-30} textAnchor="end" interval={0} />
+          <YAxis yAxisId="q" tick={{ fontSize: 11 }} tickFormatter={(v: number) => v.toLocaleString()} />
+          <YAxis yAxisId="c" orientation="right" domain={[0, 100]} unit="%" tick={{ fontSize: 11 }} />
+          <Tooltip formatter={(v: number, k: string) => (k === 'จำนวน NRFT' ? v.toLocaleString() : v + '%')} />
+          <Bar yAxisId="q" name="จำนวน NRFT" dataKey="qty" radius={[4, 4, 0, 0]} cursor="pointer" onClick={(d: { problem?: string }) => d?.problem && onPick(d.problem)}>
+            {data.map((d) => <Cell key={d.problem} fill={d.problem === sel ? '#EA580C' : '#1D4ED8'} />)}
+            <LabelList dataKey="share" position="top" formatter={(v: number) => `${v}%`} style={{ fontSize: 11, fontWeight: 600, fill: '#334155' }} />
+          </Bar>
+          <Line yAxisId="c" name="สะสม %" dataKey="cum" stroke="#F97316" strokeWidth={2} dot={{ r: 3 }} />
+        </ComposedChart>
+      </ResponsiveContainer>
     </div>
   );
 }
 
-export function AlertSettings() {
-  const [state, setState] = useState<{ cfg: AlertCfg; lineEnabled: boolean; targets: { id: string; kind: string; label: string }[] } | null>(null);
-  const [cfg, setCfg] = useState<AlertCfg | null>(null);
-  const [thr, setThr] = useState('');
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { reportApi.alert().then((r) => { setState(r); setCfg(r.cfg); setThr(r.cfg.thresholdPct === null ? '' : (r.cfg.thresholdPct * 100).toFixed(2)); }).catch((e) => toast.error(apiError(e).message)); }, []);
-  if (!state || !cfg) return <div className="text-sm text-muted">กำลังโหลด…</div>;
-  const body = () => ({ enabled: cfg.enabled, targetId: cfg.targetId, hour: cfg.hour, thresholdPct: parsePct(thr) });
-  const save = async () => { setBusy(true); try { setCfg(await reportApi.saveAlert(body())); toast.success('บันทึกการแจ้งเตือนแล้ว'); } catch (e) { toast.error(apiError(e).message); } finally { setBusy(false); } };
-  const test = async () => { setBusy(true); try { await reportApi.saveAlert(body()); const r = await reportApi.testAlert(); toast.success(`ส่งข้อความทดสอบ (ข้อมูลวันที่ ${r.date}) แล้ว`); } catch (e) { toast.error(apiError(e).message); } finally { setBusy(false); } };
+/** the IR rows behind one problem */
+function ProblemRows({ source, problem, period, plant, pkg }: { source: 'pd' | 'load'; problem: string; period: ParetoPeriod; plant?: string; pkg?: string }) {
+  const [rows, setRows] = useState<DetailRow[] | null>(null);
+  const s = useSort<'date' | 'source' | 'irNo' | 'line' | 'plant' | 'pkg' | 'shift' | 'area' | 'qty'>('qty', -1);
+  useEffect(() => {
+    let live = true;
+    setRows(null);
+    lineApi.pareto({ year: period.year, ...rangeOfPeriod(period), plant, pkg, source, group: 'problem', key: problem }).then((r) => live && setRows(r.detail)).catch((e) => { if (live) { setRows([]); toast.error(apiError(e).message); } });
+    return () => { live = false; };
+  }, [problem, source, period.year, period.month, period.day, plant, pkg]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sorted = useMemo(() => [...(rows ?? [])].sort(s.cmp<DetailRow>((r, k) => r[k] as string | number | null)), [rows, s.sorts]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="space-y-3">
-      {!state.lineEnabled && <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><AlertTriangle className="h-4 w-4 shrink-0" />ยังไม่ได้ตั้ง LINE_CHANNEL_ACCESS_TOKEN ในเครื่องเซิร์ฟเวอร์ (ไฟล์ .env) จึงยังส่งไม่ได้ — บันทึกค่าไว้ก่อนได้</div>}
-      <div className="text-xs text-muted">ทุกวัน (ตั้งแต่เวลาที่เลือก) ส่งข้อความ LINE ถ้า %RFT ของเมื่อวานของกลุ่มใดต่ำกว่าเป้า พร้อมปัญหา NRFT สูงสุด 3 อันดับ{cfg.lastSent ? ` · ส่งล่าสุด ${cfg.lastSent}` : ''}</div>
-      <Toggle checked={cfg.enabled} onChange={(v) => setCfg({ ...cfg, enabled: v })} label="เปิดการแจ้งเตือน %RFT ทาง LINE" />
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="text-xs text-muted">ส่งถึง (กลุ่ม / บุคคลที่เคยคุยกับบอท)
-          <Select value={state.targets.some((t) => t.id === cfg.targetId) ? cfg.targetId : ''} onChange={(e) => e.target.value && setCfg({ ...cfg, targetId: e.target.value })} className="mt-0.5 block text-base"><option value="">— เลือก —</option>{state.targets.map((t) => <option key={t.id} value={t.id}>{t.label} ({t.id.slice(0, 8)}…)</option>)}</Select></label>
-        <label className="text-xs text-muted">หรือใส่ LINE ID เอง<TextInput value={cfg.targetId} onChange={(e) => setCfg({ ...cfg, targetId: e.target.value })} className="mt-0.5 block font-mono text-base" /></label>
-        <label className="text-xs text-muted">ส่งตั้งแต่เวลา<Select value={cfg.hour} onChange={(e) => setCfg({ ...cfg, hour: Number(e.target.value) })} className="mt-0.5 block text-base">{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</Select></label>
-        <label className="text-xs text-muted">เตือนเมื่อต่ำกว่า (%) — เว้นว่าง = เป้าของแต่ละกลุ่ม<TextInput inputMode="decimal" value={thr} onChange={(e) => setThr(e.target.value)} placeholder="เช่น 97" className="mt-0.5 block text-base" /></label>
+    <Card pad={false} title={`รายการ IR ของ “${problem}”`} sub={rows ? `${rows.length.toLocaleString()} รายการ${rows.length >= 500 ? ' แรก' : ''} · คลิกหัวตารางเพื่อเรียง` : 'กำลังโหลด…'}
+      right={<div className="flex items-end gap-2"><MultiSortToggle s={s} /><XlsxButton onClick={() => exportXlsx(`RFT_IR_${problem}`, 'รายการ IR', [{ header: 'วันที่', fmt: 'date' }, { header: 'แหล่ง' }, { header: 'หมายเลข IR' }, { header: 'โรง' }, { header: 'PKG' }, { header: 'ไลน์' }, { header: 'กะ' }, { header: 'จุดตรวจสอบ' }, { header: 'ปัญหา', width: 36 }, { header: 'รายละเอียด', width: 48 }, { header: 'จำนวน', fmt: 'int' }], sorted.map((r) => [r.date, r.source, r.irNo, r.plant, r.pkg, r.line, r.shift, r.area, r.problem, r.detail, r.qty]))} /></div>}>
+      <div className="max-h-[50vh] overflow-auto">
+        <table className="w-full text-sm">
+          <thead className="sticky top-0"><tr className={head}><Th k="date" s={s}>วันที่</Th><Th k="source" s={s}>แหล่ง</Th><Th k="irNo" s={s}>หมายเลข IR</Th><Th k="line" s={s}>ไลน์</Th><Th k="plant" s={s}>โรง</Th><Th k="pkg" s={s}>PKG</Th><Th k="shift" s={s}>กะ</Th><Th k="area" s={s}>จุดตรวจสอบ</Th><th className="p-2 text-left font-medium">รายละเอียด</th><Th k="qty" s={s} right>จำนวน</Th></tr></thead>
+          <tbody>
+            {sorted.map((r, i) => <tr key={i} className="border-b border-line/50 align-top"><td className="whitespace-nowrap p-2">{r.date}</td><td className="p-2">{r.source}</td><td className="whitespace-nowrap p-2">{r.irNo}</td><td className="whitespace-nowrap p-2">{r.line}</td><td className="p-2">{r.plant}</td><td className="p-2">{r.pkg}</td><td className="p-2">{r.shift}</td><td className="p-2">{r.area}</td><td className="max-w-md p-2 text-xs text-muted">{r.detail}</td><td className="p-2 text-right font-medium tabular-nums">{num(r.qty)}</td></tr>)}
+            {rows && !rows.length && <tr><td colSpan={10} className="p-4 text-muted">ไม่พบรายการ IR</td></tr>}
+          </tbody>
+        </table>
       </div>
-      <div className="flex flex-wrap gap-2"><Button loading={busy} onClick={() => void save()}>บันทึก</Button><Button variant="secondary" loading={busy} icon={<Send className="h-4 w-4" />} onClick={() => void test()}>บันทึกและส่งทดสอบตอนนี้</Button></div>
-    </div>
+    </Card>
+  );
+}
+
+/** problems of a source with the share of each (%): the list, and a button that opens the full-page Pareto chart with the IR rows of the bar you click */
+export function ParetoPanel({ title, rows, source, period, plant, pkg, limit = 12, periodLabel }: { title: string; rows: Pareto[]; source: 'pd' | 'load'; period: ParetoPeriod; plant?: string; pkg?: string; limit?: number; periodLabel: string }) {
+  const [open, setOpen] = useState(false);
+  const [sel, setSel] = useState<string | null>(null);
+  const sorted = useMemo(() => [...rows].sort((a, b) => b.qty - a.qty), [rows]);
+  const total = sorted.reduce((a, r) => a + r.qty, 0);
+  const max = Math.max(1, ...sorted.map((r) => r.qty));
+  useEffect(() => { if (!open) return; const prev = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = prev; }; }, [open]);
+  const expandBtn = <Button size="sm" variant="secondary" disabled={!sorted.length} onClick={() => { setSel(null); setOpen(true); }}><Maximize2 className="h-4 w-4" />ขยาย</Button>;
+  return (
+    <>
+      <Card title={title} sub={total ? `รวม ${num(total)} ชิ้น · % = สัดส่วนของ NRFT ทั้งหมดในช่วงนี้` : undefined} right={expandBtn}>
+        {!sorted.length ? <div className="text-sm text-muted">ไม่มี NRFT ในช่วงนี้</div> : (
+          <ul className="space-y-2">
+            {sorted.slice(0, limit).map((r, i) => (
+              <li key={r.problem} className="text-sm">
+                <div className="flex justify-between gap-2"><span className="min-w-0 break-words"><span className="mr-1.5 text-xs text-muted">{i + 1}.</span>{r.problem}</span><span className="shrink-0 tabular-nums font-medium">{num(r.qty)} <span className="text-xs font-semibold text-amber-700">{((r.qty / total) * 100).toFixed(1)}%</span> <span className="text-xs font-normal text-muted">({r.count} ครั้ง)</span></span></div>
+                <div className="mt-1 h-1.5 rounded-full bg-ink/5"><div className="h-1.5 rounded-full bg-amber-500" style={{ width: `${(r.qty / max) * 100}%` }} /></div>
+              </li>
+            ))}
+            {sorted.length > limit && <li className="text-xs text-muted">และอีก {sorted.length - limit} ปัญหา — กด “ขยาย” เพื่อดูทั้งหมด</li>}
+          </ul>
+        )}
+      </Card>
+      {open && (
+        <div className="fixed inset-0 z-50 flex flex-col overflow-auto bg-app" role="dialog" aria-label={title}>
+          <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-line bg-surface/95 px-4 py-3 backdrop-blur">
+            <div className="min-w-0 mr-auto"><div className="text-xs font-medium uppercase tracking-wide text-muted">Pareto · {periodLabel}</div><h2 className="text-xl font-semibold md:text-2xl">{title}</h2></div>
+            <Button variant="secondary" onClick={() => setOpen(false)}><X className="h-4 w-4" />ปิด</Button>
+          </div>
+          <div className="space-y-4 p-4 md:p-6">
+            <Card title="Pareto chart" sub={`คลิกที่แท่งเพื่อดูรายการ IR ด้านล่าง · ตัวเลขบนแท่ง = สัดส่วน % ของ NRFT ทั้งหมด (${num(total)}) · เส้นส้ม = สะสม %`}
+              right={<XlsxButton onClick={() => exportXlsx(`RFT_pareto_${source}`, 'Pareto', [{ header: 'ปัญหา', width: 40 }, { header: 'จำนวน NRFT', fmt: 'int' }, { header: 'ครั้ง (IR)', fmt: 'int' }, { header: 'สัดส่วน', fmt: 'pct' }], sorted.map((r) => [r.problem, r.qty, r.count, total ? r.qty / total : null]), `${title} · ${periodLabel}`)} />}>
+              <ParetoBars rows={sorted} total={total} sel={sel} onPick={(k) => setSel((c) => (c === k ? null : k))} height={Math.max(340, Math.round(window.innerHeight * 0.42))} />
+              {sorted.length > 20 && <div className="text-xs text-muted">กราฟแสดง 20 ปัญหาแรก — ตารางด้านล่างมีทั้งหมด</div>}
+            </Card>
+            {sel ? <ProblemRows source={source} problem={sel} period={period} plant={plant} pkg={pkg} /> : (
+              <Card pad={false} title="ปัญหาทั้งหมด" sub="คลิกแถวเพื่อดูรายการ IR">
+                <div className="max-h-[50vh] overflow-auto">
+                  <table className="w-full text-sm">
+                    <thead className="sticky top-0"><tr className={head}><th className="p-2 text-left font-medium">#</th><th className="p-2 text-left font-medium">ปัญหา</th><th className="p-2 text-right font-medium">จำนวน NRFT</th><th className="p-2 text-right font-medium">ครั้ง (IR)</th><th className="p-2 text-right font-medium">สัดส่วน</th></tr></thead>
+                    <tbody>{sorted.map((r, i) => <tr key={r.problem} onClick={() => setSel(r.problem)} className="cursor-pointer border-b border-line/50 hover:bg-sky-50"><td className="p-2 text-muted">{i + 1}</td><td className="p-2">{r.problem}</td><td className="p-2 text-right tabular-nums">{num(r.qty)}</td><td className="p-2 text-right tabular-nums">{r.count}</td><td className="p-2 text-right tabular-nums">{pct(r.qty / total, 1)}</td></tr>)}</tbody>
+                  </table>
+                </div>
+              </Card>
+            )}
+          </div>
+        </div>
+      )}
+    </>
   );
 }

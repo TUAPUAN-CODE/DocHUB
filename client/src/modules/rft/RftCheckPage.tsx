@@ -8,7 +8,7 @@ import { cn } from '@/lib/cn';
 import { toast } from '@/store/ui';
 import { CoverageRow, PlanItem, FileReport, Issue, KIND_LABEL, LineRow, rftApi, Severity, SourceKind } from './api';
 
-const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const SEV: Record<Severity, { label: string; cls: string; icon: JSX.Element }> = {
   error: { label: 'ใช้ไม่ได้', cls: 'border-red-300 bg-red-50 text-red-800', icon: <XCircle className="h-4 w-4 shrink-0" /> },
   warn: { label: 'ควรแก้', cls: 'border-amber-300 bg-amber-50 text-amber-900', icon: <AlertTriangle className="h-4 w-4 shrink-0" /> },

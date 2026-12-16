@@ -62,7 +62,7 @@ const shiftOf = (s: string | null): ShiftNrft['shift'] => (s === 'DS' || s === '
 const missingOf = (r: { plant: string | null; pkg: string | null }) => (!r.plant && !r.pkg ? 'โรง + ชนิด' : !r.plant ? 'โรง' : 'ชนิด');
 
 export interface Report {
-  source: ProdSource; year: number; month: number | null; targets: Record<number, number>;
+  source: ProdSource; year: number; month: number | null; day: number | null; targets: Record<number, number>;
   scopes: Scope[];
   /** 12 monthly points of the year per scope (bucket YYYY-MM) */
   monthly: Record<string, Point[]>;
@@ -81,17 +81,21 @@ export interface Report {
   productionRows: number;
 }
 
-export function buildReport(inp: Inputs, lines: LineRegistry, o: { source: ProdSource; year: number; month: number | null }): Report {
+export function buildReport(inp: Inputs, lines: LineRegistry, o: { source: ProdSource; year: number; month: number | null; day?: number | null }): Report {
   const e = enrich(inp, lines);
   const prod = o.source === 'daily' ? e.dailyProd : e.sapProd;
   const yFrom = `${o.year}-01-01`, yTo = `${o.year}-12-31`;
-  const per = o.month ? { from: `${o.year}-${String(o.month).padStart(2, '0')}-01`, to: `${o.year}-${String(o.month).padStart(2, '0')}-31` } : { from: yFrom, to: yTo };
-  const rep: Report = { source: o.source, year: o.year, month: o.month, targets: inp.targets, scopes: SCOPES, monthly: {}, daily: {}, kpi: {}, problemsPd: {}, problemsWh: {}, nrftByShift: {}, uncounted: { pd: 0, label: 0, load: 0, production: 0 }, uncountedItems: [], productionRows: prod.length };
+  const mm = o.month ? String(o.month).padStart(2, '0') : '';
+  const per = o.month && o.day ? { from: `${o.year}-${mm}-${String(o.day).padStart(2, '0')}`, to: `${o.year}-${mm}-${String(o.day).padStart(2, '0')}` }
+    : o.month ? { from: `${o.year}-${mm}-01`, to: `${o.year}-${mm}-31` } : { from: yFrom, to: yTo };
+  // the daily series always covers the whole month; a chosen day only narrows the numbers of the period (KPI, problems, shifts)
+  const monthRange = o.month ? { from: `${o.year}-${mm}-01`, to: `${o.year}-${mm}-31` } : per;
+  const rep: Report = { source: o.source, year: o.year, month: o.month, day: o.month ? o.day ?? null : null, targets: inp.targets, scopes: SCOPES, monthly: {}, daily: {}, kpi: {}, problemsPd: {}, problemsWh: {}, nrftByShift: {}, uncounted: { pd: 0, label: 0, load: 0, production: 0 }, uncountedItems: [], productionRows: prod.length };
   const slim = (p: ReturnType<typeof rftSeries>[number]): Point => ({ bucket: p.bucket, production: p.production, nrftPd: p.nrftPd, nrftLabel: p.nrftLabel, nrftTotal: p.nrftTotal, nrftWh: p.nrftWh, rftPct: p.rftPct, rftPdPct: p.rftPdPct, rftWhPct: p.rftWhPct, nrftPct: p.nrftPct });
   for (const sc of SCOPES) {
     const slice: Slice = { plant: sc.plant, pkg: sc.pkg };
     rep.monthly[sc.key] = rftSeries(prod, e.pd, e.label, e.load, 'month', { ...slice, from: yFrom, to: yTo }).map(slim);
-    if (o.month) rep.daily[sc.key] = rftSeries(prod, e.pd, e.label, e.load, 'day', { ...slice, ...per }).map(slim);
+    if (o.month) rep.daily[sc.key] = rftSeries(prod, e.pd, e.label, e.load, 'day', { ...slice, ...monthRange }).map(slim);
     rep.kpi[sc.key] = computeRft(prod, e.pd, e.label, e.load, { ...slice, ...per });
     const inPer = (d: string | null) => !!d && d >= per.from && d <= per.to;
     const mine = (r: { plant: string | null; pkg: string | null }) => (!sc.plant || r.plant === sc.plant) && (!sc.pkg || r.pkg === sc.pkg);

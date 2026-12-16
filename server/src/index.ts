@@ -143,7 +143,6 @@ getPool()
     // jobs that must run on ONE server: whoever holds the lease runs them, another server takes over if it stops (see services/leader.ts)
     leaderTask('trash-purge', () => { void purgeExpiredTrash(); const t = setInterval(() => void purgeExpiredTrash(), 6 * 3600_000); return () => clearInterval(t); });
     leaderTask('line-alerts', startLineWorker);
-    leaderTask('rft-alert', rftModule.startAlert);
     // DelayHUB → รายงาน Delay F3PFPF67: connector from .env (DELAYHUB_URL / DELAYHUB_EXPORT_KEY), before the scheduler starts
     // … and DelayHUB's cold-room QC Check records → "Delay Cold Storage"
     leaderTask('connectors', () => { void ensureColdDelayConnector().catch((e) => logger.warn(`DelayHUB cold connector: ${(e as Error).message}`)); void ensureDelayConnector().then((id) => { if (id) void runDelayBackfill(id).catch((e) => logger.warn(`DelayHUB back-fill: ${(e as Error).message}`)); }).catch((e) => logger.warn(`DelayHUB connector: ${(e as Error).message}`)); return startConnectorScheduler(); });
