@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
 import { toast } from '@/store/ui';
 import { CoverageRow, PlanItem, FileReport, Issue, KIND_LABEL, LineRow, rftApi, Severity, SourceKind } from './api';
+import { HlTable } from './HlTable';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const SEV: Record<Severity, { label: string; cls: string; icon: JSX.Element }> = {
@@ -78,7 +79,7 @@ function ReportCard({ r, open: o }: { r: FileReport; open?: boolean }) {
 function CoverageTable({ rows, onPick }: { rows: CoverageRow[]; onPick: (file: string) => void }) {
   return (
     <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-      <table className="w-full min-w-[640px] text-center text-xs">
+      <HlTable className="w-full min-w-[640px] text-center text-xs">
         <thead><tr className="text-muted"><th className="p-2 text-left font-medium">แหล่งข้อมูล</th>{MONTHS.map((m) => <th key={m} className="p-2 font-medium">{m}</th>)}</tr></thead>
         <tbody>
           {rows.map((r) => (
@@ -93,7 +94,7 @@ function CoverageTable({ rows, onPick }: { rows: CoverageRow[]; onPick: (file: s
             </tr>
           ))}
         </tbody>
-      </table>
+      </HlTable>
     </div>
   );
 }
@@ -233,10 +234,10 @@ export default function RftCheckPage() {
           {lines ? 'ซ่อน' : 'ดู'}รายชื่อไลน์ที่ระบบรู้จัก (ชื่อในไฟล์จะถูกเทียบกับรายการนี้)
         </button>
         {lines && (
-          <div className="overflow-x-auto rounded-xl border border-line bg-surface"><table className="w-full text-sm">
+          <div className="overflow-x-auto rounded-xl border border-line bg-surface"><HlTable className="w-full text-sm">
             <thead><tr className="text-left text-muted"><th className="p-2">ไลน์</th><th className="p-2">ประเภท</th><th className="p-2">โรง</th></tr></thead>
             <tbody>{lines.map((l) => <tr key={l.id} className="border-t border-line"><td className="p-2">{l.name}</td><td className="p-2">{l.type ?? '—'}</td><td className="p-2">{l.plant ?? <span className="text-amber-700">ยังไม่ระบุ</span>}</td></tr>)}</tbody>
-          </table></div>
+          </HlTable></div>
         )}
       </section>
     </div>

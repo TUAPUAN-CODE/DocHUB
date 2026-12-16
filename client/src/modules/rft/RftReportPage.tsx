@@ -16,6 +16,7 @@ import { SyncDialog } from './SyncDialog';
 import { useAuth } from '@/store/auth';
 import RftLinesView from './RftLinesView';
 import { bucketHead, bucketLabel, Card, Kpi as KpiTile, MONTHS, MONTHS_FULL, num, pct, PeriodSelect, periodText, View, VIEWS, yearsOf } from './ui';
+import { HlTable } from './HlTable';
 
 const fmtPct = (v: number | null | undefined) => pct(v);
 const fmtNum = num;
@@ -53,7 +54,7 @@ function BucketTable({ points, view, target, metric, day }: { points: Point[]; v
           rows.map((p) => [label(p.bucket), p.production, p.nrftPd, p.nrftLabel, p.nrftTotal, p.production > 0 ? rv(p) : null, p.nrftWh, p.production > 0 ? p.rftWhPct : null]))} />
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <HlTable className="w-full text-sm">
           <thead><tr className="border-b border-line bg-ink/[0.03] text-left text-xs text-muted">{heads.map((h, i) => <th key={h} className={cn('whitespace-nowrap px-3 py-2 font-medium', i > 0 && 'text-right')}>{h}</th>)}</tr></thead>
           <tbody>
             {rows.map((p, i) => (
@@ -70,7 +71,7 @@ function BucketTable({ points, view, target, metric, day }: { points: Point[]; v
             ))}
             {!rows.length && <tr><td colSpan={8} className="p-4 text-muted">ไม่มีข้อมูลในช่วงนี้</td></tr>}
           </tbody>
-        </table>
+        </HlTable>
       </div>
     </>
   );
