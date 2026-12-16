@@ -54,7 +54,7 @@ function PbTable({ title, sub, cols, table, file, maxH, rowKey }: { title: strin
       right={<XlsxButton onClick={() => exportXlsx(file, title.slice(0, 30), cols.map((c) => ({ header: c.head, fmt: c.fmt })), [...table.rows.map((r) => cols.map((c) => c.x(r))), cols.map((c, i) => (i === 0 ? 'Total' : c.xt(table.total)))])} />}>
       <div className={cn('overflow-auto', maxH)}>
         <table className="w-full text-sm">
-          <thead className="sticky top-0 z-10"><tr className="bg-sky-800 text-white">{cols.map((c) => <th key={c.head} className={cn('whitespace-nowrap px-3 py-2 font-medium', c.right ? 'text-right' : 'text-left')}>{c.head}</th>)}</tr></thead>
+          <thead className="sticky top-0 z-10"><tr className="bg-[#1769E0] text-white">{cols.map((c) => <th key={c.head} className={cn('whitespace-nowrap px-3 py-2 font-medium', c.right ? 'text-right' : 'text-left')}>{c.head}</th>)}</tr></thead>
           <tbody>
             {banded.map(({ r, band: b }) => (
               <tr key={rowKey(r)} className={cn('border-b border-sky-100', b % 2 === 0 ? 'bg-sky-50' : 'bg-surface')}>

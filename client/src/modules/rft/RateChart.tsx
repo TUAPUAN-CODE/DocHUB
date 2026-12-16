@@ -13,8 +13,8 @@ export function ticksOf(min: number): number[] {
   return out;
 }
 export const BASELINE_COLOR = '#EA580C';
-/** navy first (the main line), then colours that stay apart from the orange Baseline */
-export const COLORS = ['#0B1F44', '#2563EB', '#16A34A', '#7C3AED', '#0891B2', '#DB2777', '#DC2626'];
+/** blue first (the main line), then colours that stay apart from the orange Baseline */
+export const COLORS = ['#1769E0', '#0EA5E9', '#16A34A', '#7C3AED', '#0D9488', '#DB2777', '#DC2626'];
 /** rftLabelPct = %RFT of the labelling alone = 1 − NRFT ปิดฉลาก / ยอดผลิต (not stored on the points, worked out here) */
 export type RateField = 'rftPct' | 'rftPdPct' | 'rftWhPct' | 'rftLabelPct';
 export interface RefLine { value: number; label?: string; color?: string }
@@ -33,15 +33,15 @@ export const colMinOf = (dense: boolean) => (dense ? 27 : 56);
  * the first column, cell borders all round. No number is ever drawn on top of a line.
  */
 export function ValueTable({ labels, rows, dense }: { labels: string[]; rows: BaseRow[]; dense: boolean }) {
-  const cell = 'border border-[#E3E8F0] px-0.5 py-1 text-center tabular-nums leading-tight';
+  const cell = 'border border-[#D6E6FA] px-0.5 py-1 text-center tabular-nums leading-tight';
   const fs = dense ? 'text-[10px]' : 'text-[11.5px]';
   return (
     <div role="table" className="mt-1" style={{ display: 'grid', gridTemplateColumns: `${AXIS_W}px repeat(${labels.length}, minmax(0, 1fr))`, paddingRight: PLOT_R }}>
-      <div role="columnheader" className={cn(cell, 'bg-[#F7F9FC] text-[10px] font-semibold uppercase tracking-wide text-[#8A97AD]')}>&nbsp;</div>
-      {labels.map((l, i) => <div key={i} role="columnheader" className={cn(cell, fs, 'bg-[#F7F9FC] font-semibold text-[#0B1F44]')}>{l}</div>)}
+      <div role="columnheader" className={cn(cell, 'bg-[#F2F8FF] text-[10px] font-semibold uppercase tracking-wide text-[#8A97AD]')}>&nbsp;</div>
+      {labels.map((l, i) => <div key={i} role="columnheader" className={cn(cell, fs, 'bg-[#F2F8FF] font-semibold text-[#0B3A8C]')}>{l}</div>)}
       {rows.map((r) => (
         <Fragment key={r.name}>
-          <div role="rowheader" title={r.name} className={cn(cell, 'flex items-center gap-1 overflow-hidden bg-[#F7F9FC] px-1 text-left text-[11px] font-semibold')} style={{ color: r.color }}>
+          <div role="rowheader" title={r.name} className={cn(cell, 'flex items-center gap-1 overflow-hidden bg-[#F2F8FF] px-1 text-left text-[11px] font-semibold')} style={{ color: r.color }}>
             <span aria-hidden className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: r.color }} /><span className="truncate">{r.name}</span>
           </div>
           {labels.map((_, i) => <div key={i} role="cell" className={cn(cell, fs, 'font-semibold')} style={{ color: r.color }}>{r.values[i] || '–'}</div>)}

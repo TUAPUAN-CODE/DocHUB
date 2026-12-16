@@ -383,22 +383,22 @@ export default function RftReportPage() {
   return (
     <Page wide>
       <div className="space-y-4">
-        <header className="relative overflow-hidden rounded-2xl bg-[#0B1F44] px-4 py-4 text-white sm:px-6 sm:py-5">
+        <header className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#1769E0] via-[#2F86F0] to-[#5DB6FF] px-4 py-4 text-white shadow-[0_6px_20px_rgba(23,105,224,0.25)] sm:px-6 sm:py-5">
           <span aria-hidden className="pointer-events-none absolute -right-10 -top-16 h-44 w-44 rounded-full bg-[#F28C28]/90" />
           <span aria-hidden className="pointer-events-none absolute -right-2 top-4 h-44 w-44 rounded-full border border-white/15" />
           <div className="relative">
             <div className="mb-2 h-1 w-10 rounded-full bg-[#F28C28]" />
-            <div className="text-[11px] font-semibold uppercase tracking-[0.25em] text-white/60">Quality dashboard</div>
+            <div className="text-[11px] font-semibold uppercase tracking-[0.25em] text-white/75">Quality dashboard</div>
             <h1 className="mt-0.5 text-2xl font-semibold tracking-tight sm:text-3xl">RFT Report ITC-SK</h1>
-            <p className="mt-1 max-w-xl text-xs text-white/70 sm:text-sm">%RFT = 1 − (NRFT PD + NRFT ปิดฉลาก) / ยอดผลิต</p>
+            <p className="mt-1 max-w-xl text-xs text-white/85 sm:text-sm">%RFT = 1 − (NRFT PD + NRFT ปิดฉลาก) / ยอดผลิต</p>
           </div>
         </header>
-        <div className="space-y-2 rounded-2xl border border-[#E3E8F0] bg-white p-3 shadow-[0_1px_2px_rgba(11,31,68,0.04)]">
+        <div className="space-y-2 rounded-2xl border border-[#D6E6FA] bg-white p-3 shadow-[0_1px_2px_rgba(11,31,68,0.04)]">
           {controls}
           <div className="text-xs text-muted">กำลังดู <b className="text-ink">{period}</b>{hint && ` · ${hint}`}{day && ' · ตัวเลขการ์ด/สัดส่วนเป็นของวันที่เลือก กราฟรายวันยังแสดงทั้งเดือน'}{loading && rep && ' · กำลังโหลด…'}</div>
         </div>
         <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
-          {PAGES.map((p) => <button key={p.key} type="button" onClick={() => setPageKey(p.key)} className={cn('shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors', p.key === pageKey ? 'border-[#0B1F44] bg-[#0B1F44] text-white shadow-sm' : 'border-[#E3E8F0] bg-white text-[#5B6B8A] hover:border-[#0B1F44]/30 hover:text-[#0B1F44]')}>{pageTitle(p)}</button>)}
+          {PAGES.map((p) => <button key={p.key} type="button" onClick={() => setPageKey(p.key)} className={cn('shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors', p.key === pageKey ? 'border-[#1769E0] bg-[#1769E0] text-white shadow-sm' : 'border-[#D6E6FA] bg-white text-[#5B6B8A] hover:border-[#1769E0]/40 hover:text-[#0B3A8C]')}>{pageTitle(p)}</button>)}
         </div>
         {notes}
         {status}

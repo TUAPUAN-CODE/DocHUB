@@ -87,7 +87,7 @@ export function ExportDialog({ open, onClose, year, defaultMonth, baseline }: { 
           <div className="font-semibold">รูปตกแต่งหน้าปก</div>
           <div className="mt-0.5 text-xs text-muted">ปกติใช้ภาพหมา-แมวที่ระบบมีให้ ถ้าต้องการเปลี่ยนให้เลือกรูป PNG พื้นหลังโปร่งใส (เช่นจาก Freepik) รูปเก็บในเครื่องนี้เท่านั้น ไม่ถูกอัปโหลดขึ้นเซิร์ฟเวอร์หรือ GitHub</div>
           <div className="mt-2 flex items-center gap-3">
-            {art && <img src={art} alt="" className="h-16 w-16 rounded-lg bg-[#0B1F44] object-contain" />}
+            {art && <img src={art} alt="" className="h-16 w-16 rounded-lg bg-[#1769E0] object-contain" />}
             <input ref={pick} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => {
               const f = e.target.files?.[0]; e.target.value = '';
               if (f) loadArt(f).then((d) => { setArt(d); write(ART_KEY, d); }).catch((er) => toast.error(er.message));

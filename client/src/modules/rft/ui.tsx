@@ -52,10 +52,10 @@ export function PeriodSelect({ years, year, month, day, view, onChange }: { year
 /** segmented buttons (รายปี | รายเดือน | รายวัน …) */
 export function Segmented<K extends string>({ value, options, onChange, className }: { value: K; options: { key: K; label: string; hint?: string }[]; onChange: (k: K) => void; className?: string }) {
   return (
-    <div role="tablist" className={cn('inline-flex rounded-xl border border-[#E3E8F0] bg-[#F7F9FC] p-1', className)}>
+    <div role="tablist" className={cn('inline-flex rounded-xl border border-[#D6E6FA] bg-[#F2F8FF] p-1', className)}>
       {options.map((o) => (
         <button key={o.key} type="button" role="tab" aria-selected={o.key === value} title={o.hint} onClick={() => onChange(o.key)}
-          className={cn('min-w-[4.5rem] rounded-lg px-3 py-1.5 text-sm font-medium transition-colors', o.key === value ? 'bg-[#0B1F44] text-white shadow-sm' : 'text-[#5B6B8A] hover:bg-[#0B1F44]/5 hover:text-[#0B1F44]')}>
+          className={cn('min-w-[4.5rem] rounded-lg px-3 py-1.5 text-sm font-medium transition-colors', o.key === value ? 'bg-[#1769E0] text-white shadow-sm' : 'text-[#5B6B8A] hover:bg-[#1769E0]/10 hover:text-[#0B3A8C]')}>
           {o.label}
         </button>
       ))}
@@ -65,11 +65,11 @@ export function Segmented<K extends string>({ value, options, onChange, classNam
 
 export function Card({ title, sub, right, children, className, pad = true }: { title?: ReactNode; sub?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; pad?: boolean }) {
   return (
-    <section className={cn('min-w-0 overflow-hidden rounded-2xl border border-[#E3E8F0] bg-white shadow-[0_1px_2px_rgba(11,31,68,0.04)]', className)}>
+    <section className={cn('min-w-0 overflow-hidden rounded-2xl border border-[#D6E6FA] bg-white shadow-[0_1px_2px_rgba(11,31,68,0.04)]', className)}>
       {(title || right) && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-[#E3E8F0] px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#D6E6FA] px-4 py-3">
           <div className="mr-auto min-w-0">
-            {title && <h2 className="flex items-center gap-2 text-[15px] font-semibold text-[#0B1F44]"><span aria-hidden className="inline-block h-4 w-1 shrink-0 rounded-full bg-[#F28C28]" />{title}</h2>}
+            {title && <h2 className="flex items-center gap-2 text-[15px] font-semibold text-[#0B3A8C]"><span aria-hidden className="inline-block h-4 w-1 shrink-0 rounded-full bg-[#F28C28]" />{title}</h2>}
             {sub && <div className="mt-0.5 text-xs text-[#5B6B8A]">{sub}</div>}
           </div>
           {right}
@@ -84,10 +84,10 @@ export function Card({ title, sub, right, children, className, pad = true }: { t
 export function Kpi({ title, value, sub, rate, vs, big }: { title: string; value: string; sub?: ReactNode; rate?: number | null; vs?: number; big?: boolean }) {
   const tone = rate == null || vs === undefined ? null : rate >= vs ? 'good' : 'bad';
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-[#E3E8F0] bg-white p-3 pl-4 shadow-[0_1px_2px_rgba(11,31,68,0.04)] sm:p-4 sm:pl-5">
+    <div className="relative overflow-hidden rounded-2xl border border-[#D6E6FA] bg-white p-3 pl-4 shadow-[0_1px_2px_rgba(11,31,68,0.04)] sm:p-4 sm:pl-5">
       <div className={cn('absolute inset-y-0 left-0 w-1.5', tone === 'good' ? 'bg-emerald-500' : tone === 'bad' ? 'bg-red-500' : 'bg-[#F28C28]')} />
       <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8A97AD]">{title}</div>
-      <div className={cn('mt-1 font-semibold tabular-nums tracking-tight text-[#0B1F44]', big ? 'text-4xl' : 'text-2xl sm:text-[28px]', tone === 'good' && 'text-emerald-700', tone === 'bad' && 'text-red-600')}>{value}</div>
+      <div className={cn('mt-1 font-semibold tabular-nums tracking-tight text-[#0B3A8C]', big ? 'text-4xl' : 'text-2xl sm:text-[28px]', tone === 'good' && 'text-emerald-700', tone === 'bad' && 'text-red-600')}>{value}</div>
       {tone && rate != null && vs !== undefined && (
         <div className={cn('mt-0.5 text-xs font-medium', tone === 'good' ? 'text-emerald-700' : 'text-red-700')}>
           {rate - vs >= 0 ? '▲ +' : '▼ '}{((rate - vs) * 100).toFixed(2)}% จาก Baseline {(vs * 100).toFixed(2)}%
