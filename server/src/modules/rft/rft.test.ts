@@ -210,3 +210,24 @@ test('groupNumbers: NRFT and production by shift, blank shift kept apart, period
   const pf1 = groupNumbers(ev, { from: '2026-11-01', to: '2026-11-31', plant: 'PF1' }, (e) => `${e.shift ?? ''}|${e.pkg}`);
   assert.deepEqual([...pf1.keys()].sort(), ['DS|Can', 'NS|Can']);
 });
+
+import { kindsOf, retitle } from './yearsPlan';
+test('RFT years: the kinds of monthly file of a year and the description of a copy', () => {
+  const k = kindsOf(2026, [
+    { mm: 1, files: [{ id: 'a', name: 'IR LINE PF1 2026-01' }, { id: 'x', name: 'บันทึก' }] },
+    { mm: 2, files: [{ id: 'b', name: 'IR LINE PF1 2026-02' }, { id: 'c', name: 'SAP Quantity 2026-02' }, { id: 'd', name: 'IR LINE PF1 2026-01 (สำเนา)' }] },
+  ]);
+  assert.deepEqual([...k.keys()].sort(), ['IR LINE PF1 {ym}', 'SAP Quantity {ym}']);
+  assert.deepEqual(k.get('IR LINE PF1 {ym}'), { fileId: 'a', mm: 1 });
+  assert.equal(retitle('ยอดผลิตจาก SAP (Goods receipt 101/102) มกราคม 2026 — ใช้คิด %RFT', { y: 2026, mm: 1 }, { y: 2027, mm: 3 }), 'ยอดผลิตจาก SAP (Goods receipt 101/102) มีนาคม 2027 — ใช้คิด %RFT');
+  assert.equal(retitle('IR QC Line PF1 2026-01 — กรอก', { y: 2026, mm: 1 }, { y: 2028, mm: 12 }), 'IR QC Line PF1 2028-12 — กรอก');
+  assert.equal(retitle(null, { y: 2026, mm: 1 }, { y: 2027, mm: 1 }), null);
+});
+
+import { buddhistToAd } from './daily';
+test('RFT daily: Thai (Buddhist) years are read as AD', () => {
+  assert.equal(buddhistToAd('2569-11-02'), '2026-11-02');
+  assert.equal(buddhistToAd('2026-11-02'), '2026-11-02');
+  assert.equal(dateOfDailyName('F3PFPF06-02-11-2569 DS.xlsx'), '2026-11-02');
+  assert.equal(dateOfDailyName('F3PFPF01 02-11-26 DS.xlsx'), '2026-11-02');
+});

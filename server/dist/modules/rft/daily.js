@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.sheetLineHint = void 0;
+exports.sheetLineHint = exports.buddhistToAd = void 0;
 exports.dateOfDailyName = dateOfDailyName;
 exports.parseDaily = parseDaily;
 const model_1 = require("./model");
@@ -12,7 +12,8 @@ function dateOfDailyName(name) {
     const m = /(\d{1,2})[-.](\d{1,2})[-.](\d{2,4})/.exec(name.replace(/^F3[A-Z]+\d+/i, '')); // not the digits of the form code F3PFPF06
     if (!m)
         return null;
-    const y = m[3].length === 2 ? 2000 + +m[3] : +m[3];
+    const y0 = m[3].length === 2 ? 2000 + +m[3] : +m[3];
+    const y = y0 > 2500 ? y0 - 543 : y0;
     const mo = +m[2], d = +m[1];
     return mo >= 1 && mo <= 12 && d >= 1 && d <= 31 ? `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null;
 }
@@ -22,11 +23,13 @@ const dateCell = (v) => {
     if (v === null || v === undefined || v === '')
         return null;
     const s = String(v).trim();
-    const m = /^(\d{1,2})[./](\d{1,2})[./](\d{4})$/.exec(s);
-    if (m)
-        return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
-    return (0, parse_1.toIsoDate)(v);
+    const m = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/.exec(s.replace(/\s+/g, ''));
+    const iso = m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : (0, parse_1.toIsoDate)(v);
+    return (0, exports.buddhistToAd)(iso);
 };
+/** a date typed in the Thai (Buddhist) year: 2569-11-02 → 2026-11-02 (the Power BI query of the owner does the same: year > 2500 − 543) */
+const buddhistToAd = (iso) => (iso && +iso.slice(0, 4) > 2500 ? `${+iso.slice(0, 4) - 543}${iso.slice(4)}` : iso);
+exports.buddhistToAd = buddhistToAd;
 function parseDaily(sheets, fileName) {
     const out = { rows: [], sheets: [], fileDate: dateOfDailyName(fileName), problems: [] };
     for (const sh of sheets) {

@@ -34,6 +34,7 @@ var __importStar = (this && this.__importStar) || (function () {
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
 const routes_1 = __importStar(require("./routes"));
+const years_1 = require("./years");
 /** RFT Report ITC-SK: the checker of the Excel sources (page "ตรวจข้อมูล RFT"); dashboards / import follow. */
-exports.default = { router: routes_1.default, warm: routes_1.warmRftReport };
+exports.default = { router: routes_1.default, warm: routes_1.warmRftReport, ensureYears: years_1.ensureRftYears };
 //# sourceMappingURL=module.js.map

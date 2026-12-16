@@ -173,7 +173,12 @@ const server = http_1.default.createServer(app);
     server.listen(env_1.env.port, '0.0.0.0', () => {
         logger_1.logger.info(`DataSheet Pro API listening on http://0.0.0.0:${env_1.env.port} (LAN: http://172.48.0.116:${env_1.env.port})`);
         // seeds can be large (data seeds of tens of thousands of rows): they run after the server is up, so the web never waits for them
-        void (0, migrate_1.applySeeds)().catch((e) => logger_1.logger.error(`Seeds skipped: ${e?.message}`)).then(() => { logger_1.logger.info('Seeds done'); module_18.default.warm(); });
+        void (0, migrate_1.applySeeds)().catch((e) => logger_1.logger.error(`Seeds skipped: ${e?.message}`)).then(() => {
+            logger_1.logger.info('Seeds done');
+            module_18.default.warm();
+            // RFT Report: the monthly data-entry files of every year up to 2030 (copied from the year already there; once complete it does nothing)
+            (0, leader_1.leaderTask)('rft-years', () => { void module_18.default.ensureYears().catch((e) => logger_1.logger.warn(`RFT years: ${e.message}`)); });
+        });
     });
     // jobs that must run on ONE server: whoever holds the lease runs them, another server takes over if it stops (see services/leader.ts)
     (0, leader_1.leaderTask)('trash-purge', () => { void (0, purge_1.purgeExpiredTrash)(); const t = setInterval(() => void (0, purge_1.purgeExpiredTrash)(), 6 * 3600_000); return () => clearInterval(t); });

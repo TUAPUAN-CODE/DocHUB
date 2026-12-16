@@ -242,4 +242,23 @@ const lineReport_1 = require("./lineReport");
     const pf1 = (0, lineReport_1.groupNumbers)(ev, { from: '2026-11-01', to: '2026-11-31', plant: 'PF1' }, (e) => `${e.shift ?? ''}|${e.pkg}`);
     strict_1.default.deepEqual([...pf1.keys()].sort(), ['DS|Can', 'NS|Can']);
 });
+const yearsPlan_1 = require("./yearsPlan");
+(0, node_test_1.default)('RFT years: the kinds of monthly file of a year and the description of a copy', () => {
+    const k = (0, yearsPlan_1.kindsOf)(2026, [
+        { mm: 1, files: [{ id: 'a', name: 'IR LINE PF1 2026-01' }, { id: 'x', name: 'บันทึก' }] },
+        { mm: 2, files: [{ id: 'b', name: 'IR LINE PF1 2026-02' }, { id: 'c', name: 'SAP Quantity 2026-02' }, { id: 'd', name: 'IR LINE PF1 2026-01 (สำเนา)' }] },
+    ]);
+    strict_1.default.deepEqual([...k.keys()].sort(), ['IR LINE PF1 {ym}', 'SAP Quantity {ym}']);
+    strict_1.default.deepEqual(k.get('IR LINE PF1 {ym}'), { fileId: 'a', mm: 1 });
+    strict_1.default.equal((0, yearsPlan_1.retitle)('ยอดผลิตจาก SAP (Goods receipt 101/102) มกราคม 2026 — ใช้คิด %RFT', { y: 2026, mm: 1 }, { y: 2027, mm: 3 }), 'ยอดผลิตจาก SAP (Goods receipt 101/102) มีนาคม 2027 — ใช้คิด %RFT');
+    strict_1.default.equal((0, yearsPlan_1.retitle)('IR QC Line PF1 2026-01 — กรอก', { y: 2026, mm: 1 }, { y: 2028, mm: 12 }), 'IR QC Line PF1 2028-12 — กรอก');
+    strict_1.default.equal((0, yearsPlan_1.retitle)(null, { y: 2026, mm: 1 }, { y: 2027, mm: 1 }), null);
+});
+const daily_2 = require("./daily");
+(0, node_test_1.default)('RFT daily: Thai (Buddhist) years are read as AD', () => {
+    strict_1.default.equal((0, daily_2.buddhistToAd)('2569-11-02'), '2026-11-02');
+    strict_1.default.equal((0, daily_2.buddhistToAd)('2026-11-02'), '2026-11-02');
+    strict_1.default.equal((0, daily_1.dateOfDailyName)('F3PFPF06-02-11-2569 DS.xlsx'), '2026-11-02');
+    strict_1.default.equal((0, daily_1.dateOfDailyName)('F3PFPF01 02-11-26 DS.xlsx'), '2026-11-02');
+});
 //# sourceMappingURL=rft.test.js.map
