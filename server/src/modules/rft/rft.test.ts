@@ -185,3 +185,28 @@ test('NRFT must not be more than กันของ (validation.notMoreThan)', (
   assert.equal(crossRuleError(rules[0], 100, null), null);
   assert.match(crossRuleError(rules[0], 200, 100)!, /ต้องไม่เกิน/);
 });
+
+import { groupNumbers, sumNumbers } from './lineReport';
+test('groupNumbers: NRFT and production by shift, blank shift kept apart, period + plant respected', () => {
+  const ev = {
+    prod: [
+      { date: '2026-11-02', line: 'Can A', plant: 'PF1', pkg: 'Can', shift: 'DS', qty: 1000 },
+      { date: '2026-11-02', line: 'Can A', plant: 'PF1', pkg: 'Can', shift: 'NS', qty: 500 },
+      { date: '2026-11-03', line: 'Cup1', plant: 'PF2', pkg: 'Cup', shift: null, qty: 200 },
+      { date: '2026-12-01', line: 'Can A', plant: 'PF1', pkg: 'Can', shift: 'DS', qty: 9999 },
+    ],
+    pd: [{ date: '2026-11-02', line: 'Can A', plant: 'PF1', pkg: 'Can', shift: 'DS', qty: 10 }],
+    label: [{ date: '2026-11-02', line: 'Can A', plant: 'PF1', pkg: 'Can', shift: 'DS', qty: 5 }],
+    load: [{ date: '2026-11-03', line: 'Cup1', plant: 'PF2', pkg: 'Cup', shift: null, qty: 4 }],
+    unmapped: [],
+  };
+  const all = groupNumbers(ev, { from: '2026-11-01', to: '2026-11-31' }, (e) => e.shift ?? '');
+  assert.equal(all.get('DS')!.production, 1000);
+  assert.equal(all.get('DS')!.nrftTotal, 15);
+  assert.equal(all.get('DS')!.rftPct, 1 - 15 / 1000);
+  assert.equal(all.get('NS')!.nrftTotal, 0);
+  assert.equal(all.get('')!.nrftWh, 4);
+  assert.equal(sumNumbers([...all.values()]).production, 1700);
+  const pf1 = groupNumbers(ev, { from: '2026-11-01', to: '2026-11-31', plant: 'PF1' }, (e) => `${e.shift ?? ''}|${e.pkg}`);
+  assert.deepEqual([...pf1.keys()].sort(), ['DS|Can', 'NS|Can']);
+});

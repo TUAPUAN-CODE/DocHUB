@@ -4,6 +4,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.warmRftReport = warmRftReport;
+exports.startRftAlertWorker = startRftAlertWorker;
 const express_1 = require("express");
 const multer_1 = __importDefault(require("multer"));
 const zod_1 = require("zod");
@@ -23,6 +24,10 @@ const parse_1 = require("./parse");
 const registry_1 = require("./registry");
 const report_1 = require("./report");
 const lineReport_1 = require("./lineReport");
+const alert_1 = require("./alert");
+const auth_1 = require("../../middleware/auth");
+const config_1 = require("../lineAlerts/config");
+const line_1 = require("../lineAlerts/line");
 const db_2 = require("../../config/db");
 const logger_1 = require("../../shared/logger");
 const migrate_1 = require("../../scripts/migrate");
@@ -327,7 +332,7 @@ router.get('/rft/report', reportPage, (0, http_1.ah)(async (req, res) => {
     const o = (0, http_1.parse)(zod_1.z.object({ year: zod_1.z.coerce.number().int().min(2000).max(2100), month: zod_1.z.coerce.number().int().min(1).max(12).optional(), source: zod_1.z.enum(['sap', 'daily']).default('sap') }), req.query);
     const lines = await registry();
     const inputs = await cachedInputs(o.year);
-    (0, http_1.ok)(res, { ...(0, report_1.buildReport)(inputs, lines, { source: o.source, year: o.year, month: o.month ?? null }), latestMonth: latestMonth(inputs, o.year) });
+    (0, http_1.ok)(res, { ...(0, report_1.buildReport)(inputs, lines, { source: o.source, year: o.year, month: o.month ?? null }), latestMonth: latestMonth(inputs, o.year), groupTargets: await getGroupTargets() });
 }));
 /** where the data comes from: lines (start-up / DelayHUB / sheet), rows per source of the year */
 router.get('/rft/sources', reportPage, (0, http_1.ah)(async (req, res) => {
@@ -409,6 +414,161 @@ router.put('/rft/baselines', reportPage, (0, http_1.ah)(async (req, res) => {
            WHEN MATCHED THEN UPDATE SET setting_value = @v, updated_by = @u, updated_at = SYSUTCDATETIME()
            WHEN NOT MATCHED THEN INSERT (setting_key, setting_value, updated_by) VALUES (@k, @v, @u);`, { k: BASE_KEY, v: JSON.stringify(b), u: db_1.T.uuid(req.user.id) });
     (0, http_1.ok)(res, b);
+}));
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The NRFT rows of a period (yesterday by default on the page), the tables of the monthly slides, targets per group, the daily LINE message
+// ---------------------------------------------------------------------------------------------------------------------------------
+const day = zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** the IR rows (what staff typed) with NRFT in a period, largest first: the "problems of yesterday" table */
+router.get('/rft/problems', reportPage, (0, http_1.ah)(async (req, res) => {
+    const o = (0, http_1.parse)(zod_1.z.object({ from: day, to: day.optional(), source: zod_1.z.enum(['pd', 'label', 'load', 'all']).default('all'), plant: zod_1.z.string().max(10).optional(), pkg: zod_1.z.string().max(20).optional(), shift: zod_1.z.string().max(5).optional(), line: zod_1.z.string().max(60).optional() }), req.query);
+    const from = o.from, to = o.to ?? o.from;
+    const [inputs, lines] = await Promise.all([cachedInputs(Number(from.slice(0, 4))), registry()]);
+    const f = { from, to, plant: o.plant || null, pkg: o.pkg || null, shift: o.shift || null, line: o.line || null };
+    const rows = (0, lineReport_1.detailRows)(inputs.pd, inputs.label, inputs.load, lines, o.source)
+        .filter((r) => r.date >= f.from && r.date <= f.to && (!f.plant || r.plant === f.plant) && (!f.pkg || r.pkg === f.pkg) && (!f.shift || r.shift === f.shift) && (!f.line || r.line === f.line))
+        .sort((a, b) => b.qty - a.qty);
+    (0, http_1.ok)(res, { from, to, count: rows.length, qty: rows.reduce((a, r) => a + r.qty, 0), rows: rows.slice(0, 2000), truncated: rows.length > 2000 });
+}));
+/** the tables behind the monthly slides: Summary RFT (total / PF1 / PF2 by shift) and Warehouse (by shift, by shift × PKG) */
+router.get('/rft/export-data', reportPage, (0, http_1.ah)(async (req, res) => {
+    const o = (0, http_1.parse)(zod_1.z.object({ year: zod_1.z.coerce.number().int().min(2000).max(2100), month: zod_1.z.coerce.number().int().min(1).max(12) }), req.query);
+    const [inputs, lines, map] = await Promise.all([cachedInputs(o.year), registry(), sapLineMap()]);
+    const ev = eventsOf(inputs, map, lines);
+    const mm = String(o.month).padStart(2, '0');
+    const range = { from: `${o.year}-${mm}-01`, to: `${o.year}-${mm}-31` };
+    const shiftKey = (e) => (e.shift === 'DS' || e.shift === 'NS' ? e.shift : '');
+    const withTotal = (m) => {
+        const rows = ['DS', 'NS', ''].filter((k) => m.has(k)).map((k) => ({ shift: k, ...m.get(k) }));
+        return { rows, total: (0, lineReport_1.sumNumbers)([...m.values()]) };
+    };
+    const scopeRows = (plant) => withTotal((0, lineReport_1.groupNumbers)(ev, { ...range, plant }, shiftKey));
+    const whByShift = withTotal((0, lineReport_1.groupNumbers)(ev, range, shiftKey));
+    const byPkg = (0, lineReport_1.groupNumbers)(ev, range, (e) => `${shiftKey(e)}|${e.pkg ?? ''}`);
+    const whPkg = [...byPkg].map(([k, v]) => { const [shift, pkg] = k.split('|'); return { shift, pkg, ...v }; })
+        .sort((a, b) => (a.shift || '~').localeCompare(b.shift || '~') || (a.pkg || '~').localeCompare(b.pkg || '~'));
+    (0, http_1.ok)(res, { year: o.year, month: o.month, total: scopeRows(null), PF1: scopeRows('PF1'), PF2: scopeRows('PF2'), warehouse: { byShift: whByShift, byShiftPkg: whPkg, total: whByShift.total } });
+}));
+/** targets per group (PF1, PF2, Can … Sachet, WH): they replace the yearly target of the sheet Target on that group's charts */
+const GROUP_KEY = 'rft.groupTargets';
+async function getGroupTargets() {
+    const r = await (0, db_2.q1)(`SELECT setting_value FROM SystemSettings WHERE setting_key = @k`, { k: GROUP_KEY });
+    try {
+        const j = JSON.parse(String(r?.setting_value ?? '{}'));
+        return Object.fromEntries(Object.entries(j).filter(([, v]) => typeof v === 'number'));
+    }
+    catch {
+        return {};
+    }
+}
+const saveSetting = (key, value, userId) => (0, db_1.q)(`MERGE SystemSettings AS t USING (SELECT @k AS setting_key) AS s ON t.setting_key = s.setting_key
+   WHEN MATCHED THEN UPDATE SET setting_value = @v, updated_by = @u, updated_at = SYSUTCDATETIME()
+   WHEN NOT MATCHED THEN INSERT (setting_key, setting_value, updated_by) VALUES (@k, @v, @u);`, { k: key, v: JSON.stringify(value), u: db_1.T.uuid(userId) });
+router.get('/rft/group-targets', reportPage, (0, http_1.ah)(async (_req, res) => (0, http_1.ok)(res, await getGroupTargets())));
+router.put('/rft/group-targets', reportPage, (0, http_1.ah)(async (req, res) => {
+    const b = (0, http_1.parse)(zod_1.z.record(zod_1.z.string().max(30), zod_1.z.number().min(0).max(1)), req.body);
+    await saveSetting(GROUP_KEY, b, req.user.id);
+    (0, http_1.ok)(res, b);
+}));
+// ---- daily LINE message about yesterday's %RFT (needs LINE_CHANNEL_ACCESS_TOKEN like the other LINE alerts)
+const ALERT_KEY = 'rft.alert';
+async function getAlertCfg() {
+    const r = await (0, db_2.q1)(`SELECT setting_value FROM SystemSettings WHERE setting_key = @k`, { k: ALERT_KEY });
+    try {
+        const j = JSON.parse(String(r?.setting_value ?? '{}'));
+        return { ...alert_1.DEFAULT_ALERT, ...j };
+    }
+    catch {
+        return { ...alert_1.DEFAULT_ALERT };
+    }
+}
+const ALERT_SCOPES = [
+    { key: 'all', label: 'ITC-SK' }, { key: 'PF1', label: 'PF1' }, { key: 'PF2', label: 'PF2' },
+    ...['Can', 'Cup', 'Pouch', 'Spout', 'Sachet'].map((k) => ({ key: k, label: k })),
+];
+/** yesterday's rows under their limit (null limit in the config = the scope's own target) + the biggest problems of that day */
+async function alertSummary(cfg, date) {
+    const y = Number(date.slice(0, 4)), m = Number(date.slice(5, 7));
+    const [inputs, lines, gt] = await Promise.all([cachedInputs(y), registry(), getGroupTargets()]);
+    const rep = (0, report_1.buildReport)(inputs, lines, { source: 'sap', year: y, month: m });
+    const yearTarget = inputs.targets[y] ?? 0.97;
+    const rows = [];
+    for (const sc of ALERT_SCOPES) {
+        const p = (rep.daily[sc.key] ?? []).find((x) => x.bucket === date);
+        if (!p || p.production <= 0 || p.rftPct === null)
+            continue;
+        rows.push({ label: sc.label, rft: p.rftPct, limit: cfg.thresholdPct ?? gt[sc.key] ?? yearTarget, production: p.production, nrft: p.nrftTotal });
+    }
+    const detail = (0, lineReport_1.detailRows)(inputs.pd, inputs.label, inputs.load, lines, 'all').filter((r) => r.date === date);
+    const problems = (0, lineReport_1.pareto)(detail, { from: date, to: date }, 'problem').map((r) => ({ problem: r.key, qty: r.qty }));
+    return { rows, problems };
+}
+let alertBusy = false;
+async function alertTick(now = new Date()) {
+    if (alertBusy)
+        return;
+    alertBusy = true;
+    try {
+        const cfg = await getAlertCfg();
+        const local = (0, alert_1.localParts)(now, config_1.lineConfig.tzOffsetMinutes);
+        if (!(0, alert_1.isDue)(cfg, local))
+            return;
+        const date = (0, alert_1.previousDay)(local.date);
+        const { rows, problems } = await alertSummary(cfg, date);
+        if (!rows.length)
+            return; // no production of that day yet: look again at the next tick
+        const text = (0, alert_1.buildRftMessage)(date, rows, problems, config_1.lineConfig.appUrl ? `${config_1.lineConfig.appUrl}/rft` : null);
+        // claim the day first: a failed save must never turn into a message every 5 minutes; a failed send gives the day back
+        await saveSetting(ALERT_KEY, { ...cfg, lastSent: local.date }, null);
+        if (text) {
+            try {
+                await (0, line_1.pushText)(cfg.targetId, text);
+            }
+            catch (e) {
+                await saveSetting(ALERT_KEY, cfg, null).catch(() => undefined);
+                throw e;
+            }
+        }
+    }
+    catch (e) {
+        logger_1.logger.error(`RFT LINE alert failed: ${e.message}`);
+    }
+    finally {
+        alertBusy = false;
+    }
+}
+function startRftAlertWorker() {
+    if (!(0, config_1.lineEnabled)())
+        return;
+    const timer = setInterval(() => void alertTick(), 5 * 60_000);
+    timer.unref?.();
+    logger_1.logger.info('RFT LINE alert on (checked every 5 min)');
+    return () => clearInterval(timer);
+}
+router.get('/rft/alert', reportPage, (0, auth_1.requireRole)('admin'), (0, http_1.ah)(async (_req, res) => {
+    const targets = await (0, db_1.q)(`SELECT TOP 100 target_id, kind, label, last_seen FROM LineTargets ORDER BY last_seen DESC`).catch(() => []);
+    (0, http_1.ok)(res, { cfg: await getAlertCfg(), lineEnabled: (0, config_1.lineEnabled)(), targets: targets.map((r) => ({ id: r.target_id, kind: r.kind, label: r.label })) });
+}));
+router.put('/rft/alert', reportPage, (0, auth_1.requireRole)('admin'), (0, http_1.ah)(async (req, res) => {
+    const b = (0, http_1.parse)(zod_1.z.object({ enabled: zod_1.z.boolean(), targetId: zod_1.z.string().max(80), hour: zod_1.z.number().int().min(0).max(23), thresholdPct: zod_1.z.number().min(0).max(1).nullable() }), req.body);
+    const old = await getAlertCfg();
+    const cfg = { ...b, targetId: b.targetId.trim(), lastSent: old.lastSent };
+    await saveSetting(ALERT_KEY, cfg, req.user.id);
+    (0, http_1.ok)(res, cfg);
+}));
+/** sends the message about yesterday now (also when everything is above its limit, so the group sees that it works) */
+router.post('/rft/alert/test', reportPage, (0, auth_1.requireRole)('admin'), (0, http_1.ah)(async (_req, res) => {
+    if (!(0, config_1.lineEnabled)())
+        throw (0, http_1.badRequest)('ยังไม่ได้ตั้ง LINE_CHANNEL_ACCESS_TOKEN ในเครื่องเซิร์ฟเวอร์');
+    const cfg = await getAlertCfg();
+    if (!cfg.targetId)
+        throw (0, http_1.badRequest)('ยังไม่ได้ใส่ LINE ID ปลายทาง');
+    const date = (0, alert_1.previousDay)((0, alert_1.localParts)(new Date(), config_1.lineConfig.tzOffsetMinutes).date);
+    const { rows, problems } = await alertSummary(cfg, date);
+    const text = (0, alert_1.buildRftMessage)(date, rows, problems, config_1.lineConfig.appUrl ? `${config_1.lineConfig.appUrl}/rft` : null)
+        ?? `✅ ทดสอบ %RFT · ${date}: ${rows.length ? 'ทุกกลุ่มไม่ต่ำกว่าเป้า' : 'ยังไม่มียอดผลิตของวันนี้'}`;
+    await (0, line_1.pushText)(cfg.targetId, text);
+    (0, http_1.ok)(res, { sent: true, date });
 }));
 exports.default = router;
 //# sourceMappingURL=routes.js.map

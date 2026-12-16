@@ -33,7 +33,7 @@ export function enrich(inp: Inputs, lines: LineRegistry) {
   return { pd, label, load, sapProd, dailyProd };
 }
 
-export interface Point { bucket: string; production: number; nrftPd: number; nrftLabel: number; nrftTotal: number; nrftWh: number; rftPct: number | null; rftWhPct: number | null; nrftPct: number | null }
+export interface Point { bucket: string; production: number; nrftPd: number; nrftLabel: number; nrftTotal: number; nrftWh: number; rftPct: number | null; rftPdPct: number | null; rftWhPct: number | null; nrftPct: number | null }
 export interface Scope { key: string; label: string; plant?: string; pkg?: string }
 export const SCOPES: Scope[] = [
   { key: 'all', label: 'ITC-SK ทั้งหมด' },
@@ -53,6 +53,14 @@ const pareto = (rows: { problem: string | null; qty: number | null }[]): Pareto[
   return [...m.values()].sort((a, b) => b.qty - a.qty || b.count - a.count).slice(0, 10);
 };
 
+/** NRFT (PD + ปิดฉลาก) of a period split by shift: which shift causes the most */
+export interface ShiftNrft { shift: 'DS' | 'NS' | 'ไม่ระบุ'; nrftPd: number; nrftLabel: number; nrftTotal: number }
+/** a row (or a group of SAP rows) that is only in the overall numbers because its plant / container type is not known */
+export interface UncountedItem { source: 'ยอดผลิต' | 'IR PD' | 'IR ปิดฉลาก' | 'IR Load'; ref: string; date: string | null; line: string | null; plant: string | null; pkg: string | null; qty: number; count: number; missing: string }
+export const UNCOUNTED_LIMIT = 150;
+const shiftOf = (s: string | null): ShiftNrft['shift'] => (s === 'DS' || s === 'NS' ? s : 'ไม่ระบุ');
+const missingOf = (r: { plant: string | null; pkg: string | null }) => (!r.plant && !r.pkg ? 'โรง + ชนิด' : !r.plant ? 'โรง' : 'ชนิด');
+
 export interface Report {
   source: ProdSource; year: number; month: number | null; targets: Record<number, number>;
   scopes: Scope[];
@@ -64,8 +72,12 @@ export interface Report {
   kpi: Record<string, ReturnType<typeof computeRft>>;
   problemsPd: Record<string, Pareto[]>;
   problemsWh: Record<string, Pareto[]>;
+  /** NRFT of the period (PD + ปิดฉลาก) by shift per scope: DS, NS, ไม่ระบุ */
+  nrftByShift: Record<string, ShiftNrft[]>;
   /** rows that could not be counted in the by-plant / by-type views (no plant / container type) */
   uncounted: { pd: number; label: number; load: number; production: number };
+  /** the rows behind `uncounted` (largest first, at most UNCOUNTED_LIMIT) so they can be fixed */
+  uncountedItems: UncountedItem[];
   productionRows: number;
 }
 
@@ -74,8 +86,8 @@ export function buildReport(inp: Inputs, lines: LineRegistry, o: { source: ProdS
   const prod = o.source === 'daily' ? e.dailyProd : e.sapProd;
   const yFrom = `${o.year}-01-01`, yTo = `${o.year}-12-31`;
   const per = o.month ? { from: `${o.year}-${String(o.month).padStart(2, '0')}-01`, to: `${o.year}-${String(o.month).padStart(2, '0')}-31` } : { from: yFrom, to: yTo };
-  const rep: Report = { source: o.source, year: o.year, month: o.month, targets: inp.targets, scopes: SCOPES, monthly: {}, daily: {}, kpi: {}, problemsPd: {}, problemsWh: {}, uncounted: { pd: 0, label: 0, load: 0, production: 0 }, productionRows: prod.length };
-  const slim = (p: ReturnType<typeof rftSeries>[number]): Point => ({ bucket: p.bucket, production: p.production, nrftPd: p.nrftPd, nrftLabel: p.nrftLabel, nrftTotal: p.nrftTotal, nrftWh: p.nrftWh, rftPct: p.rftPct, rftWhPct: p.rftWhPct, nrftPct: p.nrftPct });
+  const rep: Report = { source: o.source, year: o.year, month: o.month, targets: inp.targets, scopes: SCOPES, monthly: {}, daily: {}, kpi: {}, problemsPd: {}, problemsWh: {}, nrftByShift: {}, uncounted: { pd: 0, label: 0, load: 0, production: 0 }, uncountedItems: [], productionRows: prod.length };
+  const slim = (p: ReturnType<typeof rftSeries>[number]): Point => ({ bucket: p.bucket, production: p.production, nrftPd: p.nrftPd, nrftLabel: p.nrftLabel, nrftTotal: p.nrftTotal, nrftWh: p.nrftWh, rftPct: p.rftPct, rftPdPct: p.rftPdPct, rftWhPct: p.rftWhPct, nrftPct: p.nrftPct });
   for (const sc of SCOPES) {
     const slice: Slice = { plant: sc.plant, pkg: sc.pkg };
     rep.monthly[sc.key] = rftSeries(prod, e.pd, e.label, e.load, 'month', { ...slice, from: yFrom, to: yTo }).map(slim);
@@ -85,8 +97,32 @@ export function buildReport(inp: Inputs, lines: LineRegistry, o: { source: ProdS
     const mine = (r: { plant: string | null; pkg: string | null }) => (!sc.plant || r.plant === sc.plant) && (!sc.pkg || r.pkg === sc.pkg);
     rep.problemsPd[sc.key] = pareto(e.pd.filter((r) => r.nrft === 'Y' && inPer(r.prodDate) && mine(r)).map((r) => ({ problem: r.problem, qty: r.nrftQty })));
     rep.problemsWh[sc.key] = pareto(e.load.filter((r) => r.nrft === 'Y' && inPer(r.reportDate) && mine(r)).map((r) => ({ problem: r.problem, qty: r.rework })));
+    const by = new Map<ShiftNrft['shift'], ShiftNrft>((['DS', 'NS', 'ไม่ระบุ'] as const).map((k) => [k, { shift: k, nrftPd: 0, nrftLabel: 0, nrftTotal: 0 }]));
+    for (const r of e.pd) if (r.nrft === 'Y' && inPer(r.prodDate) && mine(r)) { const x = by.get(shiftOf(r.prodShift))!; x.nrftPd += r.nrftQty ?? 0; x.nrftTotal += r.nrftQty ?? 0; }
+    for (const r of e.label) if (r.nrft === 'Y' && inPer(r.reportDate) && mine(r)) { const x = by.get(shiftOf(r.reportShift))!; x.nrftLabel += r.rework ?? 0; x.nrftTotal += r.rework ?? 0; }
+    rep.nrftByShift[sc.key] = [...by.values()];
   }
   const noKey = (r: { plant: string | null; pkg: string | null }) => !r.plant || !r.pkg;
   rep.uncounted = { pd: e.pd.filter(noKey).length, label: e.label.filter(noKey).length, load: e.load.filter(noKey).length, production: prod.filter(noKey).length };
+  rep.uncountedItems = uncountedItems(inp, e, lines, o.source);
   return rep;
+}
+
+/** the rows that only count in the overall numbers: IR rows one by one, production grouped by material (SAP) or line text (daily file) */
+function uncountedItems(inp: Inputs, e: ReturnType<typeof enrich>, lines: LineRegistry, source: ProdSource): UncountedItem[] {
+  const out: UncountedItem[] = [];
+  const noKey = (r: { plant: string | null; pkg: string | null }) => !r.plant || !r.pkg;
+  const ir = (rows: IrLineRow[]) => rows.filter(noKey).map((r): UncountedItem => ({ source: 'IR PD', ref: r.irNo ?? '', date: r.prodDate, line: r.line, plant: r.plant, pkg: r.pkg, qty: r.nrft === 'Y' ? r.nrftQty ?? 0 : 0, count: 1, missing: missingOf(r) }));
+  const wh = (rows: IrWhRow[], src: UncountedItem['source']) => rows.filter(noKey).map((r): UncountedItem => ({ source: src, ref: r.irNo ?? '', date: r.reportDate, line: r.line, plant: r.plant, pkg: r.pkg, qty: r.nrft === 'Y' ? r.rework ?? 0 : 0, count: 1, missing: missingOf(r) }));
+  out.push(...ir(e.pd), ...wh(e.label, 'IR ปิดฉลาก'), ...wh(e.load, 'IR Load'));
+  const groups = new Map<string, UncountedItem>();
+  const add = (ref: string, line: string | null, plant: string | null, pkg: string | null, qty: number) => {
+    const k = `${ref}|${plant ?? ''}|${pkg ?? ''}`;
+    const g = groups.get(k) ?? { source: 'ยอดผลิต' as const, ref, date: null, line, plant, pkg, qty: 0, count: 0, missing: missingOf({ plant, pkg }) };
+    g.qty += qty; g.count++; groups.set(k, g);
+  };
+  if (source === 'sap') for (const r of inp.sap) { if (!r.postingDate || r.quantity === null) continue; const plant = plantOfText(r.plant); if (!plant || !r.pkg) add(r.material ?? r.batch ?? '(ไม่มีรหัส)', r.line, plant, r.pkg, r.quantity); }
+  else for (const r of inp.daily) { if (!r.date || r.received === null) continue; const lr = lines.resolve(r.lineRaw, sheetLineHint(r.sheet)); if (!plantOfText(lr.plant) || !lr.pkg) add(r.lineRaw || '(ไม่ระบุไลน์)', r.lineRaw, plantOfText(lr.plant), lr.pkg, r.received); }
+  out.push(...groups.values());
+  return out.sort((a, b) => Math.abs(b.qty) - Math.abs(a.qty) || b.count - a.count).slice(0, UNCOUNTED_LIMIT);
 }

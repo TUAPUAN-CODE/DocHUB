@@ -156,3 +156,21 @@ export function pareto(rows: DetailRow[], f: LineFilter, group: ParetoGroup): Pa
   let run = 0;
   return list.map((x) => { run += x.qty; return { ...x, share: sum ? x.qty / sum : 0, cum: sum ? run / sum : 0 }; });
 }
+
+/** NRFT and production of a period grouped by any key of the events (shift, shift + PKG …) — the tables of the monthly slides (Summary RFT, Warehouse) */
+export function groupNumbers(ev: ReturnType<typeof lineEvents>, f: { from: string; to: string; plant?: string | null; pkg?: string | null }, keyOf: (e: { shift: string | null; pkg: string | null; plant: string | null }) => string): Map<string, LineNumbers> {
+  type Acc = { p: number; pd: number; lb: number; wh: number };
+  const m = new Map<string, Acc>();
+  const add = (e: Ev, field: keyof Acc) => {
+    if (e.date < f.from || e.date > f.to || (f.plant && e.plant !== f.plant) || (f.pkg && e.pkg !== f.pkg)) return;
+    const k = keyOf(e);
+    const a = m.get(k) ?? { p: 0, pd: 0, lb: 0, wh: 0 };
+    a[field] += e.qty; m.set(k, a);
+  };
+  for (const e of ev.prod) add(e, 'p');
+  for (const e of ev.pd) add(e, 'pd');
+  for (const e of ev.label) add(e, 'lb');
+  for (const e of ev.load) add(e, 'wh');
+  return new Map([...m].map(([k, a]) => [k, numbers(a.p, a.pd, a.lb, a.wh)]));
+}
+export const sumNumbers = (xs: LineNumbers[]): LineNumbers => numbers(xs.reduce((a, x) => a + x.production, 0), xs.reduce((a, x) => a + x.nrftPd, 0), xs.reduce((a, x) => a + x.nrftLabel, 0), xs.reduce((a, x) => a + x.nrftWh, 0));
