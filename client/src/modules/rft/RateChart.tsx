@@ -4,7 +4,16 @@ import type { Point } from './api';
 import { bucketLabel } from './ui';
 
 export const DEFAULT_TARGET = 0.97;
-export const COLORS = ['#16A34A', '#2563EB', '#F59E0B', '#DC2626', '#7C3AED', '#0891B2', '#DB2777'];
+/** y-axis ticks from `min` to 100 (about 6 of them) */
+export function ticksOf(min: number): number[] {
+  const span = 100 - min; const step = span <= 6 ? 1 : span <= 12 ? 2 : span <= 30 ? 5 : 10;
+  const out: number[] = []; for (let v = Math.ceil(min / step) * step; v <= 100; v += step) out.push(v);
+  if (out[out.length - 1] !== 100) out.push(100);
+  return out;
+}
+export const BASELINE_COLOR = '#EA580C';
+/** navy first (the main line), then colours that stay apart from the orange Baseline */
+export const COLORS = ['#0B1F44', '#2563EB', '#16A34A', '#7C3AED', '#0891B2', '#DB2777', '#DC2626'];
 /** rftLabelPct = %RFT of the labelling alone = 1 − NRFT ปิดฉลาก / ยอดผลิต (not stored on the points, worked out here) */
 export type RateField = 'rftPct' | 'rftPdPct' | 'rftWhPct' | 'rftLabelPct';
 export interface RefLine { value: number; label?: string; color?: string }
@@ -34,7 +43,7 @@ export function BaseTick({ x = 0, y = 0, index = 0, payload, rows, vertical, den
  * %RFT per period: bars when there are few periods, else lines; dashed reference lines = the target(s) / baselines of the group(s) shown.
  * The values (%) are written in a row under the x-axis (one row per series), never on the lines themselves.
  */
-export function RateChart({ series, target, height = 320, labels = 'first', kind = 'auto' }: { series: { name: string; points: Point[]; field?: RateField }[]; target?: number | RefLine[]; height?: number; labels?: 'first' | 'all' | 'none'; kind?: 'auto' | 'line' }) {
+export function RateChart({ series, target, height = 320, labels = 'all', kind = 'auto' }: { series: { name: string; points: Point[]; field?: RateField }[]; target?: number | RefLine[]; height?: number; labels?: 'first' | 'all' | 'none'; kind?: 'auto' | 'line' }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
   useEffect(() => {
@@ -43,7 +52,7 @@ export function RateChart({ series, target, height = 320, labels = 'first', kind
     ro.observe(el); setWidth(el.clientWidth);
     return () => ro.disconnect();
   }, []);
-  const refs: RefLine[] = target === undefined ? [] : typeof target === 'number' ? [{ value: target, label: `เป้า ${(target * 100).toFixed(1)}%` }] : target;
+  const refs: RefLine[] = target === undefined ? [] : typeof target === 'number' ? [{ value: target, label: `Baseline ${(target * 100).toFixed(2)}%`, color: BASELINE_COLOR }] : target;
   const buckets = series[0]?.points.map((p) => p.bucket) ?? [];
   const data = buckets.map((b, i) => {
     const row: Record<string, string | number | null> = { bucket: bucketLabel(b) };
@@ -65,13 +74,13 @@ export function RateChart({ series, target, height = 320, labels = 'first', kind
         <ComposedChart data={data} margin={{ top: 22, right: 16, bottom: 0, left: -6 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
           <XAxis dataKey="bucket" interval={0} height={axisH} tickLine={false} tick={rows.length ? (p: object) => <BaseTick {...(p as object)} rows={rows} vertical={vertical} dense={dense} step={Math.max(1, Math.ceil((buckets.length * 15) / Math.max(1, width - 60)))} /> : { fontSize: dense ? 10 : 12 }} />
-          <YAxis domain={[min, 100]} tick={{ fontSize: 12 }} unit="%" />
+          <YAxis domain={[min, 100.6]} ticks={ticksOf(min)} tick={{ fontSize: 12 }} unit="%" />
           <Tooltip formatter={(v: number) => (v === null ? '–' : v.toFixed(2) + '%')} />
           {series.length > 1 && <Legend verticalAlign="top" height={24} />}
-          {refs.map((r, i) => <ReferenceLine key={i} y={r.value * 100} stroke={r.color ?? '#DC2626'} strokeDasharray="5 4" label={{ value: r.label ?? `เป้า ${(r.value * 100).toFixed(1)}%`, fontSize: 11, fill: r.color ?? '#DC2626', position: i % 2 ? 'insideBottomRight' : 'insideTopRight' }} />)}
           {series.map((s, i) => kind === 'auto' && (series.length === 1 || buckets.length <= 4)
             ? <Bar key={s.name} dataKey={s.name} fill={COLORS[i % COLORS.length]} radius={[4, 4, 0, 0]} maxBarSize={56} />
             : <Line key={s.name} dataKey={s.name} stroke={COLORS[i % COLORS.length]} strokeWidth={2} dot connectNulls />)}
+          {refs.map((r, i) => <ReferenceLine key={i} y={r.value * 100} stroke={r.color ?? BASELINE_COLOR} strokeWidth={1.75} strokeDasharray="6 4" label={{ value: r.label ?? `Baseline ${(r.value * 100).toFixed(2)}%`, fontSize: 11, fill: r.color ?? BASELINE_COLOR, position: i % 2 ? 'insideBottomRight' : 'insideTopRight', style: { paintOrder: 'stroke', stroke: '#fff', strokeWidth: 3, strokeLinejoin: 'round' } }} />)}
         </ComposedChart>
       </ResponsiveContainer>
     </div>

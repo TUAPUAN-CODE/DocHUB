@@ -34,7 +34,7 @@ export function trendSvg(s: TrendSlide, w: number, h: number): string {
   if (s.kpi) {
     const k = s.kpi;
     const gap = k.value !== null && k.target !== null ? k.value - k.target * 100 : null;
-    const items: [string, string, string][] = [[`%RFT ${k.label}`, fmt(k.value), NAVY], ['TARGET', k.target === null ? '–' : fmt(k.target * 100), ORANGE], ['VS TARGET', gap === null ? '–' : `${gap >= 0 ? '+' : ''}${gap.toFixed(2)} pt`, gap === null || gap >= 0 ? '#15803D' : '#B91C1C']];
+    const items: [string, string, string][] = [[`%RFT ${k.label}`, fmt(k.value), NAVY], ['BASELINE', k.target === null ? '–' : fmt(k.target * 100), ORANGE], ['VS BASELINE', gap === null ? '–' : `${gap >= 0 ? '+' : ''}${gap.toFixed(2)}%`, gap === null || gap >= 0 ? '#15803D' : '#B91C1C']];
     const cw = w / 3;
     stats = items.map(([lab, val, col], i) => `<line x1="${i * cw}" y1="6" x2="${i * cw}" y2="${CH - 6}" stroke="${HAIR}"/><text x="${i * cw + 14}" y="16" font-size="8" fill="${MUTED}" letter-spacing="1.6" font-family="Sarabun">${esc(lab.toUpperCase())}</text><text x="${i * cw + 14}" y="${CH - 14}" font-size="22" fill="${col}" font-family="${HEAD}">${esc(val)}</text>`).join('');
   }
@@ -91,14 +91,19 @@ export function buildPdfDoc(input: Slide[], opt: DeckOptions = {}): any {
         stack: [
           { text: (sl.subtitle ?? '').toUpperCase(), fontSize: 7.5, bold: true, color: ORANGE, characterSpacing: 2.4, absolutePosition: { x: MX, y: 24 } },
           { text: sl.title, font: HEAD, fontSize: 19, color: NAVY, absolutePosition: { x: MX, y: 38 } },
+          ...(sl.period ? [{ text: sl.period, italics: true, fontSize: 11, color: SLATE, alignment: 'right', width: 300, absolutePosition: { x: W - MX - 300, y: 48 } }] : []),
           has ? { svg: trendSvg(sl, W - 2 * MX, 390), margin: [0, 0, 0, 0] } : { text: 'ยังไม่มีข้อมูลในช่วงนี้', alignment: 'center', color: MUTED, fontSize: 13, margin: [0, 120, 0, 0] },
         ], ...brk,
       });
     } else {
-      content.push({ stack: [
-        { text: 'TABLES', fontSize: 7.5, bold: true, color: ORANGE, characterSpacing: 2.4, absolutePosition: { x: MX, y: 24 } },
+      const head = [
+        { text: (sl.subtitle ?? 'TABLES').toUpperCase(), fontSize: 7.5, bold: true, color: ORANGE, characterSpacing: 2.4, absolutePosition: { x: MX, y: 24 } },
         { text: sl.title, font: HEAD, fontSize: 19, color: NAVY, absolutePosition: { x: MX, y: 38 } },
-        ...sl.tables.flatMap(tableNode)], ...brk });
+        ...(sl.period ? [{ text: sl.period, italics: true, fontSize: 11, color: SLATE, alignment: 'right', width: 300, absolutePosition: { x: W - MX - 300, y: 48 } }] : []),
+      ];
+      // side by side on one page: two columns of the same height
+      if (sl.side && sl.tables.length === 2) content.push({ stack: [...head, { columns: sl.tables.map((t) => ({ stack: tableNode(t), width: '*' })), columnGap: 18 }], ...brk });
+      else content.push({ stack: [...head, ...sl.tables.flatMap(tableNode)], ...brk });
     }
   });
   const kinds = slides.map((s) => s.kind);

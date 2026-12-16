@@ -41,7 +41,7 @@ function loadArt(file: File): Promise<string> {
 }
 
 /** the monthly RFT deck (cover, %RFT trends per container type, Warehouse, Summary RFT tables) as PowerPoint or PDF — always from SAP production like the Power BI deck */
-export function ExportDialog({ open, onClose, year, defaultMonth }: { open: boolean; onClose: () => void; year: number; defaultMonth: number }) {
+export function ExportDialog({ open, onClose, year, defaultMonth, baseline }: { open: boolean; onClose: () => void; year: number; defaultMonth: number; baseline: number }) {
   const [fmt, setFmt] = useState<Fmt>('pptx');
   const [month, setMonth] = useState(defaultMonth);
   const [busy, setBusy] = useState(false);
@@ -54,7 +54,7 @@ export function ExportDialog({ open, onClose, year, defaultMonth }: { open: bool
       const [rep, tables] = await Promise.all([reportApi.report(year, null, 'sap'), reportApi.exportData(year, month)]);
       const [pair, group] = await Promise.all([art ? Promise.resolve(art) : assetData('pair'), assetData('group')]);
       const deco = { art: pair, artWide: group, credit: art && credit ? credit : undefined };
-      const slides = buildDeck({ year, month, monthly: rep.monthly, target: rep.targets[String(year)] ?? 0.97, tables });
+      const slides = buildDeck({ year, month, monthly: rep.monthly, target: baseline, tables });
       const name = `RFT_ITC-SK_${MONTH_EN_FULL[month - 1]}_${year}`;
       if (fmt === 'pptx') {
         const { buildPptx } = await import('./exportPptx');
@@ -99,7 +99,7 @@ export function ExportDialog({ open, onClose, year, defaultMonth }: { open: bool
             <input value={credit} onChange={(e) => { setCredit(e.target.value); write(CREDIT_KEY, e.target.value); }} className="mt-1 block w-full rounded-lg border border-line bg-transparent px-3 py-2 text-base text-ink" />
           </label>}
         </div>
-        <div className="text-xs text-muted">กราฟแสดงตั้งแต่ ม.ค. ถึงเดือนที่เลือก · ยอดผลิตจาก SAP (Posting Date) · เส้นส้ม = เป้าหมาย</div>
+        <div className="text-xs text-muted">กราฟแสดงตั้งแต่ ม.ค. ถึงเดือนที่เลือก · ยอดผลิตจาก SAP (Posting Date) · เส้นส้มประ = Baseline</div>
       </div>
     </Modal>
   );
