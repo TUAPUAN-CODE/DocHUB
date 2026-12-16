@@ -22,7 +22,7 @@ export function ExportDialog({ open, onClose, year, defaultMonth }: { open: bool
     setBusy(true);
     try {
       const [rep, tables] = await Promise.all([reportApi.report(year, null, 'sap'), reportApi.exportData(year, month)]);
-      const slides = buildDeck({ year, month, monthly: rep.monthly, target: rep.targets[String(year)] ?? 0.97, groupTargets: rep.groupTargets, tables });
+      const slides = buildDeck({ year, month, monthly: rep.monthly, target: rep.targets[String(year)] ?? 0.97, tables });
       const name = `RFT_ITC-SK_${MONTH_EN_FULL[month - 1]}_${year}`;
       if (fmt === 'pptx') {
         const { buildPptx } = await import('./exportPptx');
@@ -41,7 +41,7 @@ export function ExportDialog({ open, onClose, year, defaultMonth }: { open: bool
     </button>
   );
   return (
-    <Modal open={open} onClose={onClose} title="Export รายงาน RFT ITC-SK" description="สไลด์รายเดือนตามรูปแบบไฟล์ RFT_November_2026: ปก · %RFT ITC-SK · Can / Cup / Pouch / Spout / Sachet · Warehouse · ตาราง Summary PF1-PF2 · ตาราง Warehouse"
+    <Modal open={open} onClose={onClose} title="Export รายงาน RFT ITC-SK" description="สไลด์รายเดือนตามรูปแบบไฟล์ RFT_November_2026: ปก · %RFT ITC-SK · Can / Cup / Pouch / Spout / Sachet · Warehouse · ตาราง Summary PF1-PF2 · ตาราง Warehouse (ธีมฟ้า-ส้ม-ขาว)"
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>ยกเลิก</Button><Button loading={busy} onClick={() => void run()}>สร้างไฟล์</Button></>}>
       <div className="space-y-4">
         <div className="flex flex-col gap-2 sm:flex-row">
@@ -51,7 +51,7 @@ export function ExportDialog({ open, onClose, year, defaultMonth }: { open: bool
         <label className="block text-sm">เดือนที่ต้องการ (ปี {year})
           <Select value={month} onChange={(e) => setMonth(Number(e.target.value))} className="mt-1 block text-base">{MONTHS_FULL.map((n, i) => <option key={n} value={i + 1}>{n}</option>)}</Select>
         </label>
-        <div className="text-xs text-muted">กราฟแสดงตั้งแต่ ม.ค. ถึงเดือนที่เลือก · ยอดผลิตจาก SAP (Posting Date) · เส้นแดง = เป้าหมาย (ตั้งแยกกลุ่มได้ที่ท้ายหน้า)</div>
+        <div className="text-xs text-muted">กราฟแสดงตั้งแต่ ม.ค. ถึงเดือนที่เลือก · ยอดผลิตจาก SAP (Posting Date) · เส้นส้ม = เป้าหมาย</div>
       </div>
     </Modal>
   );

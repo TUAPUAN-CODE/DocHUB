@@ -5,10 +5,15 @@ import type { ExportData, Point, ScopeTable, ShiftNumbers } from './api';
  * the Summary RFT tables (total / PF1 / PF2 by shift) and the Warehouse tables. Plain data here; modules/rft/exportPptx.ts and exportPdf.ts draw it.
  */
 export interface CoverSlide { kind: 'cover'; lines: string[] }
-export interface TrendSlide { kind: 'trend'; title: string; subtitle?: string; legend: string; targetLegend: string; labels: string[]; values: (number | null)[]; target: number | null; kpi?: { rft: string; nrft: string } }
+export interface ClosingSlide { kind: 'closing'; lines: string[] }
+/** the figures shown as cards above a trend: latest %RFT, the target and the gap (percentage points) */
+export interface TrendKpi { label: string; value: number | null; target: number | null }
+export interface TrendSlide { kind: 'trend'; title: string; subtitle?: string; legend: string; targetLegend: string; labels: string[]; values: (number | null)[]; target: number | null; kpi?: TrendKpi }
 export interface DeckTable { title: string; head: string[]; rows: string[][]; total?: string[] }
 export interface TablesSlide { kind: 'tables'; title: string; tables: DeckTable[] }
-export type Slide = CoverSlide | TrendSlide | TablesSlide;
+export type Slide = CoverSlide | ClosingSlide | TrendSlide | TablesSlide;
+/** footer / theme texts shared by both files */
+export const deckTitle = (slides: Slide[]) => { const c = slides.find((x): x is CoverSlide => x.kind === 'cover'); return c ? `RFT ITC-SK · ${c.lines[2] ?? ''}` : 'RFT ITC-SK'; };
 
 export const MONTH_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const MONTH_EN_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -16,7 +21,7 @@ export const MONTH_EN_FULL = ['January', 'February', 'March', 'April', 'May', 'J
 export interface DeckInput {
   year: number; month: number;
   monthly: Record<string, Point[]>;
-  target: number; groupTargets?: Record<string, number>;
+  target: number;
   tables: ExportData;
 }
 
@@ -50,14 +55,14 @@ export function buildDeck(d: DeckInput): Slide[] {
   const mon = MONTH_EN[d.month - 1];
   const labels = MONTH_EN.slice(0, d.month);
   const title = `RFT ITC-SK ${full} ${d.year}`;
-  const gt = d.groupTargets ?? {};
-  const slides: Slide[] = [{ kind: 'cover', lines: ['Right First Time(RFT)', 'ITC-SK', `${full} ${d.year}`] }];
-  const trend = (t: string, sub: string | undefined, key: string, target: number | null, field: 'rftPct' | 'rftWhPct' = 'rftPct', legend = '%RFT (PD+PD to WH)', targetLegend = 'Target of PD Line'): TrendSlide => ({
+  const slides: Slide[] = [{ kind: 'cover', lines: ['Right First Time (RFT)', 'ITC-SK', `${full} ${d.year}`] }];
+  const trend = (t: string, sub: string | undefined, key: string, target: number | null, field: 'rftPct' | 'rftWhPct' = 'rftPct', legend = '%RFT (PD + PD to WH)', targetLegend = 'Target'): TrendSlide => ({
     kind: 'trend', title: t, subtitle: sub, legend, targetLegend, labels, values: trendValues(d.monthly[key], d.year, d.month, field), target,
+    kpi: { label: `${mon} ${d.year}`, value: trendValues(d.monthly[key], d.year, d.month, field)[d.month - 1] ?? null, target },
   });
-  slides.push(trend(title, undefined, 'all', gt.all ?? d.target));
-  for (const k of ['Can', 'Cup', 'Pouch', 'Spout', 'Sachet']) slides.push(trend(title, `${k} Products`, k, gt[k] ?? d.target));
-  slides.push(trend(title, 'Warehouse', 'all', gt.WH ?? d.target, 'rftWhPct', '%RFT WH New', 'Target of WH'));
+  slides.push(trend(title, 'ITC-SK overall', 'all', d.target));
+  for (const k of ['Can', 'Cup', 'Pouch', 'Spout', 'Sachet']) slides.push(trend(title, `${k} Products`, k, d.target));
+  slides.push(trend(title, 'Warehouse', 'all', d.target, 'rftWhPct', '%RFT WH', 'Target of WH'));
   const t = d.tables;
   slides.push({ kind: 'tables', title: `${title} PF1-PF2`, tables: [summaryTable('Summary RFT ITC-SK (Total)', t.total, mon, null), summaryTable('Summary RFT ITC-SK (PF1)', t.PF1, mon, 'PF1'), summaryTable('Summary RFT ITC-SK (PF2)', t.PF2, mon, 'PF2')] });
   const whCells = (x: { rftWhPct: number | null; nrftWh: number; production: number }) => [pct(x.rftWhPct), pct(nrft(x.rftWhPct)), int(x.nrftWh), int(x.production)];
@@ -68,6 +73,7 @@ export function buildDeck(d: DeckInput): Slide[] {
       { title: 'Warehouse by shift and PKG', head: ['Month', 'Shift', 'PKG', '%RFT', '%NRFT', 'Sum NRFT WH', 'Sum PD Quantity'], rows: w.byShiftPkg.map((r) => [mon, shiftName(r.shift), r.pkg || '-', ...whCells(r)]), total: ['Total', '', '', ...whCells(w.total)] },
     ],
   });
+  slides.push({ kind: 'closing', lines: ['Thank You', `RFT ITC-SK · ${full} ${d.year}`] });
   return slides;
 }
 

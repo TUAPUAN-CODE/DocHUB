@@ -42,7 +42,7 @@ export interface Pareto { problem: string; qty: number; count: number }
 export interface ShiftNrft { shift: 'DS' | 'NS' | 'ไม่ระบุ'; nrftPd: number; nrftLabel: number; nrftTotal: number }
 export interface UncountedItem { source: 'ยอดผลิต' | 'IR PD' | 'IR ปิดฉลาก' | 'IR Load'; ref: string; date: string | null; line: string | null; plant: string | null; pkg: string | null; qty: number; count: number; missing: string }
 export interface RftReport {
-  source: ProdSource; year: number; month: number | null; targets: Record<string, number>;
+  source: ProdSource; year: number; month: number | null; day?: number | null; targets: Record<string, number>;
   monthly: Record<string, Point[]>; daily: Record<string, Point[]>; kpi: Record<string, Kpi>;
   problemsPd: Record<string, Pareto[]>; problemsWh: Record<string, Pareto[]>;
   uncounted: { pd: number; label: number; load: number; production: number }; productionRows: number;
@@ -50,8 +50,6 @@ export interface RftReport {
   nrftByShift?: Record<string, ShiftNrft[]>;
   /** the rows behind `uncounted`, largest first */
   uncountedItems?: UncountedItem[];
-  /** targets per group (PF1, PF2, Can … Sachet, WH): they replace the yearly target on that group's charts */
-  groupTargets?: Record<string, number>;
   /** last month of the year that has production, per source */
   latestMonth?: Record<ProdSource, number | null>;
 }
@@ -60,18 +58,18 @@ const clean = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(
 /** the first read of a year goes through ~200k rows on the server: give it more than the usual 60 s */
 const SLOW = { timeout: 180_000 };
 export const reportApi = {
-  report: (year: number, month: number | null, source: ProdSource) => get<RftReport>('/rft/report', { year, ...(month ? { month } : {}), source }, SLOW),
+  report: (year: number, month: number | null, source: ProdSource, day?: number | null) => get<RftReport>('/rft/report', { year, ...(month ? { month } : {}), ...(month && day ? { day } : {}), source }, SLOW),
+  summaryTables: (year: number, month?: number | null, day?: number | null) => get<SummaryTables>('/rft/summary-tables', { year, ...(month ? { month } : {}), ...(month && day ? { day } : {}) }, SLOW),
   sources: (year: number) => get<RftSources>('/rft/sources', { year }),
   problems: (q: { from: string; to?: string; source?: ParetoSource; plant?: string; pkg?: string; shift?: string; line?: string }) =>
     get<{ from: string; to: string; count: number; qty: number; rows: DetailRow[]; truncated: boolean }>('/rft/problems', clean({ ...q }), SLOW),
   exportData: (year: number, month: number) => get<ExportData>('/rft/export-data', { year, month }, SLOW),
-  groupTargets: () => get<Record<string, number>>('/rft/group-targets'),
-  saveGroupTargets: (t: Record<string, number>) => put<Record<string, number>>('/rft/group-targets', t),
-  alert: () => get<{ cfg: AlertCfg; lineEnabled: boolean; targets: { id: string; kind: string; label: string }[] }>('/rft/alert'),
-  saveAlert: (c: Omit<AlertCfg, 'lastSent'>) => put<AlertCfg>('/rft/alert', c),
-  testAlert: () => post<{ sent: boolean; date: string }>('/rft/alert/test', {}),
 };
-export interface AlertCfg { enabled: boolean; targetId: string; hour: number; thresholdPct: number | null; lastSent: string | null }
+/** a row of the Summary / Warehouse tables: one month (YYYY-MM) × shift ('' = not known) [× PKG] */
+export interface SummaryRow { month: string; shift: '' | 'DS' | 'NS'; pkg?: string; production: number; nrftPd: number; nrftLabel: number; nrftTotal: number; nrftWh: number; rftPct: number | null; rftPdPct: number | null; rftWhPct: number | null }
+export type SummaryTotal = Omit<SummaryRow, 'month' | 'shift' | 'pkg'>;
+export interface SummaryTable { rows: SummaryRow[]; total: SummaryTotal }
+export interface SummaryTables { year: number; month: number | null; day: number | null; total: SummaryTable; PF1: SummaryTable; PF2: SummaryTable; warehouse: { byShift: SummaryTable; byShiftPkg: SummaryTable } }
 export interface ShiftNumbers { shift: string; production: number; nrftPd: number; nrftLabel: number; nrftTotal: number; nrftWh: number; rftPct: number | null; rftPdPct: number | null; rftWhPct: number | null }
 export interface ScopeTable { rows: ShiftNumbers[]; total: Omit<ShiftNumbers, 'shift'> }
 /** the tables behind the monthly slides (Summary RFT per plant by shift, Warehouse by shift and PKG) */
@@ -97,11 +95,4 @@ export const lineApi = {
   report: (qy: LineQuery & { by: By }) => get<LinesReport>('/rft/lines-report', clean({ ...qy }), SLOW),
   pareto: (qy: LineQuery & { source: ParetoSource; group: ParetoGroup; key?: string }) => get<{ items: ParetoRow[]; detail: DetailRow[] }>('/rft/pareto', clean({ ...qy }), SLOW),
   saveBaselines: (b: Baselines) => put<Baselines>('/rft/baselines', b),
-  batch: (code: string, material?: string) => get<BatchInfo>('/rft/batch', clean({ code, material })),
 };
-/** a batch code read with the standard SRDCS002 */
-export interface BatchInfo {
-  batch: string; prodDate: string | null; year: number | null; month: number | null; day: number | null;
-  plantCode: string | null; plant: string | null; shiftCode: string | null; shift: string | null; lineCode: string | null; digit6: string | null;
-  pkgOfMaterial: string | null; lines: { pkg: string; line: string | null; from: string | null }[];
-}

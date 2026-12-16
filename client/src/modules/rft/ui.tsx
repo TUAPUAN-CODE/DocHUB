@@ -12,18 +12,42 @@ export const VIEWS: { key: View; label: string; hint: string }[] = [
   { key: 'm', label: 'รายเดือน', hint: 'เทียบเดือนต่อเดือนในปีที่เลือก' },
   { key: 'd', label: 'รายวัน', hint: 'เทียบวันต่อวันในเดือนที่เลือก' },
 ];
-export const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
-export const MONTHS_FULL = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+/** months are shown in English everywhere (as in the Power BI deck) */
+export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const MONTHS_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 /** the years a "รายปี" view compares: the chosen year and the two before it */
 export const yearsOf = (year: number) => [year - 2, year - 1, year];
-export const periodText = (view: View, year: number, month: number | null) =>
-  view === 'y' ? `ปี ${yearsOf(year)[0]}–${year}` : view === 'd' && month ? `${MONTHS_FULL[month - 1]} ${year}` : `ปี ${year}`;
-/** 2026 → 2026 · 2026-03 → มี.ค. · 2026-03-07 → 7 */
+export const periodText = (view: View, year: number, month: number | null, day?: number | null) =>
+  view === 'y' ? `${yearsOf(year)[0]}–${year}` : view === 'd' && month ? `${day ? `${day} ` : ''}${MONTHS_FULL[month - 1]} ${year}` : `${year}`;
+/** 2026 → 2026 · 2026-03 → Mar · 2026-03-07 → 7 */
 export const bucketLabel = (b: string) => (b.length === 4 ? b : b.length === 7 ? MONTHS[+b.slice(5) - 1] : String(+b.slice(8)));
 export const bucketHead = (v: View) => (v === 'y' ? 'ปี' : v === 'm' ? 'เดือน' : 'วันที่');
 
 export const pct = (v: number | null | undefined, d = 2) => (v === null || v === undefined ? '–' : (v * 100).toFixed(d) + '%');
 export const num = (v: number | null | undefined) => (v === null || v === undefined ? '–' : Math.round(v).toLocaleString());
+
+/** Year / Month / Date drop-downs, each with "All": Year = All → year by year · a year → its months · a month → its days · a day → that day */
+export function PeriodSelect({ years, year, month, day, view, onChange }: { years: number[]; year: number; month: number | null; day: number | null; view: View; onChange: (n: { view: View; year: number; month: number | null; day: number | null }) => void }) {
+  const dim = month ? new Date(year, month, 0).getDate() : 31;
+  const lab = 'text-xs text-muted';
+  const sel = 'mt-0.5 block w-full min-w-[6.5rem] rounded-xl border border-line bg-surface px-3 py-2 text-base outline-none focus:border-primary disabled:opacity-50';
+  return (
+    <div className="flex flex-wrap items-end gap-2">
+      <label className={lab}>Year
+        <select className={sel} value={view === 'y' ? 'all' : year} onChange={(e) => (e.target.value === 'all' ? onChange({ view: 'y', year, month: null, day: null }) : onChange({ view: view === 'y' ? 'm' : view, year: Number(e.target.value), month: view === 'd' ? month : null, day: null }))}>
+          <option value="all">All</option>{years.map((y) => <option key={y} value={y}>{y}</option>)}
+        </select></label>
+      <label className={lab}>Month
+        <select className={sel} disabled={view === 'y'} value={view === 'd' ? month ?? 'all' : 'all'} onChange={(e) => (e.target.value === 'all' ? onChange({ view: 'm', year, month: null, day: null }) : onChange({ view: 'd', year, month: Number(e.target.value), day: null }))}>
+          <option value="all">All</option>{MONTHS_FULL.map((n, i) => <option key={n} value={i + 1}>{n}</option>)}
+        </select></label>
+      <label className={lab}>Date
+        <select className={sel} disabled={view !== 'd'} value={view === 'd' ? day ?? 'all' : 'all'} onChange={(e) => onChange({ view, year, month, day: e.target.value === 'all' ? null : Number(e.target.value) })}>
+          <option value="all">All</option>{Array.from({ length: dim }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+        </select></label>
+    </div>
+  );
+}
 
 /** segmented buttons (รายปี | รายเดือน | รายวัน …) */
 export function Segmented<K extends string>({ value, options, onChange, className }: { value: K; options: { key: K; label: string; hint?: string }[]; onChange: (k: K) => void; className?: string }) {

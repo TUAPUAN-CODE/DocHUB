@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, ChevronLeft, ChevronRight, Download, Maximize2, Pause, Play, RefreshCw, X } from 'lucide-react';
 import { Page } from '@/components/layout/AppShell';
@@ -7,13 +7,13 @@ import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Inputs';
 import { PageHeader } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
-import { useIsAtLeast } from '@/store/auth';
-import { Kpi, Pareto, Point, ProdSource, reportApi, RftReport, RftSources } from './api';
-import { DEFAULT_TARGET, RateChart, RateField, RefLine } from './RateChart';
-import { AlertSettings, exportXlsx, GroupTargetsEditor, PkgCompare, ProblemsTable, ShiftSplit, UncountedPanel, XlsxButton } from './RftParts';
+import { Kpi, Point, ProdSource, reportApi, RftReport, RftSources } from './api';
+import { DEFAULT_TARGET, RateChart, RateField } from './RateChart';
+import { exportXlsx, ParetoPanel, ParetoPeriod, PkgCompare, PkgSplit, ProblemsTable, ShiftSplit, UncountedPanel, XlsxButton } from './RftParts';
+import { WarehouseTables } from './SummaryTables';
 import { ExportDialog } from './ExportDialog';
 import RftLinesView from './RftLinesView';
-import { bucketHead, bucketLabel, Card, Kpi as KpiTile, MONTHS, num, pct, periodText, Segmented, View, VIEWS, yearsOf } from './ui';
+import { bucketHead, bucketLabel, Card, Kpi as KpiTile, MONTHS, MONTHS_FULL, num, pct, PeriodSelect, periodText, View, VIEWS, yearsOf } from './ui';
 
 const fmtPct = (v: number | null | undefined) => pct(v);
 const fmtNum = num;
@@ -28,7 +28,7 @@ const PAGES: PageDef[] = [
   { key: 'pouch', title: 'Pouch', kind: 'pkg', scope: 'Pouch' },
   { key: 'spout', title: 'Spout', kind: 'pkg', scope: 'Spout' },
   { key: 'sachet', title: 'Sachet', kind: 'pkg', scope: 'Sachet' },
-  { key: 'wh1', title: 'WH-1', kind: 'wh' },
+  { key: 'wh', title: 'WH', kind: 'wh' },
   { key: 'whRate', title: '%RFT WH', kind: 'whRate' },
 ];
 const pageTitle = (p: PageDef) => (p.kind === 'pkg' ? `%RFT-${p.title}` : p.title);
@@ -38,26 +38,8 @@ const yearPoint = (y: number, k?: Kpi): Point => (k
   ? { bucket: String(y), production: k.production, nrftPd: k.nrftPd, nrftLabel: k.nrftLabel, nrftTotal: k.nrftTotal, nrftWh: k.nrftWh, rftPct: k.rftPct, rftWhPct: k.rftWhPct, nrftPct: k.nrftPct }
   : { bucket: String(y), production: 0, nrftPd: 0, nrftLabel: 0, nrftTotal: 0, nrftWh: 0, rftPct: null, rftWhPct: null, nrftPct: null });
 
-function ParetoList({ title, rows }: { title: string; rows: Pareto[] }) {
-  const max = Math.max(1, ...rows.map((r) => r.qty));
-  return (
-    <Card title={title}>
-      {rows.length === 0 ? <div className="text-sm text-muted">ไม่มี NRFT ในช่วงนี้</div> : (
-        <ul className="space-y-2">
-          {rows.map((r, i) => (
-            <li key={r.problem} className="text-sm">
-              <div className="flex justify-between gap-2"><span className="min-w-0 break-words"><span className="mr-1.5 text-xs text-muted">{i + 1}.</span>{r.problem}</span><span className="shrink-0 tabular-nums font-medium">{fmtNum(r.qty)} <span className="text-xs font-normal text-muted">({r.count} ครั้ง)</span></span></div>
-              <div className="mt-1 h-1.5 rounded-full bg-ink/5"><div className="h-1.5 rounded-full bg-amber-500" style={{ width: `${(r.qty / max) * 100}%` }} /></div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  );
-}
-
 /** the numbers of every period (year / month / day) as a table */
-function BucketTable({ points, view, target, metric }: { points: Point[]; view: View; target: number; metric: Metric }) {
+function BucketTable({ points, view, target, metric, day }: { points: Point[]; view: View; target: number; metric: Metric; day?: number | null }) {
   const rows = points.filter((p) => p.production > 0 || p.nrftTotal > 0 || p.nrftWh > 0);
   const rv = (p: Point) => (metric === 'pd' ? p.rftPdPct ?? null : p.rftPct);
   const heads = [bucketHead(view), 'ยอดผลิต', 'NRFT PD', 'NRFT ปิดฉลาก', 'รวม NRFT', metric === 'pd' ? '%RFT (PD)' : '%RFT', 'Rework Load', '%RFT WH'];
@@ -72,7 +54,7 @@ function BucketTable({ points, view, target, metric }: { points: Point[]; view: 
           <thead><tr className="border-b border-line bg-ink/[0.03] text-left text-xs text-muted">{heads.map((h, i) => <th key={h} className={cn('whitespace-nowrap px-3 py-2 font-medium', i > 0 && 'text-right')}>{h}</th>)}</tr></thead>
           <tbody>
             {rows.map((p, i) => (
-              <tr key={p.bucket} className={cn('border-b border-line/50', i % 2 === 1 && 'bg-ink/[0.02]')}>
+              <tr key={p.bucket} className={cn('border-b border-line/50', i % 2 === 1 && 'bg-ink/[0.02]', view === 'd' && day && +p.bucket.slice(8) === day && 'bg-amber-100')}>
                 <td className="whitespace-nowrap px-3 py-1.5 font-medium">{label(p.bucket)}</td>
                 <td className="px-3 py-1.5 text-right tabular-nums">{fmtNum(p.production)}</td>
                 <td className="px-3 py-1.5 text-right tabular-nums">{fmtNum(p.nrftPd)}</td>
@@ -98,59 +80,58 @@ const METRICS: { key: Metric; label: string; hint: string }[] = [
   { key: 'pd', label: 'PD อย่างเดียว', hint: '%RFT (PD) = 1 − NRFT PD / ยอดผลิต' },
 ];
 
-function PageBody({ page, rep, view, series, large, metric }: { page: PageDef; rep: RftReport; view: View; series: (k: string) => Point[]; large?: boolean; metric: Metric }) {
-  const yearTarget = rep.targets[String(rep.year)] ?? DEFAULT_TARGET;
-  const gt = rep.groupTargets ?? {};
-  const targetOf = (k: string) => gt[k] ?? yearTarget;
-  const refs = (keys: string[]): RefLine[] => {
-    const m = new Map<number, string[]>();
-    keys.forEach((k) => m.set(targetOf(k), [...(m.get(targetOf(k)) ?? []), k]));
-    return [...m].map(([v, ks], i) => ({ value: v, label: m.size > 1 ? `เป้า ${ks.join('/')} ${(v * 100).toFixed(1)}%` : `เป้า ${(v * 100).toFixed(1)}%`, color: i === 0 ? '#DC2626' : '#EA580C' }));
-  };
+/** one container-type tab: ONE combined line (PF1 / PF2 lines can be switched on), full width, then the problems of PD under it */
+function PkgPage({ s, rep, view, series, large, metric, cards, target, each, period, per }: { s: string; rep: RftReport; view: View; series: (k: string) => Point[]; large?: boolean; metric: Metric; cards: ReactNode; target: number; each: string; period: string; per: ParetoPeriod }) {
+  const [split, setSplit] = useState(false);
   const fld: RateField = metric === 'pd' ? 'rftPdPct' : 'rftPct';
-  const h = large ? 420 : 300;
+  return (
+    <div className="space-y-4">
+      {cards}
+      <Card title={`%RFT-${s} ${each}`} sub="เส้นเดียวรวม PF1 + PF2 · เส้นประแดง = เป้าหมาย"
+        right={<label className="flex cursor-pointer select-none items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={split} onChange={(e) => setSplit(e.target.checked)} />แสดงแยก PF1 / PF2</label>}>
+        <RateChart height={large ? 440 : 340} target={target} labels="first" kind="line"
+          series={[{ name: split ? 'รวม' : s, points: series(s), field: fld }, ...(split ? [{ name: 'PF1', points: series(`PF1|${s}`), field: fld }, { name: 'PF2', points: series(`PF2|${s}`), field: fld }] : [])]} />
+      </Card>
+      <ParetoPanel title={`ปัญหา NRFT ของ PD · ${s} (${period})`} rows={rep.problemsPd[s] ?? []} source="pd" period={per} pkg={s} periodLabel={period} limit={large ? 8 : 12} />
+      {!large && <ShiftSplit data={rep.nrftByShift?.[s]} period={period} title={`NRFT ${s} แยกตามกะ`} />}
+    </div>
+  );
+}
+
+function PageBody({ page, rep, view, series, large, metric, day, whenDay }: { page: PageDef; rep: RftReport; view: View; series: (k: string) => Point[]; large?: boolean; metric: Metric; day: number | null; whenDay: string | null }) {
+  const target = rep.targets[String(rep.year)] ?? DEFAULT_TARGET;
+  const fld: RateField = metric === 'pd' ? 'rftPdPct' : 'rftPct';
+  const h = large ? 440 : 340;
   const m = series;
   const kpi = (k: string) => rep.kpi[k];
   const each = view === 'y' ? 'รายปี' : view === 'm' ? 'รายเดือน' : 'รายวัน';
-  const period = view === 'd' && rep.month ? `${MONTHS[rep.month - 1]} ${rep.year}` : `ปี ${rep.year}`;
+  const period = periodText(view === 'y' ? 'm' : view, rep.year, view === 'd' ? rep.month : null, view === 'd' ? day : null);
+  const per: ParetoPeriod = { year: rep.year, month: rep.month, day: rep.month ? rep.day ?? null : null };
   const cards = (k: string, name?: string) => {
     const x = kpi(k);
-    const t = targetOf(k);
     return (
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <KpiTile title={`%RFT${metric === 'pd' ? ' (PD)' : ''} ${name ?? ''} · ${period}`} value={fmtPct(metric === 'pd' ? x?.rftPdPct : x?.rftPct)} rate={metric === 'pd' ? x?.rftPdPct : x?.rftPct} vs={t} big={large} />
+        <KpiTile title={`%RFT${metric === 'pd' ? ' (PD)' : ''} ${name ?? ''} · ${period}`} value={fmtPct(metric === 'pd' ? x?.rftPdPct : x?.rftPct)} rate={metric === 'pd' ? x?.rftPdPct : x?.rftPct} vs={target} big={large} />
         <KpiTile title="ยอดผลิต" value={fmtNum(x?.production)} big={large} />
         <KpiTile title="NRFT (PD + ปิดฉลาก)" value={fmtNum(x?.nrftTotal)} sub={`PD ${fmtNum(x?.nrftPd)} · ปิดฉลาก ${fmtNum(x?.nrftLabel)}`} big={large} />
         <KpiTile title="%RFT WH" value={fmtPct(x?.rftWhPct)} sub={`Rework Load ${fmtNum(x?.nrftWh)}`} big={large} />
       </div>
     );
   };
-  const chartSub = 'เส้นประ = เป้าหมาย (ตั้งแยกกลุ่มได้ที่ “ตั้งค่า” ท้ายหน้า · ค่าเริ่มต้น = ชีต Target ของปี)';
+  const chartSub = 'เส้นประแดง = เป้าหมายของปี (ชีต Target)';
   const shiftCard = (key: string, title?: string) => <ShiftSplit data={rep.nrftByShift?.[key]} period={period} title={title} />;
   if (page.kind === 'pkg') {
-    const s = page.scope!;
-    return (
-      <div className="space-y-4">
-        {cards(s, s)}
-        <div className="grid gap-4 xl:grid-cols-3">
-          <Card className="xl:col-span-2" title={`%RFT-${s} ${each} · PF1 / PF2 / รวม`} sub={chartSub}>
-            <RateChart height={h} target={refs([s])} series={[{ name: 'รวม', points: m(s), field: fld }, { name: 'PF1', points: m(`PF1|${s}`), field: fld }, { name: 'PF2', points: m(`PF2|${s}`), field: fld }]} />
-          </Card>
-          <ParetoList title={`ปัญหา NRFT ของ PD · ${s} (${period})`} rows={(rep.problemsPd[s] ?? []).slice(0, large ? 8 : 12)} />
-        </div>
-        {!large && shiftCard(s, `NRFT ${s} แยกตามกะ`)}
-      </div>
-    );
+    return <PkgPage s={page.scope!} rep={rep} view={view} series={series} large={large} metric={metric} cards={cards(page.scope!, page.scope)} target={target} each={each} period={period} per={per} />;
   }
   if (page.kind === 'plants') {
     return (
       <div className="space-y-4">
         <div className="grid gap-4 xl:grid-cols-2">{['PF1', 'PF2'].map((p) => <div key={p} className="space-y-1"><div className="text-sm font-semibold">{p}</div>{cards(p, p)}</div>)}</div>
         <Card title={`PF1 เทียบ PF2 · %RFT${metric === 'pd' ? ' (PD)' : ''} ${each}`} sub={chartSub}>
-          <RateChart height={h} target={refs(['PF1', 'PF2'])} series={[{ name: 'PF1', points: m('PF1'), field: fld }, { name: 'PF2', points: m('PF2'), field: fld }]} />
+          <RateChart height={h} target={target} labels="all" series={[{ name: 'PF1', points: m('PF1'), field: fld }, { name: 'PF2', points: m('PF2'), field: fld }]} />
         </Card>
         {!large && <div className="grid gap-4 md:grid-cols-2">{['PF1', 'PF2'].map((p) => <div key={p}>{shiftCard(p, `NRFT ${p} แยกตามกะ`)}</div>)}</div>}
-        <div className="grid gap-4 md:grid-cols-2"><ParetoList title={`ปัญหา PF1 (${period})`} rows={(rep.problemsPd.PF1 ?? []).slice(0, 10)} /><ParetoList title={`ปัญหา PF2 (${period})`} rows={(rep.problemsPd.PF2 ?? []).slice(0, 10)} /></div>
+        <div className="grid gap-4 md:grid-cols-2">{['PF1', 'PF2'].map((p) => <ParetoPanel key={p} title={`ปัญหา ${p} (${period})`} rows={rep.problemsPd[p] ?? []} source="pd" period={per} plant={p} periodLabel={period} limit={10} />)}</div>
       </div>
     );
   }
@@ -161,7 +142,7 @@ function PageBody({ page, rep, view, series, large, metric }: { page: PageDef; r
       <div className="space-y-4">
         {cards('all')}
         <div className="grid gap-4 md:grid-cols-2">
-          <ParetoList title={`ปัญหาที่ WH (Load) · ${period}`} rows={(rep.problemsWh.all ?? []).slice(0, 12)} />
+          <ParetoPanel title={`ปัญหาที่ WH (Load) · ${period}`} rows={rep.problemsWh.all ?? []} source="load" period={per} periodLabel={period} limit={12} />
           <Card title={`Rework Load ${each} (ชิ้น)`}>
             {!pts.length ? <div className="text-sm text-muted">ไม่มีข้อมูลในช่วงนี้</div> : (
               <ul className="space-y-1.5 text-sm">{pts.map((p) => (
@@ -181,9 +162,10 @@ function PageBody({ page, rep, view, series, large, metric }: { page: PageDef; r
     return (
       <div className="space-y-4">
         {cards('all')}
-        <Card title={`%RFT WH ${each}`} sub="= 1 − Rework Load / ยอดผลิต">
-          <RateChart height={h} target={refs(['WH'])} series={[{ name: 'ITC-SK', points: m('all'), field: 'rftWhPct' }, { name: 'PF1', points: m('PF1'), field: 'rftWhPct' }, { name: 'PF2', points: m('PF2'), field: 'rftWhPct' }]} />
+        <Card title={`%RFT WH ${each}`} sub="= 1 − Rework Load / ยอดผลิต · ตัวเลขบนกราฟ = %RFT WH ของ ITC-SK แต่ละช่วง">
+          <RateChart height={h} target={target} labels="first" series={[{ name: 'ITC-SK', points: m('all'), field: 'rftWhPct' }, { name: 'PF1', points: m('PF1'), field: 'rftWhPct' }, { name: 'PF2', points: m('PF2'), field: 'rftWhPct' }]} />
         </Card>
+        {!large && <WarehouseTables view={view} year={rep.year} month={view === 'd' ? rep.month : null} day={view === 'd' ? day : null} />}
       </div>
     );
   }
@@ -191,14 +173,18 @@ function PageBody({ page, rep, view, series, large, metric }: { page: PageDef; r
   return (
     <div className="space-y-4">
       {cards('all', 'ITC-SK')}
-      {!large && <ProblemsTable />}
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Card title={`%RFT${metric === 'pd' ? ' (PD)' : ''} ITC-SK ${each}`} sub={chartSub}><RateChart height={h} target={refs(['all'])} series={[{ name: 'ITC-SK', points: m('all'), field: fld }]} /></Card>
+      <Card title={`%RFT${metric === 'pd' ? ' (PD)' : ''} ITC-SK ${each}`} sub={chartSub}><RateChart height={h} target={target} series={[{ name: 'ITC-SK', points: m('all'), field: fld }]} /></Card>
+      {!large && <ProblemsTable day={whenDay} />}
+      <div className="grid gap-4 lg:grid-cols-2">
         {shiftCard('all')}
+        <PkgSplit rep={rep} period={period} />
       </div>
-      <PkgCompare rep={rep} series={m} targetOf={targetOf} field={fld} each={each} period={period} height={h} />
-      {!large && <Card pad={false} title={`ตัวเลข${each}`} sub="ITC-SK ทั้งหมด"><BucketTable points={m('all')} view={view} target={targetOf('all')} metric={metric} /></Card>}
-      <div className="grid gap-4 md:grid-cols-2"><ParetoList title={`ปัญหา PD (${period})`} rows={(rep.problemsPd.all ?? []).slice(0, large ? 8 : 12)} /><ParetoList title={`ปัญหา WH (${period})`} rows={(rep.problemsWh.all ?? []).slice(0, large ? 8 : 12)} /></div>
+      <PkgCompare rep={rep} series={m} targetOf={() => target} field={fld} each={each} period={period} height={h} />
+      <div className="grid gap-4 xl:grid-cols-2">
+        <ParetoPanel title={`ปัญหา PD (${period})`} rows={rep.problemsPd.all ?? []} source="pd" period={per} periodLabel={period} limit={large ? 8 : 12} />
+        <ParetoPanel title={`ปัญหา WH (${period})`} rows={rep.problemsWh.all ?? []} source="load" period={per} periodLabel={period} limit={large ? 8 : 12} />
+      </div>
+      {!large && <Card pad={false} title={`ตัวเลข${each}`} sub="ITC-SK ทั้งหมด"><BucketTable points={m('all')} view={view} target={target} metric={metric} day={day} /></Card>}
     </div>
   );
 }
@@ -212,10 +198,11 @@ export default function RftReportPage() {
   // old links (?m=3 without v) meant one month = the daily view
   const view: View = vParam === 'y' || vParam === 'm' || vParam === 'd' ? vParam : monthParam && monthParam !== '0' ? 'd' : 'm';
   const month = view === 'd' ? (monthParam && monthParam !== '0' ? Number(monthParam) : now.getMonth() + 1) : null;
+  const ddParam = Number(sp.get('dd')) || null;
+  const day = view === 'd' && month && ddParam && ddParam <= new Date(year, month, 0).getDate() ? ddParam : null;
   const source = (sp.get('src') === 'daily' ? 'daily' : 'sap') as ProdSource;
   const present = sp.get('present') === '1';
   const metric: Metric = sp.get('mt') === 'pd' ? 'pd' : 'total';
-  const isAdmin = useIsAtLeast('admin');
   const [exportOpen, setExportOpen] = useState(false);
   const [showUncounted, setShowUncounted] = useState(false);
   const [pageKey, setPageKey] = useState(PAGES[0].key);
@@ -235,7 +222,7 @@ export default function RftReportPage() {
   useEffect(() => {
     let live = true;
     setLoading(true); setErr(null);
-    reportApi.report(year, month, source).then((r) => {
+    reportApi.report(year, month, source, day).then((r) => {
       if (!live) return;
       setRep(r);
       const last = r.latestMonth?.[source] ?? null;
@@ -247,7 +234,7 @@ export default function RftReportPage() {
     reportApi.sources(year).then((r) => live && setSrcs(r)).catch(() => undefined);
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [year, month, source, retry]);
+  }, [year, month, day, source, retry]);
 
   // "รายปี": the totals of the two years before (a year without data is just empty)
   useEffect(() => {
@@ -285,7 +272,7 @@ export default function RftReportPage() {
   const years = [year - 2, year - 1, year, year + 1].filter((y) => y >= 2024);
   const sourceNote = source === 'sap' ? 'ยอดผลิตจาก Quantity SAP (Posting Date)' : 'ยอดผลิตจากไฟล์ยอดผลิตรายวัน PF1/PF2 (รับเข้าสโตร์)';
   const have = srcs?.counts[source === 'sap' ? 'sap' : 'daily'];
-  const period = periodText(view, year, month);
+  const period = periodText(view, year, month, day);
   const hint = VIEWS.find((x) => x.key === view)?.hint;
 
   const openPresent = () => { const n = new URLSearchParams(sp); n.set('present', '1'); setSp(n); void document.documentElement.requestFullscreen?.().catch(() => undefined); };
@@ -293,9 +280,8 @@ export default function RftReportPage() {
 
   const controls = (
     <div className="flex flex-wrap items-end gap-2">
-      <Segmented value={view} options={VIEWS} onChange={(v) => { setMovedFrom(null); setMany({ v, ...(v === 'd' ? {} : { m: null }) }); }} />
-      <label className="text-xs text-muted">ปี<Select value={year} onChange={(e) => set('y', e.target.value)} className="mt-0.5 block text-base">{years.map((y) => <option key={y} value={y}>{y}</option>)}</Select></label>
-      {view === 'd' && <label className="text-xs text-muted">เดือน<Select value={month ?? 1} onChange={(e) => { setMovedFrom(null); set('m', e.target.value); }} className="mt-0.5 block text-base">{MONTHS.map((n, i) => <option key={n} value={i + 1}>{n}</option>)}</Select></label>}
+      <PeriodSelect years={years} year={year} month={month} day={day} view={view}
+        onChange={(n) => { setMovedFrom(null); setMany({ v: n.view, y: String(n.year), m: n.month ? String(n.month) : null, dd: n.day ? String(n.day) : null }); }} />
       <label className="text-xs text-muted">ยอดผลิตจาก<Select value={source} onChange={(e) => set('src', e.target.value)} className="mt-0.5 block text-base"><option value="sap">SAP Quantity</option><option value="daily">ไฟล์ยอดผลิตรายวัน</option></Select></label>
       <label className="text-xs text-muted">%RFT วัดจาก<Select value={metric} onChange={(e) => set('mt', e.target.value)} title={METRICS.find((x) => x.key === metric)?.hint} className="mt-0.5 block text-base">{METRICS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select></label>
       <Button variant="secondary" onClick={openPresent}><Maximize2 className="h-4 w-4" />Present</Button>
@@ -329,8 +315,8 @@ export default function RftReportPage() {
   );
 
   const body = (large?: boolean) => page.kind === 'lines'
-    ? <RftLinesView key={`${view}-${year}-${month}`} year={year} month={month} view={view} present={large} />
-    : failed ? failed : !rep ? waiting : <PageBody page={page} rep={rep} view={view} series={series} large={large} metric={metric} />;
+    ? <RftLinesView key={`${view}-${year}-${month}`} year={year} month={month} day={day} view={view} present={large} />
+    : failed ? failed : !rep ? waiting : <PageBody page={page} rep={rep} view={view} series={series} large={large} metric={metric} day={day} whenDay={day && month ? `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}` : null} />;
 
   if (present) {
     const idx = slides.findIndex((p) => p.key === page.key);
@@ -360,7 +346,7 @@ export default function RftReportPage() {
         <PageHeader title="RFT Report ITC-SK" subtitle="%RFT = 1 − (NRFT PD + NRFT ปิดฉลาก) / ยอดผลิต" />
         <div className="space-y-2 rounded-2xl border border-line bg-surface p-3 shadow-sm">
           {controls}
-          <div className="text-xs text-muted">กำลังดู <b className="text-ink">{period}</b>{hint && ` · ${hint}`}{loading && rep && ' · กำลังโหลด…'}</div>
+          <div className="text-xs text-muted">กำลังดู <b className="text-ink">{period}</b>{hint && ` · ${hint}`}{day && ' · ตัวเลขการ์ด/สัดส่วนเป็นของวันที่เลือก กราฟรายวันยังแสดงทั้งเดือน'}{loading && rep && ' · กำลังโหลด…'}</div>
         </div>
         <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
           {PAGES.map((p) => <button key={p.key} type="button" onClick={() => setPageKey(p.key)} className={cn('shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors', p.key === pageKey ? 'border-primary bg-primary text-white shadow-sm' : 'border-line bg-surface text-ink/80 hover:bg-ink/5')}>{pageTitle(p)}</button>)}
@@ -369,13 +355,6 @@ export default function RftReportPage() {
         {status}
         {showUncounted && rep && <UncountedPanel items={rep.uncountedItems ?? []} total={uncountedTotal} />}
         {loading && !rep && page.kind !== 'lines' ? waiting : body()}
-        <details className="group rounded-2xl border border-line bg-surface shadow-sm">
-          <summary className="flex cursor-pointer select-none items-center gap-2 px-4 py-3 text-[15px] font-semibold">ตั้งค่า · เป้าหมายแยกกลุ่ม{isAdmin && ' และแจ้งเตือน LINE'}</summary>
-          <div className="space-y-5 border-t border-line/70 p-4">
-            <GroupTargetsEditor current={rep?.groupTargets ?? {}} yearTarget={rep?.targets[String(year)] ?? DEFAULT_TARGET} onSaved={(t) => setRep((r) => (r ? { ...r, groupTargets: t } : r))} />
-            {isAdmin && <div className="border-t border-line/70 pt-4"><div className="mb-2 text-sm font-semibold">แจ้งเตือน %RFT ทาง LINE</div><AlertSettings /></div>}
-          </div>
-        </details>
         <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} year={year} defaultMonth={month ?? rep?.latestMonth?.sap ?? now.getMonth() + 1} />
       </div>
     </Page>

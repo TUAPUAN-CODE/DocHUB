@@ -158,7 +158,7 @@ export function pareto(rows: DetailRow[], f: LineFilter, group: ParetoGroup): Pa
 }
 
 /** NRFT and production of a period grouped by any key of the events (shift, shift + PKG …) — the tables of the monthly slides (Summary RFT, Warehouse) */
-export function groupNumbers(ev: ReturnType<typeof lineEvents>, f: { from: string; to: string; plant?: string | null; pkg?: string | null }, keyOf: (e: { shift: string | null; pkg: string | null; plant: string | null }) => string): Map<string, LineNumbers> {
+export function groupNumbers(ev: ReturnType<typeof lineEvents>, f: { from: string; to: string; plant?: string | null; pkg?: string | null }, keyOf: (e: { date: string; shift: string | null; pkg: string | null; plant: string | null }) => string): Map<string, LineNumbers> {
   type Acc = { p: number; pd: number; lb: number; wh: number };
   const m = new Map<string, Acc>();
   const add = (e: Ev, field: keyof Acc) => {

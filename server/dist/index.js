@@ -178,7 +178,6 @@ const server = http_1.default.createServer(app);
     // jobs that must run on ONE server: whoever holds the lease runs them, another server takes over if it stops (see services/leader.ts)
     (0, leader_1.leaderTask)('trash-purge', () => { void (0, purge_1.purgeExpiredTrash)(); const t = setInterval(() => void (0, purge_1.purgeExpiredTrash)(), 6 * 3600_000); return () => clearInterval(t); });
     (0, leader_1.leaderTask)('line-alerts', module_29.startLineWorker);
-    (0, leader_1.leaderTask)('rft-alert', module_18.default.startAlert);
     // DelayHUB → รายงาน Delay F3PFPF67: connector from .env (DELAYHUB_URL / DELAYHUB_EXPORT_KEY), before the scheduler starts
     // … and DelayHUB's cold-room QC Check records → "Delay Cold Storage"
     (0, leader_1.leaderTask)('connectors', () => { void (0, module_22.ensureColdDelayConnector)().catch((e) => logger_1.logger.warn(`DelayHUB cold connector: ${e.message}`)); void (0, module_22.ensureDelayConnector)().then((id) => { if (id)
