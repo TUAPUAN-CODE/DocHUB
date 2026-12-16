@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.NO_LINE = void 0;
+exports.sumNumbers = exports.NO_LINE = void 0;
 exports.lineName = lineName;
 exports.whLineName = whLineName;
 exports.whLineOf = whLineOf;
@@ -8,6 +8,7 @@ exports.lineEvents = lineEvents;
 exports.buildLineReport = buildLineReport;
 exports.detailRows = detailRows;
 exports.pareto = pareto;
+exports.groupNumbers = groupNumbers;
 const batchCode_1 = require("./batchCode");
 /**
  * %RFT per production line (the Power BI report has it by plant / container type only, because SAP has no line name):
@@ -186,4 +187,27 @@ function pareto(rows, f, group) {
     let run = 0;
     return list.map((x) => { run += x.qty; return { ...x, share: sum ? x.qty / sum : 0, cum: sum ? run / sum : 0 }; });
 }
+/** NRFT and production of a period grouped by any key of the events (shift, shift + PKG …) — the tables of the monthly slides (Summary RFT, Warehouse) */
+function groupNumbers(ev, f, keyOf) {
+    const m = new Map();
+    const add = (e, field) => {
+        if (e.date < f.from || e.date > f.to || (f.plant && e.plant !== f.plant) || (f.pkg && e.pkg !== f.pkg))
+            return;
+        const k = keyOf(e);
+        const a = m.get(k) ?? { p: 0, pd: 0, lb: 0, wh: 0 };
+        a[field] += e.qty;
+        m.set(k, a);
+    };
+    for (const e of ev.prod)
+        add(e, 'p');
+    for (const e of ev.pd)
+        add(e, 'pd');
+    for (const e of ev.label)
+        add(e, 'lb');
+    for (const e of ev.load)
+        add(e, 'wh');
+    return new Map([...m].map(([k, a]) => [k, numbers(a.p, a.pd, a.lb, a.wh)]));
+}
+const sumNumbers = (xs) => numbers(xs.reduce((a, x) => a + x.production, 0), xs.reduce((a, x) => a + x.nrftPd, 0), xs.reduce((a, x) => a + x.nrftLabel, 0), xs.reduce((a, x) => a + x.nrftWh, 0));
+exports.sumNumbers = sumNumbers;
 //# sourceMappingURL=lineReport.js.map

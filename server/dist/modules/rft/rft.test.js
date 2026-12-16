@@ -218,4 +218,28 @@ const cellValue_1 = require("../../shared/cellValue");
     strict_1.default.equal((0, cellValue_1.crossRuleError)(rules[0], 100, null), null);
     strict_1.default.match((0, cellValue_1.crossRuleError)(rules[0], 200, 100), /ต้องไม่เกิน/);
 });
+const lineReport_1 = require("./lineReport");
+(0, node_test_1.default)('groupNumbers: NRFT and production by shift, blank shift kept apart, period + plant respected', () => {
+    const ev = {
+        prod: [
+            { date: '2026-11-02', line: 'Can A', plant: 'PF1', pkg: 'Can', shift: 'DS', qty: 1000 },
+            { date: '2026-11-02', line: 'Can A', plant: 'PF1', pkg: 'Can', shift: 'NS', qty: 500 },
+            { date: '2026-11-03', line: 'Cup1', plant: 'PF2', pkg: 'Cup', shift: null, qty: 200 },
+            { date: '2026-12-01', line: 'Can A', plant: 'PF1', pkg: 'Can', shift: 'DS', qty: 9999 },
+        ],
+        pd: [{ date: '2026-11-02', line: 'Can A', plant: 'PF1', pkg: 'Can', shift: 'DS', qty: 10 }],
+        label: [{ date: '2026-11-02', line: 'Can A', plant: 'PF1', pkg: 'Can', shift: 'DS', qty: 5 }],
+        load: [{ date: '2026-11-03', line: 'Cup1', plant: 'PF2', pkg: 'Cup', shift: null, qty: 4 }],
+        unmapped: [],
+    };
+    const all = (0, lineReport_1.groupNumbers)(ev, { from: '2026-11-01', to: '2026-11-31' }, (e) => e.shift ?? '');
+    strict_1.default.equal(all.get('DS').production, 1000);
+    strict_1.default.equal(all.get('DS').nrftTotal, 15);
+    strict_1.default.equal(all.get('DS').rftPct, 1 - 15 / 1000);
+    strict_1.default.equal(all.get('NS').nrftTotal, 0);
+    strict_1.default.equal(all.get('').nrftWh, 4);
+    strict_1.default.equal((0, lineReport_1.sumNumbers)([...all.values()]).production, 1700);
+    const pf1 = (0, lineReport_1.groupNumbers)(ev, { from: '2026-11-01', to: '2026-11-31', plant: 'PF1' }, (e) => `${e.shift ?? ''}|${e.pkg}`);
+    strict_1.default.deepEqual([...pf1.keys()].sort(), ['DS|Can', 'NS|Can']);
+});
 //# sourceMappingURL=rft.test.js.map

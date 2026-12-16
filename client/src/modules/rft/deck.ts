@@ -1,0 +1,114 @@
+import type { ExportData, Point, ScopeTable, ShiftNumbers } from './api';
+
+/**
+ * The monthly RFT deck (like "RFT_November_2026.pptx"): a cover, the %RFT trend of ITC-SK and of every container type, the Warehouse trend,
+ * the Summary RFT tables (total / PF1 / PF2 by shift) and the Warehouse tables. Plain data here; modules/rft/exportPptx.ts and exportPdf.ts draw it.
+ */
+export interface CoverSlide { kind: 'cover'; lines: string[] }
+export interface TrendSlide { kind: 'trend'; title: string; subtitle?: string; legend: string; targetLegend: string; labels: string[]; values: (number | null)[]; target: number | null; kpi?: { rft: string; nrft: string } }
+export interface DeckTable { title: string; head: string[]; rows: string[][]; total?: string[] }
+export interface TablesSlide { kind: 'tables'; title: string; tables: DeckTable[] }
+export type Slide = CoverSlide | TrendSlide | TablesSlide;
+
+export const MONTH_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const MONTH_EN_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+export interface DeckInput {
+  year: number; month: number;
+  monthly: Record<string, Point[]>;
+  target: number; groupTargets?: Record<string, number>;
+  tables: ExportData;
+}
+
+const pct = (v: number | null | undefined, d = 2) => (v === null || v === undefined || !Number.isFinite(v) ? '–' : `${(v * 100).toFixed(d)}%`);
+const int = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) || v === 0 ? '' : Math.round(v).toLocaleString('en-US'));
+const nrft = (v: number | null) => (v === null ? null : 1 - v);
+const shiftName = (s: string) => s || '-';
+
+/** one value per month up to `month`; a month without production stays empty */
+export function trendValues(points: Point[] | undefined, year: number, month: number, field: 'rftPct' | 'rftWhPct' = 'rftPct'): (number | null)[] {
+  const byMonth = new Map((points ?? []).map((p) => [Number(p.bucket.slice(5, 7)), p]));
+  return Array.from({ length: month }, (_, i) => {
+    const p = byMonth.get(i + 1);
+    const v = p && p.production > 0 ? p[field] : null;
+    return v === null || v === undefined ? null : +(v * 100).toFixed(2);
+  });
+}
+
+const summaryHead = (withPlant: boolean) => ['Month', ...(withPlant ? ['Plant'] : []), 'Shift', '%NRFT (PD) (ITC-SK)', '%RFT (PD)', '%NRFT (PD+WH)', '%RFT (PD+WH)', 'S-NRFT PD', 'S-NRFT Labelling', 'S-Total NRFT', 'S-PD Quantity'];
+function summaryTable(title: string, t: ScopeTable, month: string, plant: string | null): DeckTable {
+  const cells = (x: Omit<ShiftNumbers, 'shift'>) => [pct(x.production > 0 ? x.nrftPd / x.production : null), pct(x.rftPdPct), pct(nrft(x.rftPct)), pct(x.rftPct), int(x.nrftPd), int(x.nrftLabel), int(x.nrftTotal), int(x.production)];
+  return {
+    title, head: summaryHead(!!plant),
+    rows: t.rows.map((r) => [month, ...(plant ? [plant] : []), shiftName(r.shift), ...cells(r)]),
+    total: ['Total', ...(plant ? [''] : []), '', ...cells(t.total)],
+  };
+}
+
+export function buildDeck(d: DeckInput): Slide[] {
+  const full = MONTH_EN_FULL[d.month - 1];
+  const mon = MONTH_EN[d.month - 1];
+  const labels = MONTH_EN.slice(0, d.month);
+  const title = `RFT ITC-SK ${full} ${d.year}`;
+  const gt = d.groupTargets ?? {};
+  const slides: Slide[] = [{ kind: 'cover', lines: ['Right First Time(RFT)', 'ITC-SK', `${full} ${d.year}`] }];
+  const trend = (t: string, sub: string | undefined, key: string, target: number | null, field: 'rftPct' | 'rftWhPct' = 'rftPct', legend = '%RFT (PD+PD to WH)', targetLegend = 'Target of PD Line'): TrendSlide => ({
+    kind: 'trend', title: t, subtitle: sub, legend, targetLegend, labels, values: trendValues(d.monthly[key], d.year, d.month, field), target,
+  });
+  slides.push(trend(title, undefined, 'all', gt.all ?? d.target));
+  for (const k of ['Can', 'Cup', 'Pouch', 'Spout', 'Sachet']) slides.push(trend(title, `${k} Products`, k, gt[k] ?? d.target));
+  slides.push(trend(title, 'Warehouse', 'all', gt.WH ?? d.target, 'rftWhPct', '%RFT WH New', 'Target of WH'));
+  const t = d.tables;
+  slides.push({ kind: 'tables', title: `${title} PF1-PF2`, tables: [summaryTable('Summary RFT ITC-SK (Total)', t.total, mon, null), summaryTable('Summary RFT ITC-SK (PF1)', t.PF1, mon, 'PF1'), summaryTable('Summary RFT ITC-SK (PF2)', t.PF2, mon, 'PF2')] });
+  const whCells = (x: { rftWhPct: number | null; nrftWh: number; production: number }) => [pct(x.rftWhPct), pct(nrft(x.rftWhPct)), int(x.nrftWh), int(x.production)];
+  const w = t.warehouse;
+  slides.push({
+    kind: 'tables', title: `${title} Warehouse`, tables: [
+      { title: 'Warehouse by shift', head: ['Month', 'Shift', '%RFT', '%NRFT', 'Sum NRFT WH', 'Sum PD Quantity'], rows: w.byShift.rows.map((r) => [mon, shiftName(r.shift), ...whCells(r)]), total: ['Total', '', ...whCells(w.total)] },
+      { title: 'Warehouse by shift and PKG', head: ['Month', 'Shift', 'PKG', '%RFT', '%NRFT', 'Sum NRFT WH', 'Sum PD Quantity'], rows: w.byShiftPkg.map((r) => [mon, shiftName(r.shift), r.pkg || '-', ...whCells(r)]), total: ['Total', '', '', ...whCells(w.total)] },
+    ],
+  });
+  return slides;
+}
+
+/** value axis of a trend: a little room under the lowest point (or the target) and above the highest, never over 105 % */
+export function axisRange(values: (number | null)[], target: number | null): { min: number; max: number } {
+  const v = values.filter((x): x is number => x !== null);
+  const all = [...v, ...(target !== null ? [target * 100] : [])];
+  if (!all.length) return { min: 90, max: 101 };
+  return { min: Math.max(0, Math.floor(Math.min(...all) - 2)), max: Math.min(105, Math.ceil(Math.max(...all)) + 1.5) };
+}
+
+/**
+ * Slides of tables hold `cap` rows (a table costs its rows + title + header + total): small tables share a slide, a long one fills what
+ * is left of the slide and continues on the next slides with the same header.
+ */
+export function paginate(slides: Slide[], cap = 19): Slide[] {
+  const out: Slide[] = [];
+  for (const sl of slides) {
+    if (sl.kind !== 'tables') { out.push(sl); continue; }
+    let group: DeckTable[] = [];
+    let used = 0;
+    const flush = () => { if (group.length) out.push({ ...sl, tables: group }); group = []; used = 0; };
+    for (const t of sl.tables) {
+      let rows = t.rows;
+      const parts: { rows: string[][] }[] = [];
+      if (used + rows.length + 3 <= cap) parts.push({ rows });
+      else {
+        // fill what is left of this slide (at least 3 rows), then full slides
+        let room = cap - used - 3;
+        if (room < 3) { flush(); room = cap - 3; }
+        while (rows.length > room) { parts.push({ rows: rows.slice(0, room) }); rows = rows.slice(room); room = cap - 3; }
+        parts.push({ rows });
+      }
+      parts.forEach((part, i) => {
+        const last = i === parts.length - 1;
+        if (i > 0) flush();
+        group.push({ ...t, title: parts.length > 1 ? `${t.title} (${i + 1}/${parts.length})` : t.title, rows: part.rows, total: last ? t.total : undefined });
+        used += part.rows.length + 2 + (last && t.total ? 1 : 0);
+      });
+    }
+    flush();
+  }
+  return out;
+}
