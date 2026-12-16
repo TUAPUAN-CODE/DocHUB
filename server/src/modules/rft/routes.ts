@@ -12,7 +12,7 @@ import { audit } from '../../shared/audit';
 import { msAuthorizeUrl, msConfigured } from '../connectors/source';
 import { requirePage } from '../pageAccess/service';
 import { DATA_SHEETS, findSheets, SAP_RAW_DEF, sheetAsRows, sheetObjects } from './data';
-import { deriveFromBatch, fillPlants, fillPlantsByMaterial, withoutKnown } from './sapRawPlan';
+import { deriveFromBatch, fillPlants, fillPlantsByLine, fillPlantsByMaterial, withoutKnown } from './sapRawPlan';
 import { checkDailyFile, planFile, PlanItem, saveReport, unknownKind } from './importPlan';
 import { parseDaily } from './daily';
 import { checkFile, checkSheets, coverage, FileReport, SourceKind } from './diagnose';
@@ -179,11 +179,11 @@ async function loadInputs(year: number): Promise<Inputs> {
   const label = (await read('label')).flatMap((r) => (r.length > 1 ? parseIrWhRows(r) : []));
   const load = (await read('load')).flatMap((r) => (r.length > 1 ? parseIrWhRows(r) : []));
   const sapMain = (await read('sap')).flatMap((r) => (r.length > 1 ? parseSapRows(r) : []));
-  // the folder "SAP Raw": the SAP export as it is — line / shift from the batch code, plant from the sheet "SAP Line"; a row that "SAP Quantity" has too is counted once
+  // the folder "SAP Raw": the SAP export as it is — line / shift from the batch code, plant from the history of PKG + line code (then "SAP Line", then the product); a row that "SAP Quantity" has too is counted once
   const rawFound = await findSheets(SAP_RAW_DEF, year, NOLOCK);
   sheets += rawFound.length;
   const rawRows = (await inBatches(rawFound, 4, (f) => sheetAsRows(f.sheetId, NOLOCK))).flatMap((r) => (r.length > 1 ? parseSapRows(r).map(deriveFromBatch) : []));
-  const sap = rawRows.length ? [...sapMain, ...withoutKnown(fillPlantsByMaterial(fillPlants(rawRows, await sapLineMap()), sapMain), sapMain)] : sapMain;
+  const sap = rawRows.length ? [...sapMain, ...withoutKnown(fillPlantsByMaterial(fillPlants(fillPlantsByLine(rawRows, sapMain), await sapLineMap()), sapMain), sapMain)] : sapMain;
   const daily = (await read('daily')).flatMap((r) => objs(r).map((o, i) => ({
     row: i + 1, date: o['วันที่'] ? String(o['วันที่']).slice(0, 10) : null, shift: o['กะ'] ? String(o['กะ']) : null, sheet: String(o['ชีตต้นทาง'] ?? ''), lineRaw: String(o['ไลน์'] ?? ''),
     code: null, description: null, order: null, received: typeof o['รับเข้าสโตร์'] === 'number' ? (o['รับเข้าสโตร์'] as number) : null, toWarehouse: null,

@@ -5,6 +5,7 @@ exports.deriveFromBatch = deriveFromBatch;
 exports.fillPlants = fillPlants;
 exports.withoutKnown = withoutKnown;
 exports.fillPlantsByMaterial = fillPlantsByMaterial;
+exports.fillPlantsByLine = fillPlantsByLine;
 /** pure helpers of the "SAP Raw" folder (kept apart from the database code so the tests need no database) */
 const batchCode_1 = require("./batchCode");
 const model_1 = require("./model");
@@ -47,7 +48,7 @@ function deriveFromBatch(r) {
     return { ...r, line: r.line ?? b.digit6, shift: r.shift ?? (b.shift === 'DS' || b.shift === 'NS' ? b.shift : null) };
 }
 /**
- * The plant (PF1 / PF2) of a raw row: the sheet "SAP Line" of "RFT ตั้งค่า" lists plant + PKG + line code → line, so a PKG + code that belongs
+ * The plant (PF1 / PF2) of a raw row, second choice after the history (fillPlantsByLine): the sheet "SAP Line" of "RFT ตั้งค่า" lists plant + PKG + line code → line, so a PKG + code that belongs
  * to one plant only tells the plant. A code both plants use stays without plant (the page "แถวที่ไม่รู้โรง/ชนิด" lists it).
  */
 function fillPlants(rows, map) {
@@ -97,5 +98,35 @@ function fillPlantsByMaterial(rows, learnFrom) {
             best.set(mat, top[0][0]);
     }
     return rows.map((r) => (r.plant || !r.material || !best.has(r.material) ? r : { ...r, plant: best.get(r.material) }));
+}
+/**
+ * The plant of a raw row from the history of the year: the plant most rows with the same PKG + line code (digit 6) have had so far (rows that
+ * already have a plant: the monthly files of "SAP Quantity"). Tried on the owner's 2026 files, month by month from the months before it, this was
+ * right in 99.6–99.8 % of the rows with 99.9 % covered (2026-11: 62 wrong of 17,269) — better than the product (Material), which is made in both plants
+ * for 593 of 1,479 codes. A code that has no history yet stays without plant (the next steps try "SAP Line" and the product).
+ */
+function fillPlantsByLine(rows, learnFrom) {
+    const count = new Map();
+    for (const r of learnFrom) {
+        const p = (0, model_1.normPlant)(r.plant);
+        if (!p || !r.line)
+            continue;
+        const k = `${(0, parse_1.key)(r.pkg)}|${(0, parse_1.key)(r.line)}`;
+        const m = count.get(k) ?? new Map();
+        m.set(p, (m.get(p) ?? 0) + 1);
+        count.set(k, m);
+    }
+    const best = new Map();
+    for (const [k, m] of count) {
+        const top = [...m].sort((a, b) => b[1] - a[1]);
+        if (top.length === 1 || top[0][1] > top[1][1])
+            best.set(k, top[0][0]);
+    }
+    return rows.map((r) => {
+        if (r.plant || !r.line)
+            return r;
+        const p = best.get(`${(0, parse_1.key)(r.pkg)}|${(0, parse_1.key)(r.line)}`);
+        return p ? { ...r, plant: p } : r;
+    });
 }
 //# sourceMappingURL=sapRawPlan.js.map

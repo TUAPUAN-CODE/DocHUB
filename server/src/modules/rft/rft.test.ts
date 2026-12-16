@@ -278,7 +278,7 @@ test('import: a repeated row is skipped, the new rows after it are still taken (
   assert.deepEqual(fresh.map((r) => r['Material Document']), ['3', '4']);
 });
 
-import { deriveFromBatch, fillPlants, fillPlantsByMaterial, withoutKnown, SAP_RAW_COLS } from './sapRawPlan';
+import { deriveFromBatch, fillPlants, fillPlantsByLine, fillPlantsByMaterial, withoutKnown, SAP_RAW_COLS } from './sapRawPlan';
 import type { SapRow } from './parse';
 const sapRow = (o: Partial<SapRow>): SapRow => ({ row: 1, postingDate: '2026-11-02', entryDate: null, movementType: 101, materialDoc: '1', order: null, material: 'M1', description: null, batch: null,
   quantity: 100, unit: 'BAG', storageLocation: null, line: null, shift: null, plant: null, pkg: 'Pouch', ...o });
@@ -308,4 +308,14 @@ test('SAP Raw: a row that SAP Quantity already has is counted once; the raw shee
   assert.equal(SAP_RAW_COLS.length, 20);
   assert.equal(SAP_RAW_COLS[0].name, 'Posting Date');
   assert.equal(SAP_RAW_COLS[19].name, 'Text');
+});
+
+test('SAP Raw: plant from the history of PKG + line code (majority), a tie or an unseen code stays open', () => {
+  const hist = [
+    ...Array.from({ length: 9 }, () => sapRow({ pkg: 'Pouch', line: '9_', plant: 'PF1' })), sapRow({ pkg: 'Pouch', line: '9_', plant: 'PF2' }),
+    sapRow({ pkg: 'Pouch', line: 'E_', plant: 'PF1' }), sapRow({ pkg: 'Pouch', line: 'E_', plant: 'PF2' }),
+    sapRow({ pkg: 'Cup', line: '9_', plant: 'PF2' }),
+  ];
+  const rows = [sapRow({ pkg: 'Pouch', line: '9_' }), sapRow({ pkg: 'Cup', line: '9_' }), sapRow({ pkg: 'Pouch', line: 'E_' }), sapRow({ pkg: 'Pouch', line: 'Z_' }), sapRow({ pkg: 'Pouch', line: '9_', plant: 'PF2' })];
+  assert.deepEqual(fillPlantsByLine(rows, hist).map((r) => r.plant), ['PF1', 'PF2', null, null, 'PF2']);   // the same code means another plant for another PKG; a typed plant stays
 });

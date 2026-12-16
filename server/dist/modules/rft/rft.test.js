@@ -335,4 +335,13 @@ const sapRow = (o) => ({ row: 1, postingDate: '2026-11-02', entryDate: null, mov
     strict_1.default.equal(sapRawPlan_1.SAP_RAW_COLS[0].name, 'Posting Date');
     strict_1.default.equal(sapRawPlan_1.SAP_RAW_COLS[19].name, 'Text');
 });
+(0, node_test_1.default)('SAP Raw: plant from the history of PKG + line code (majority), a tie or an unseen code stays open', () => {
+    const hist = [
+        ...Array.from({ length: 9 }, () => sapRow({ pkg: 'Pouch', line: '9_', plant: 'PF1' })), sapRow({ pkg: 'Pouch', line: '9_', plant: 'PF2' }),
+        sapRow({ pkg: 'Pouch', line: 'E_', plant: 'PF1' }), sapRow({ pkg: 'Pouch', line: 'E_', plant: 'PF2' }),
+        sapRow({ pkg: 'Cup', line: '9_', plant: 'PF2' }),
+    ];
+    const rows = [sapRow({ pkg: 'Pouch', line: '9_' }), sapRow({ pkg: 'Cup', line: '9_' }), sapRow({ pkg: 'Pouch', line: 'E_' }), sapRow({ pkg: 'Pouch', line: 'Z_' }), sapRow({ pkg: 'Pouch', line: '9_', plant: 'PF2' })];
+    strict_1.default.deepEqual((0, sapRawPlan_1.fillPlantsByLine)(rows, hist).map((r) => r.plant), ['PF1', 'PF2', null, null, 'PF2']); // the same code means another plant for another PKG; a typed plant stays
+});
 //# sourceMappingURL=rft.test.js.map
