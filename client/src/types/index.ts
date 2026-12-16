@@ -111,7 +111,10 @@ export interface SheetPrefs {
   query?: { sorts: SortSpec[]; filters: ColumnFilter[] };
 }
 export interface Row {
-  id: string; order: number; values: Record<string, CellValue>; meta: Record<string, { by: string; at: string }>;
+  /** stored place of the row: kept when it is deleted (so a restore puts it back), so new rows go after the deleted ones */
+  id: string; order: number;
+  /** the number shown: its place in the rows on screen (page, filter and sort included), 1, 2, 3 … like Excel */
+  no?: number; values: Record<string, CellValue>; meta: Record<string, { by: string; at: string }>;
   createdBy: string; createdAt: string; updatedBy: string | null; updatedAt: string; deletedAt?: string | null; deletedBy?: string | null;
 }
 export type UsersDict = Record<string, { name: string; avatarUrl: string | null }>;
