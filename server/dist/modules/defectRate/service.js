@@ -5,6 +5,7 @@ exports.lineOf = lineOf;
 exports.customerSheet = customerSheet;
 exports.sheetGroups = sheetGroups;
 exports.sumByDay = sumByDay;
+exports.spanOf = spanOf;
 exports.defectRate = defectRate;
 const db_1 = require("../../config/db");
 const http_1 = require("../../shared/http");
@@ -49,7 +50,6 @@ async function customerSheet(c) {
     return r ? { sheetId: String(r.sheet_id).toLowerCase(), fileId: String(r.file_id).toLowerCase() } : null;
 }
 const addDay = (s) => new Date(Date.parse(`${s}T00:00:00Z`) + 86_400_000);
-/** the rows of one customer's sheet, per (day, text of Line) — null: the sheet or one of its five columns is not there */
 async function sheetGroups(c, from, to) {
     const sheet = await customerSheet(c);
     if (!sheet)
@@ -79,7 +79,16 @@ async function sheetGroups(c, from, to) {
      WHERE r.sheet_id = @s AND r.is_deleted = 0 AND d.value_date >= @from AND d.value_date < @to
      GROUP BY CONVERT(varchar(10), d.value_date, 23),
               LTRIM(RTRIM(COALESCE(CAST(ln.value_text AS NVARCHAR(100)), CAST(ln.value_int AS NVARCHAR(30)), CAST(ln.value_float AS NVARCHAR(30)))))`, { s: db_1.T.uuid(sheetId), cd, cp, cl, co, cn, from: db_1.T.dt(new Date(`${from}T00:00:00Z`)), to: db_1.T.dt(addDay(to)) });
-    return { fileId, sheetId, groups: rows.map((x) => ({ day: String(x.day), line: x.line == null ? null : String(x.line), pd: Number(x.pd), lnw: Number(x.lnw), ovf: Number(x.ovf), n: Number(x.n) })) };
+    // the dates of every row of the sheet (whatever the period), per text of Line; future = rows dated after today (a typed year such as 2027)
+    const spans = await (0, db_1.q)(`SELECT LTRIM(RTRIM(COALESCE(CAST(ln.value_text AS NVARCHAR(100)), CAST(ln.value_int AS NVARCHAR(30)), CAST(ln.value_float AS NVARCHAR(30))))) AS line,
+            CONVERT(varchar(10), MIN(d.value_date), 23) AS first, CONVERT(varchar(10), MAX(d.value_date), 23) AS last, COUNT(*) AS n,
+            SUM(CASE WHEN d.value_date >= @tomorrow THEN 1 ELSE 0 END) AS future
+     FROM Rows r
+     JOIN Cells d ON d.row_id = r.row_id AND d.column_id = @cd AND d.value_date IS NOT NULL
+     LEFT JOIN Cells ln ON ln.row_id = r.row_id AND ln.column_id = @cn
+     WHERE r.sheet_id = @s AND r.is_deleted = 0
+     GROUP BY LTRIM(RTRIM(COALESCE(CAST(ln.value_text AS NVARCHAR(100)), CAST(ln.value_int AS NVARCHAR(30)), CAST(ln.value_float AS NVARCHAR(30)))))`, { s: db_1.T.uuid(sheetId), cd, cn, tomorrow: db_1.T.dt(addDay(bangkokToday())) });
+    return { fileId, sheetId, spans: spans.map((x) => ({ line: x.line == null ? null : String(x.line), first: String(x.first), last: String(x.last), n: Number(x.n), future: Number(x.future) })), groups: rows.map((x) => ({ day: String(x.day), line: x.line == null ? null : String(x.line), pd: Number(x.pd), lnw: Number(x.lnw), ovf: Number(x.ovf), n: Number(x.n) })) };
 }
 /** per day, the groups of the line (all lines when line is null); noLine = rows whose Line is not Cup1 … Cup11 */
 function sumByDay(groups, line) {
@@ -100,6 +109,19 @@ function sumByDay(groups, line) {
     }
     return { days: [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day)), noLine };
 }
+const bangkokToday = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+/** the dates covered by the rows of the line (all lines when null) */
+function spanOf(spans, line) {
+    let out = null;
+    for (const g of spans) {
+        if (line && lineOf(g.line) !== line)
+            continue;
+        out = out
+            ? { first: g.first < out.first ? g.first : out.first, last: g.last > out.last ? g.last : out.last, rows: out.rows + g.n, future: out.future + g.future }
+            : { first: g.first, last: g.last, rows: g.n, future: g.future };
+    }
+    return out;
+}
 async function defectRate(customer, line, from, to) {
     if (!customer && !line)
         throw (0, http_1.badRequest)('เลือกลูกค้าหรือไลน์ผลิต');
@@ -110,7 +132,8 @@ async function defectRate(customer, line, from, to) {
         throw (0, http_1.badRequest)(`ไม่พบไฟล์ "${missing[0]}" หรือคอลัมน์ Date / Line / PD Quantity / LNW / OVF ถูกลบ — ตรวจในหน้าไฟล์ทั้งหมด`);
     const { days, noLine } = sumByDay(sheets.flatMap((x) => x.s?.groups ?? []), line);
     const one = customer ? sheets[0].s : null;
-    return { customer, line, noLine, missing, fileId: one?.fileId ?? null, sheetId: one?.sheetId ?? null, rows: days };
+    const span = spanOf(sheets.flatMap((x) => x.s?.spans ?? []), line);
+    return { customer, line, noLine, span, missing, fileId: one?.fileId ?? null, sheetId: one?.sheetId ?? null, rows: days };
 }
 /** what the page shows: the customers (with their file names) and the lines */
 const options = () => ({

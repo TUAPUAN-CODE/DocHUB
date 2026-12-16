@@ -10,7 +10,8 @@ import { cn } from '@/lib/cn';
 import { toast } from '@/store/ui';
 
 interface Day { day: string; pd: number; lnw: number; ovf: number }
-interface Result { rows: Day[]; fileId: string | null; sheetId: string | null; noLine: number; missing: string[] }
+interface Span { first: string; last: string; rows: number; future: number }
+interface Result { rows: Day[]; fileId: string | null; sheetId: string | null; noLine: number; missing: string[]; span: Span | null }
 interface CustomerOpt { key: string; label: string; note: string; fileName: string }
 interface LineOpt { line: string; label: string }
 interface Options { customers: CustomerOpt[]; lines: LineOpt[]; oldCup: Record<string, string> }
@@ -32,6 +33,15 @@ const startDefault = () => { const d = new Date(); d.setDate(1); d.setMonth(d.ge
  *  - pick a line → customer "-": that line, every customer.
  * The lists come from the server (GET /defect-rate/options).
  */
+const dmy = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+/** the period to jump to: the rows' dates, at most 366 days, never past today (a mistyped future year would hide the rest) */
+function spanPeriod(sp: Span): [string, string] {
+  const today = iso(new Date());
+  const last = sp.last > today ? (sp.first > today ? sp.last : today) : sp.last;
+  const min = iso(new Date(Date.parse(`${last}T00:00:00`) - 365 * 86_400_000));
+  return [sp.first < min ? min : sp.first, last];
+}
+
 export default function DefectRatePage() {
   const [sp, setSp] = useSearchParams();
   const [opts, setOpts] = useState<Options | null>(null);
@@ -124,6 +134,8 @@ export default function DefectRatePage() {
           </ResponsiveContainer>
         </div>
         {!!line && !!res?.noLine && <div className="mt-1 text-xs text-amber-700">มี {res.noLine.toLocaleString()} แถวในช่วงนี้ที่ช่อง Line ว่างหรือไม่ใช่ Cup1–Cup11 — ไม่ได้นับในไลน์ใด (ยังนับในกราฟของลูกค้านั้น) · แก้ช่อง Line ในไฟล์ลูกค้าให้เป็นเลขไลน์</div>}
+        {!busy && !rows.length && !!res?.span && <div className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">ไม่มีข้อมูลในช่วง {dmy(from)} – {dmy(to)} · ข้อมูลที่กรอกไว้อยู่ช่วง <b>{dmy(res.span.first)} – {dmy(res.span.last)}</b> ({res.span.rows.toLocaleString()} แถว) <button type="button" className="ml-1 font-medium text-primary underline" onClick={() => { const [x, y] = spanPeriod(res.span!); setFrom(x); setTo(y); }}>ดูช่วงนี้</button></div>}
+        {!!res?.span?.future && <div className="mt-1 text-xs text-red-700">มี {res.span.future.toLocaleString()} แถวที่ช่อง Date เป็นวันในอนาคต (ล่าสุด {dmy(res.span.last)}) — น่าจะพิมพ์ปีผิด ตรวจช่อง Date ในไฟล์</div>}
         {!!res?.missing?.length && <div className="mt-1 text-xs text-amber-700">ไม่พบไฟล์ {res.missing.join(', ')} — ข้อมูลของลูกค้าเหล่านี้ไม่ได้นับ</div>}
         {noBase && <div className="mt-1 text-xs text-amber-700">บางวันไม่มี {baseName} จึงไม่มีจุดของวันนั้นในกราฟ{' — กรอก PD Quantity ของวันนั้นให้ครบ'}</div>}
       </section>
@@ -167,7 +179,7 @@ export default function DefectRatePage() {
                 </tr>
               );
             })}
-            {!data.length && <tr><td colSpan={10} className="p-4 text-center text-muted">{busy || !opts ? 'กำลังโหลด…' : err ? <span className="font-medium text-red-700">ดึงข้อมูลไม่สำเร็จ — {err}</span> : customer ? `ไม่พบข้อมูลในช่วงนี้ — กรอกข้อมูลในไฟล์ ${customer.fileName}` : `ไม่พบข้อมูลของ ${line?.label ?? ''} ในช่วงนี้ — ช่อง Line ในไฟล์ลูกค้าต้องเป็น ${line?.line ?? ''} หรือ ${line?.label ?? ''}`}</td></tr>}
+            {!data.length && <tr><td colSpan={10} className="p-4 text-center text-muted">{busy || !opts ? 'กำลังโหลด…' : err ? <span className="font-medium text-red-700">ดึงข้อมูลไม่สำเร็จ — {err}</span> : res?.span ? 'ไม่มีข้อมูลในช่วงที่เลือก — ดูช่วงที่มีข้อมูลใต้กราฟ' : customer ? `ไม่พบข้อมูลในช่วงนี้ — กรอกข้อมูลในไฟล์ ${customer.fileName}` : `ไม่พบข้อมูลของ ${line?.label ?? ''} ในช่วงนี้ — ช่อง Line ในไฟล์ลูกค้าต้องเป็น ${line?.line ?? ''} หรือ ${line?.label ?? ''}`}</td></tr>}
           </tbody>
         </table>
       </div>

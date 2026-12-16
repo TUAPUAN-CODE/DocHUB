@@ -131,4 +131,14 @@ for (const c of service_3.CUSTOMERS) {
     ];
     strict_1.default.deepEqual((0, service_1.mergeDefectGroups)(g), [{ day: '2026-02-28', pd: 5000, lnw: 2, ovf: 1, readings: 100 }, { day: '2026-03-01', pd: 800, lnw: 1, ovf: 1, readings: 70 }]);
 });
+(0, node_test_1.test)('dates the typed rows cover (to point at them when the chosen period is empty): all lines, or only the chosen line', () => {
+    const sp = [
+        { line: '2', first: '2026-09-16', last: '2026-09-18', n: 8, future: 0 },
+        { line: 'Cup3', first: '2026-09-18', last: '2027-09-18', n: 3, future: 1 },
+        { line: null, first: '2026-08-01', last: '2026-08-01', n: 1, future: 0 },
+    ];
+    strict_1.default.deepEqual((0, service_3.spanOf)(sp, null), { first: '2026-08-01', last: '2027-09-18', rows: 12, future: 1 });
+    strict_1.default.deepEqual((0, service_3.spanOf)(sp, '2'), { first: '2026-09-16', last: '2026-09-18', rows: 8, future: 0 });
+    strict_1.default.equal((0, service_3.spanOf)(sp, '5'), null);
+});
 //# sourceMappingURL=defectRate.test.js.map

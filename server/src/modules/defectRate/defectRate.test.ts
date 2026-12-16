@@ -6,7 +6,7 @@ import { normalizeValue, toColumnDef } from '../../shared/cellValue';
 import { mergeDefectGroups, splitPeriod } from '../netweight/service';
 import { compileFormula, evaluate, FValue, topoOrder } from '../formula';
 import { fromF } from '../formula/service';
-import { COLS, CUSTOMERS, FILE, LINES, lineOf, OLD_CUP, options, sumByDay } from './service';
+import { COLS, CUSTOMERS, FILE, LINES, lineOf, OLD_CUP, options, spanOf, sumByDay } from './service';
 
 /** The columns of the customer files (zz_defect_rate_v5_customers.sql), read back out of the SQL; the older seeds are checked for history only */
 const seed = (f: string) => fs.readFileSync(path.resolve(__dirname, '../../../../database/seed', f), 'utf8');
@@ -125,4 +125,15 @@ test('scale database over a long period (netweight module, kept for later): piec
     { d: '2026-03-01', pwo: 2, xwo: 8, readings: 20, lnw: 0, ovf: 1, qty: 800 },
   ];
   assert.deepEqual(mergeDefectGroups(g), [{ day: '2026-02-28', pd: 5000, lnw: 2, ovf: 1, readings: 100 }, { day: '2026-03-01', pd: 800, lnw: 1, ovf: 1, readings: 70 }]);
+});
+
+test('dates the typed rows cover (to point at them when the chosen period is empty): all lines, or only the chosen line', () => {
+  const sp = [
+    { line: '2', first: '2026-09-16', last: '2026-09-18', n: 8, future: 0 },
+    { line: 'Cup3', first: '2026-09-18', last: '2027-09-18', n: 3, future: 1 },
+    { line: null, first: '2026-08-01', last: '2026-08-01', n: 1, future: 0 },
+  ];
+  assert.deepEqual(spanOf(sp, null), { first: '2026-08-01', last: '2027-09-18', rows: 12, future: 1 });
+  assert.deepEqual(spanOf(sp, '2'), { first: '2026-09-16', last: '2026-09-18', rows: 8, future: 0 });
+  assert.equal(spanOf(sp, '5'), null);
 });
