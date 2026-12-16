@@ -63,6 +63,8 @@ export function SpreadsheetGrid({ view, canWrite, canManage, onOpenRow, onCellHi
   const scrollRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
   const [sel, setSel] = useState<{ a: Pos; f: Pos } | null>(null);
+  /** rows picked one by one with Ctrl/⌘ + click (not next to each other), on top of the range in `sel` */
+  const [picked, setPicked] = useState<string[]>([]);
   const [editing, setEditing] = useState<{ r: number; c: number; initial?: string } | null>(null);
   const [menu, setMenu] = useState<{ anchor: Anchor; kind: 'cell' | 'header' | 'row'; r: number; c: number } | null>(null);
   const [resize, setResize] = useState<{ kind: 'col' | 'row'; id: string; size: number } | null>(null);
@@ -153,9 +155,24 @@ export function SpreadsheetGrid({ view, canWrite, canManage, onOpenRow, onCellHi
   const totalW = RN + cols.reduce((s, c) => s + colW(c), 0);
 
   const bounds = sel ? { r1: Math.min(sel.a.r, sel.f.r), r2: Math.max(sel.a.r, sel.f.r), c1: Math.min(sel.a.c, sel.f.c), c2: Math.max(sel.a.c, sel.f.c) } : null;
-  const selKey = bounds ? rows.slice(bounds.r1, bounds.r2 + 1).map((r) => r.id).join(',') : '';
+  const pickedSet = useMemo(() => new Set(picked), [picked]);
+  const inRange = (r: number) => !!bounds && r >= bounds.r1 && r <= bounds.r2;
+  // the selected rows, in the order of the sheet: the rows picked with Ctrl/⌘ + click (the range they started from is in them), else the range
+  const selKey = rows.filter((row, i) => (picked.length ? pickedSet.has(row.id) : inRange(i))).map((row) => row.id).join(',');
+  // rows reloaded (deleted, filtered, next page): forget picked rows that are not shown any more
+  useEffect(() => { setPicked((cur) => (cur.length ? cur.filter((id) => rows.some((x) => x.id === id)) : cur)); }, [rows]);
+  /** Ctrl/⌘ + click on a cell or a row number: add or take away that row, keeping the rows already selected */
+  const togglePick = (ri: number, ci: number) => {
+    const id = rows[ri]?.id;
+    if (!id) return;
+    setPicked((cur) => {
+      const base = cur.length ? cur : rows.filter((_, i) => inRange(i)).map((x) => x.id);
+      return base.includes(id) ? base.filter((x) => x !== id) : [...base, id];
+    });
+    setSel({ a: { r: ri, c: ci }, f: { r: ri, c: ci } });
+  };
   useEffect(() => { onSelectRows?.(selKey ? selKey.split(',') : []); }, [selKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const inSel = (r: number, c: number) => !!bounds && r >= bounds.r1 && r <= bounds.r2 && c >= bounds.c1 && c <= bounds.c2;
+  const inSel = (r: number, c: number) => (picked.length ? pickedSet.has(rows[r]?.id ?? '') : !!bounds && r >= bounds.r1 && r <= bounds.r2 && c >= bounds.c1 && c <= bounds.c2);
 
   // keep selection valid when data changes
   useEffect(() => {
@@ -199,6 +216,7 @@ export function SpreadsheetGrid({ view, canWrite, canManage, onOpenRow, onCellHi
     const cur = sel?.f ?? { r: 0, c: 0 };
     const r = jump ? (dr > 0 ? nRows - 1 : dr < 0 ? 0 : cur.r) : Math.max(0, Math.min(nRows - 1, cur.r + dr));
     const c = jump ? (dc > 0 ? cols.length - 1 : dc < 0 ? 0 : cur.c) : Math.max(0, Math.min(cols.length - 1, cur.c + dc));
+    setPicked([]);
     setSel(extend && sel ? { a: sel.a, f: { r, c } } : { a: { r, c }, f: { r, c } });
   };
 
@@ -337,14 +355,14 @@ export function SpreadsheetGrid({ view, canWrite, canManage, onOpenRow, onCellHi
     const k = e.key;
     if (mod && k.toLowerCase() === 'z') { e.preventDefault(); void (e.shiftKey ? view.redo() : view.undo()); return; }
     if (mod && k.toLowerCase() === 'y') { e.preventDefault(); void view.redo(); return; }
-    if (mod && k.toLowerCase() === 'a') { e.preventDefault(); if (rows.length && cols.length) setSel({ a: { r: 0, c: 0 }, f: { r: rows.length - 1, c: cols.length - 1 } }); return; }
+    if (mod && k.toLowerCase() === 'a') { e.preventDefault(); if (rows.length && cols.length) { setPicked([]); setSel({ a: { r: 0, c: 0 }, f: { r: rows.length - 1, c: cols.length - 1 } }); } return; }
     if (mod) return;
     const arrows: Record<string, [number, number]> = { ArrowDown: [1, 0], ArrowUp: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
     if (arrows[k]) { e.preventDefault(); move(arrows[k][0], arrows[k][1], e.shiftKey, e.altKey); return; }
     if (!sel) { if (nRows && cols.length && (k === 'Enter' || k === 'Tab')) { e.preventDefault(); setSel({ a: { r: 0, c: 0 }, f: { r: 0, c: 0 } }); } return; }
     if (k === 'Tab') { e.preventDefault(); move(0, e.shiftKey ? -1 : 1); return; }
     if (k === 'Enter' || k === 'F2') { e.preventDefault(); startEdit(sel.f.r, sel.f.c); return; }
-    if (k === 'Escape') { setSel({ a: sel.f, f: sel.f }); return; }
+    if (k === 'Escape') { setPicked([]); setSel({ a: sel.f, f: sel.f }); return; }
     if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); clearSelection(); return; }
     if (k === ' ' && cols[sel.f.c]?.dataType === 'boolean') { e.preventDefault(); startEdit(sel.f.r, sel.f.c); return; }
     if (k.length === 1 && !e.altKey && typedAhead.current !== null) { e.preventDefault(); const t = typedAhead.current += k; setEditing((x) => (x ? { ...x, initial: t } : x)); return; }
@@ -436,7 +454,7 @@ export function SpreadsheetGrid({ view, canWrite, canManage, onOpenRow, onCellHi
         ...(canManage ? [{ divider: true }, { label: 'ตั้งค่าคอลัมน์', icon: <Settings2 />, onClick: onColumnSettings }] : []),
       ];
     if (!row) return [];
-    const selRows = bounds ? rows.slice(bounds.r1, bounds.r2 + 1) : [row];
+    const selRows = selKey ? rows.filter((x) => selKey.split(',').includes(x.id)) : [row];
     const delIds = selRows.some((r) => r.id === row.id) ? selRows.map((r) => r.id) : [row.id];
     const common: MenuItemDef[] = [
       { label: 'เปิดแถวในฟอร์ม', icon: <Maximize2 />, onClick: () => onOpenRow(row) },
@@ -468,6 +486,7 @@ export function SpreadsheetGrid({ view, canWrite, canManage, onOpenRow, onCellHi
   const [stats, setStats] = useState<{ totalRows: number; columns: ColumnStat[] } | null>(null);
   const pickColumn = (id: string, e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) => {
     setSel(null);
+    setPicked([]);
     setColSel((cur) => {
       if (e.shiftKey && lastCol.current) {
         const a = cols.findIndex((c) => c.id === lastCol.current), b = cols.findIndex((c) => c.id === id);
@@ -612,7 +631,12 @@ export function SpreadsheetGrid({ view, canWrite, canManage, onOpenRow, onCellHi
                 <tr key={row.id} style={{ height: rowH(row), animationDelay: `${Math.min(ri, 24) * 12}ms` }} className="row-in">
                   <td className={cn('rownum group/rn', flash.has(`${row.id}:__row`) && 'cell-flash', ri === fr - 1 && 'freeze-row-edge')}
                     style={{ position: 'sticky', left: 0, top: frow ? tops[ri] : undefined, zIndex: frow ? 16 : 11, fontSize: '0.85em' }}
-                    onClick={() => cols.length && setSel({ a: { r: ri, c: 0 }, f: { r: ri, c: cols.length - 1 } })}
+                    onClick={(e) => {
+                      if (!cols.length) return;
+                      if (e.ctrlKey || e.metaKey) { togglePick(ri, 0); return; }
+                      setPicked([]);
+                      setSel((s) => (e.shiftKey && s ? { a: { r: s.a.r, c: 0 }, f: { r: ri, c: cols.length - 1 } } : { a: { r: ri, c: 0 }, f: { r: ri, c: cols.length - 1 } }));
+                    }}
                     onContextMenu={(e) => { e.preventDefault(); setMenu({ anchor: { x: e.clientX, y: e.clientY }, kind: 'row', r: ri, c: 0 }); }}>
                     <span className={rowLink ? 'flex w-full items-center' : 'contents'}>
                     <span className={rowLink ? 'shrink-0' : 'contents'} style={rowLink ? { width: 64 * z } : undefined}>
@@ -648,7 +672,9 @@ export function SpreadsheetGrid({ view, canWrite, canManage, onOpenRow, onCellHi
                         title={col.isRequired && isEmpty(v) ? `"${col.name}" จำเป็นต้องกรอก` : undefined}
                         onMouseDown={(e) => {
                           if (e.button !== 0 || isEdit) return;
+                          if (e.ctrlKey || e.metaKey) { e.preventDefault(); togglePick(ri, ci); focusGrid(); return; }
                           dragging.current = true;
+                          setPicked([]);
                           setSel((s) => (e.shiftKey && s ? { a: s.a, f: { r: ri, c: ci } } : { a: { r: ri, c: ci }, f: { r: ri, c: ci } }));
                           focusGrid();
                         }}
@@ -656,7 +682,7 @@ export function SpreadsheetGrid({ view, canWrite, canManage, onOpenRow, onCellHi
                         onDoubleClick={() => startEdit(ri, ci)}
                         onContextMenu={(e) => {
                           e.preventDefault();
-                          if (!inSel(ri, ci)) setSel({ a: { r: ri, c: ci }, f: { r: ri, c: ci } });
+                          if (!inSel(ri, ci)) { setPicked([]); setSel({ a: { r: ri, c: ci }, f: { r: ri, c: ci } }); }
                           setMenu({ anchor: { x: e.clientX, y: e.clientY }, kind: 'cell', r: ri, c: ci });
                         }}>
                         <div className="flex h-full items-center overflow-hidden" style={{ padding: `0 ${8 * z}px` }}>
@@ -727,7 +753,7 @@ export function SpreadsheetGrid({ view, canWrite, canManage, onOpenRow, onCellHi
             )}
           </>
         ) : (
-          <span className="whitespace-nowrap">คลิกเซลล์เพื่อเลือก · คลิกชื่อคอลัมน์เพื่อดูจำนวนแถว/ผลรวม (Ctrl+คลิก เลือกหลายคอลัมน์) · พิมพ์ทับได้เลยหรือดับเบิลคลิก/Enter เพื่อแก้ไข · Tab / ลูกศร ย้ายช่อง{draftOn ? ' · พิมพ์ในแถว * ล่างสุดเพื่อเพิ่มแถวใหม่' : ''}{pasteAdds && canWrite ? ' · วางหลายแถวจาก Excel ที่ช่องแรกของแถว * (Ctrl+V) ได้' : ''} · Ctrl+Z ย้อนกลับ</span>
+          <span className="whitespace-nowrap">คลิกเซลล์เพื่อเลือก · Ctrl+คลิกเซลล์/เลขแถว เลือกหลายแถวที่ไม่ติดกัน · Shift+คลิก เลือกเป็นช่วง · คลิกชื่อคอลัมน์เพื่อดูจำนวนแถว/ผลรวม (Ctrl+คลิก เลือกหลายคอลัมน์) · พิมพ์ทับได้เลยหรือดับเบิลคลิก/Enter เพื่อแก้ไข · Tab / ลูกศร ย้ายช่อง{draftOn ? ' · พิมพ์ในแถว * ล่างสุดเพื่อเพิ่มแถวใหม่' : ''}{pasteAdds && canWrite ? ' · วางหลายแถวจาก Excel ที่ช่องแรกของแถว * (Ctrl+V) ได้' : ''} · Ctrl+Z ย้อนกลับ</span>
         )}
       </div>}
 
