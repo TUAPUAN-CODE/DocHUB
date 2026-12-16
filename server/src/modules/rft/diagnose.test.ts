@@ -40,6 +40,8 @@ test('line names: any spelling reaches the registered line, typos are suggested,
   assert.equal(lines.resolve('FD').plant, 'PF2');
   assert.equal(lines.resolve('Big Spout').plant, 'PF2');
   assert.equal(lines.resolve('Pouch Jerky').plant, 'PF2');
+  assert.equal(lines.resolve('Pouch PF3').line?.name, 'Pouch PF2');
+  assert.equal(lines.resolve('Pouch PF3').plant, 'PF2');
   assert.equal(lines.resolve('').how, 'empty');
 });
 
@@ -113,7 +115,7 @@ test('coverage: which month of which source has no file / has problems', () => {
 
 test('a DocHUB sheet (rows already read) is checked like a file; file names of the DocHUB tree give the month', () => {
   const head = ['NRFT?', 'หมายเลข IR', 'โรง', 'วันผลิต', 'กะผลิต', 'วันรายงาน', 'โค๊ตผลิตภัณฑ์*', 'จำนวน กันของ', 'จำนวน (NRFT)', 'ไลน์'];
-  const r = checkSheets([{ name: 'IR QC Line', firstRow: 0, rows: [head, ['Y', 'TSL-261102-001', 'PF1', '2026-11-02', 'DS', '2026-11-02', null, 10, 5, 'Sachet'], ['Y', 'TSL-261102-002', 'PF1', '2026-11-02', 'DS', '2026-11-02', null, 10, 5, 'Pouch PF3']] }], 'NRFT 2026-11 PF1', 'ir_line', { lines });
+  const r = checkSheets([{ name: 'IR QC Line', firstRow: 0, rows: [head, ['Y', 'TSL-261102-001', 'PF1', '2026-11-02', 'DS', '2026-11-02', null, 10, 5, 'Sachet'], ['Y', 'TSL-261102-002', 'PF1', '2026-11-02', 'DS', '2026-11-02', null, 10, 5, 'Pouch PF9']] }], 'NRFT 2026-11 PF1', 'ir_line', { lines });
   assert.deepEqual([r.period, r.plant], [{ year: 2026, month: 11 }, 'PF1']);
   assert.equal(r.rowsKept, 2);
   assert.equal(find(r, 'line_unknown')!.examples[0].row, 3);

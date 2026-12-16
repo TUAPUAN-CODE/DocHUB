@@ -46,7 +46,8 @@ export interface LineResolve {
 }
 
 /** other spellings used in the files */
-const ALIASES: Record<string, string> = { freezedry: 'FD' };
+/** "Pouch PF3" / "PF3" = the upper-floor pouch area of PF2 (the plant column of those rows says PF2, as does the ink-code module) */
+const ALIASES: Record<string, string> = { freezedry: 'FD', pouchpf3: 'Pouch PF2', pf3: 'Pouch PF2' };
 /** family names without a number */
 const GROUPS: Record<string, string> = { spout: 'Spout', pouchspout: 'Spout' };
 

@@ -38,7 +38,8 @@ const typoOf = (a, b) => {
     return a.length > b.length ? a.slice(i + 1) === b.slice(i) : b.slice(i + 1) === a.slice(i);
 };
 /** other spellings used in the files */
-const ALIASES = { freezedry: 'FD' };
+/** "Pouch PF3" / "PF3" = the upper-floor pouch area of PF2 (the plant column of those rows says PF2, as does the ink-code module) */
+const ALIASES = { freezedry: 'FD', pouchpf3: 'Pouch PF2', pf3: 'Pouch PF2' };
 /** family names without a number */
 const GROUPS = { spout: 'Spout', pouchspout: 'Spout' };
 class LineRegistry {

@@ -79,6 +79,8 @@ const find = (r, code) => r.issues.find((i) => i.code === code);
     strict_1.default.equal(lines.resolve('FD').plant, 'PF2');
     strict_1.default.equal(lines.resolve('Big Spout').plant, 'PF2');
     strict_1.default.equal(lines.resolve('Pouch Jerky').plant, 'PF2');
+    strict_1.default.equal(lines.resolve('Pouch PF3').line?.name, 'Pouch PF2');
+    strict_1.default.equal(lines.resolve('Pouch PF3').plant, 'PF2');
     strict_1.default.equal(lines.resolve('').how, 'empty');
 });
 (0, node_test_1.default)('a file that is not Excel is an error report, not a crash', () => {
@@ -152,7 +154,7 @@ const find = (r, code) => r.issues.find((i) => i.code === code);
 });
 (0, node_test_1.default)('a DocHUB sheet (rows already read) is checked like a file; file names of the DocHUB tree give the month', () => {
     const head = ['NRFT?', 'หมายเลข IR', 'โรง', 'วันผลิต', 'กะผลิต', 'วันรายงาน', 'โค๊ตผลิตภัณฑ์*', 'จำนวน กันของ', 'จำนวน (NRFT)', 'ไลน์'];
-    const r = (0, diagnose_1.checkSheets)([{ name: 'IR QC Line', firstRow: 0, rows: [head, ['Y', 'TSL-261102-001', 'PF1', '2026-11-02', 'DS', '2026-11-02', null, 10, 5, 'Sachet'], ['Y', 'TSL-261102-002', 'PF1', '2026-11-02', 'DS', '2026-11-02', null, 10, 5, 'Pouch PF3']] }], 'NRFT 2026-11 PF1', 'ir_line', { lines });
+    const r = (0, diagnose_1.checkSheets)([{ name: 'IR QC Line', firstRow: 0, rows: [head, ['Y', 'TSL-261102-001', 'PF1', '2026-11-02', 'DS', '2026-11-02', null, 10, 5, 'Sachet'], ['Y', 'TSL-261102-002', 'PF1', '2026-11-02', 'DS', '2026-11-02', null, 10, 5, 'Pouch PF9']] }], 'NRFT 2026-11 PF1', 'ir_line', { lines });
     strict_1.default.deepEqual([r.period, r.plant], [{ year: 2026, month: 11 }, 'PF1']);
     strict_1.default.equal(r.rowsKept, 2);
     strict_1.default.equal(find(r, 'line_unknown').examples[0].row, 3);

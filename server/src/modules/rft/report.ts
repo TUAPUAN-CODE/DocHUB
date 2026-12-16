@@ -23,8 +23,14 @@ export function enrich(inp: Inputs, lines: LineRegistry) {
     return { ...r, pkg: lr?.pkg ?? r.pkg, plant: plantOfText(r.plant) ?? plantOfText(lr?.plant ?? null) };
   };
   const pd = inp.pd.map(fix);
-  const label = inp.label.map(fix);
-  const load = inp.load.map(fix);
+  // the WH logs write the line as a short code next to the container type ("7" + CUP = Cup7, "A(10)" = Cup10, "B" + CAN = Can B): read it like the per-line report does
+  const fixWh = (r: IrWhRow): IrWhRow => {
+    const n = whLineOf(lines, r);
+    const lr = n !== NO_LINE ? lines.resolve(n) : null;
+    return { ...r, pkg: lr?.pkg ?? r.pkg, plant: plantOfText(r.plant) ?? plantOfText(lr?.plant ?? null) };
+  };
+  const label = inp.label.map(fixWh);
+  const load = inp.load.map(fixWh);
   const sapProd: ProdRow[] = inp.sap.filter((r) => r.postingDate && r.quantity !== null)
     .map((r) => ({ date: r.postingDate!, plant: plantOfText(r.plant), pkg: r.pkg, qty: r.quantity! }));
   const dailyProd: ProdRow[] = inp.daily.filter((r) => r.date && r.received !== null).map((r) => {
