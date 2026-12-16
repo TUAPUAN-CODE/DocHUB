@@ -6,7 +6,7 @@ import { normalizeValue, toColumnDef } from '../../shared/cellValue';
 import { mergeDefectGroups, splitPeriod } from '../netweight/service';
 import { compileFormula, evaluate, FValue, topoOrder } from '../formula';
 import { fromF } from '../formula/service';
-import { COLS, CUSTOMERS, FILE, LINES, lineOf, OLD_CUP, options, spanOf, sumByDay } from './service';
+import { COLS, CUSTOMERS, FILE, LINES, lineOf, OLD_CUP, options, spanOf, sumByDay, summaryOf } from './service';
 
 /** The columns of the customer files (zz_defect_rate_v5_customers.sql), read back out of the SQL; the older seeds are checked for history only */
 const seed = (f: string) => fs.readFileSync(path.resolve(__dirname, '../../../../database/seed', f), 'utf8');
@@ -136,4 +136,23 @@ test('dates the typed rows cover (to point at them when the chosen period is emp
   assert.deepEqual(spanOf(sp, null), { first: '2026-08-01', last: '2027-09-18', rows: 12, future: 1 });
   assert.deepEqual(spanOf(sp, '2'), { first: '2026-09-16', last: '2026-09-18', rows: 8, future: 0 });
   assert.equal(spanOf(sp, '5'), null);
+});
+
+test('summary under the chart: a customer → one row per line, a line → one row per customer; one column per month of the period', () => {
+  const soup = [
+    { day: '2026-09-01', line: '2', pd: 1000, lnw: 2, ovf: 1, n: 1 },
+    { day: '2026-09-15', line: 'Cup3', pd: 500, lnw: 1, ovf: 0, n: 1 },
+    { day: '2026-10-02', line: '2', pd: 2000, lnw: 4, ovf: 0, n: 1 },
+    { day: '2026-10-03', line: null, pd: 100, lnw: 1, ovf: 0, n: 1 },
+  ];
+  const trio = [{ day: '2026-10-05', line: '2', pd: 300, lnw: 0, ovf: 1, n: 1 }];
+  const byLine = summaryOf([{ k: 'soup', groups: soup }], null, 'line', '2026-08-20', '2026-10-31');
+  assert.deepEqual(byLine.months, ['2026-08', '2026-09', '2026-10']);
+  assert.deepEqual(byLine.rows.map((r) => r.label), ['Cup2', 'Cup3', 'ไม่ระบุไลน์']);
+  assert.deepEqual(byLine.rows[0].months, { '2026-09': { pd: 1000, lnw: 2, ovf: 1 }, '2026-10': { pd: 2000, lnw: 4, ovf: 0 } });
+  assert.deepEqual(byLine.total.total, { pd: 3600, lnw: 8, ovf: 1 });
+  const byCustomer = summaryOf([{ k: 'soup', groups: soup }, { k: 'trio', groups: trio }], '2', 'customer', '2026-09-01', '2026-10-31');
+  assert.deepEqual(byCustomer.rows.map((r) => [r.label, r.total]), [['Soup Cup', { pd: 3000, lnw: 6, ovf: 1 }], ['Trio', { pd: 300, lnw: 0, ovf: 1 }]]);
+  assert.deepEqual(byCustomer.total.months['2026-10'], { pd: 2300, lnw: 4, ovf: 1 });
+  assert.deepEqual(summaryOf([], null, 'line', '2025-12-15', '2026-01-10').months, ['2025-12', '2026-01']);
 });

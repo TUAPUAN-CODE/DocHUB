@@ -43,7 +43,10 @@ export function lineOf(v: string | number | null | undefined): Line | null {
 export interface DefectDay { day: string; pd: number; lnw: number; ovf: number; readings: number; src: 'entered' }
 /** the dates the typed rows cover (whole sheet, not only the chosen period): shown when the period has no data */
 export interface Span { first: string; last: string; rows: number; future: number }
-export interface DefectResult { customer: Customer | null; line: Line | null; noLine: number; span: Span | null; fileId: string | null; sheetId: string | null; missing: string[]; rows: DefectDay[] }
+/** the summary table under the chart: one row per line (a customer chosen) or per customer (a line chosen), one column per month */
+export interface SummaryCell { pd: number; lnw: number; ovf: number }
+export interface Summary { by: 'line' | 'customer'; months: string[]; rows: { key: string; label: string; months: Record<string, SummaryCell>; total: SummaryCell }[]; total: { months: Record<string, SummaryCell>; total: SummaryCell } }
+export interface DefectResult { customer: Customer | null; line: Line | null; noLine: number; span: Span | null; summary: Summary; fileId: string | null; sheetId: string | null; missing: string[]; rows: DefectDay[] }
 
 export async function customerSheet(c: Customer): Promise<{ sheetId: string; fileId: string } | null> {
   const x = byKey(c);
@@ -137,6 +140,34 @@ export function spanOf(spans: SpanGroup[], line: Line | null): Span | null {
   return out;
 }
 
+const emptyCell = (): SummaryCell => ({ pd: 0, lnw: 0, ovf: 0 });
+const addTo = (c: SummaryCell, g: { pd: number; lnw: number; ovf: number }) => { c.pd += g.pd; c.lnw += g.lnw; c.ovf += g.ovf; };
+
+/**
+ * per month: a customer chosen → one row per line of its rows (rows without a line under "ไม่ระบุไลน์"), a line chosen → one row per customer
+ * (only that line's rows); rows that have nothing in the period are left out. Months = every month of the period, in order.
+ */
+export function summaryOf(sheets: { k: Customer; groups: LineGroup[] }[], line: Line | null, by: 'line' | 'customer', from: string, to: string): Summary {
+  const months: string[] = [];
+  for (let d = new Date(`${from.slice(0, 7)}-01T00:00:00Z`); d.toISOString().slice(0, 7) <= to.slice(0, 7); d.setUTCMonth(d.getUTCMonth() + 1)) months.push(d.toISOString().slice(0, 7));
+  const rows = new Map<string, Summary['rows'][number]>();
+  const total = { months: {} as Record<string, SummaryCell>, total: emptyCell() };
+  for (const sh of sheets) for (const g of sh.groups) {
+    const l = lineOf(g.line);
+    if (line && l !== line) continue;
+    const key = by === 'line' ? (l ?? '-') : sh.k;
+    const label = by === 'line' ? (l ? `Cup${l}` : 'ไม่ระบุไลน์') : CUSTOMERS.find((c) => c.key === sh.k)!.label;
+    const row = rows.get(key) ?? { key, label, months: {}, total: emptyCell() };
+    const m = g.day.slice(0, 7);
+    addTo((row.months[m] ??= emptyCell()), g); addTo(row.total, g);
+    addTo((total.months[m] ??= emptyCell()), g); addTo(total.total, g);
+    rows.set(key, row);
+  }
+  // lines in their order (Cup1 … Cup11, then no line); customers in the order of the buttons
+  const order = by === 'line' ? [...LINES, '-'] : CUSTOMER_KEYS;
+  return { by, months, rows: [...rows.values()].sort((a, b) => order.indexOf(a.key as never) - order.indexOf(b.key as never)), total };
+}
+
 export async function defectRate(customer: Customer | null, line: Line | null, from: string, to: string): Promise<DefectResult> {
   if (!customer && !line) throw badRequest('เลือกลูกค้าหรือไลน์ผลิต');
   const keys = customer ? [customer] : CUSTOMER_KEYS;
@@ -146,7 +177,8 @@ export async function defectRate(customer: Customer | null, line: Line | null, f
   const { days, noLine } = sumByDay(sheets.flatMap((x) => x.s?.groups ?? []), line);
   const one = customer ? sheets[0].s : null;
   const span = spanOf(sheets.flatMap((x) => x.s?.spans ?? []), line);
-  return { customer, line, noLine, span, missing, fileId: one?.fileId ?? null, sheetId: one?.sheetId ?? null, rows: days };
+  const summary = summaryOf(sheets.map((x) => ({ k: x.k, groups: x.s?.groups ?? [] })), line, customer ? 'line' : 'customer', from, to);
+  return { customer, line, noLine, span, summary, missing, fileId: one?.fileId ?? null, sheetId: one?.sheetId ?? null, rows: days };
 }
 
 /** what the page shows: the customers (with their file names) and the lines */

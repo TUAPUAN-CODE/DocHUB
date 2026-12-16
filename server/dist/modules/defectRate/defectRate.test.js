@@ -141,4 +141,22 @@ for (const c of service_3.CUSTOMERS) {
     strict_1.default.deepEqual((0, service_3.spanOf)(sp, '2'), { first: '2026-09-16', last: '2026-09-18', rows: 8, future: 0 });
     strict_1.default.equal((0, service_3.spanOf)(sp, '5'), null);
 });
+(0, node_test_1.test)('summary under the chart: a customer → one row per line, a line → one row per customer; one column per month of the period', () => {
+    const soup = [
+        { day: '2026-09-01', line: '2', pd: 1000, lnw: 2, ovf: 1, n: 1 },
+        { day: '2026-09-15', line: 'Cup3', pd: 500, lnw: 1, ovf: 0, n: 1 },
+        { day: '2026-10-02', line: '2', pd: 2000, lnw: 4, ovf: 0, n: 1 },
+        { day: '2026-10-03', line: null, pd: 100, lnw: 1, ovf: 0, n: 1 },
+    ];
+    const trio = [{ day: '2026-10-05', line: '2', pd: 300, lnw: 0, ovf: 1, n: 1 }];
+    const byLine = (0, service_3.summaryOf)([{ k: 'soup', groups: soup }], null, 'line', '2026-08-20', '2026-10-31');
+    strict_1.default.deepEqual(byLine.months, ['2026-08', '2026-09', '2026-10']);
+    strict_1.default.deepEqual(byLine.rows.map((r) => r.label), ['Cup2', 'Cup3', 'ไม่ระบุไลน์']);
+    strict_1.default.deepEqual(byLine.rows[0].months, { '2026-09': { pd: 1000, lnw: 2, ovf: 1 }, '2026-10': { pd: 2000, lnw: 4, ovf: 0 } });
+    strict_1.default.deepEqual(byLine.total.total, { pd: 3600, lnw: 8, ovf: 1 });
+    const byCustomer = (0, service_3.summaryOf)([{ k: 'soup', groups: soup }, { k: 'trio', groups: trio }], '2', 'customer', '2026-09-01', '2026-10-31');
+    strict_1.default.deepEqual(byCustomer.rows.map((r) => [r.label, r.total]), [['Soup Cup', { pd: 3000, lnw: 6, ovf: 1 }], ['Trio', { pd: 300, lnw: 0, ovf: 1 }]]);
+    strict_1.default.deepEqual(byCustomer.total.months['2026-10'], { pd: 2300, lnw: 4, ovf: 1 });
+    strict_1.default.deepEqual((0, service_3.summaryOf)([], null, 'line', '2025-12-15', '2026-01-10').months, ['2025-12', '2026-01']);
+});
 //# sourceMappingURL=defectRate.test.js.map

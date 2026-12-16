@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowDown, ArrowUp, FileSpreadsheet, TrendingDown } from 'lucide-react';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -12,7 +12,9 @@ import { toast } from '@/store/ui';
 
 interface Day { day: string; pd: number; lnw: number; ovf: number }
 interface Span { first: string; last: string; rows: number; future: number }
-interface Result { rows: Day[]; fileId: string | null; sheetId: string | null; noLine: number; missing: string[]; span: Span | null }
+interface SumCell { pd: number; lnw: number; ovf: number }
+interface Summary { by: 'line' | 'customer'; months: string[]; rows: { key: string; label: string; months: Record<string, SumCell>; total: SumCell }[]; total: { months: Record<string, SumCell>; total: SumCell } }
+interface Result { summary?: Summary; rows: Day[]; fileId: string | null; sheetId: string | null; noLine: number; missing: string[]; span: Span | null }
 interface CustomerOpt { key: string; label: string; note: string; fileName: string }
 interface LineOpt { line: string; label: string }
 interface Options { customers: CustomerOpt[]; lines: LineOpt[]; oldCup: Record<string, string> }
@@ -23,6 +25,60 @@ const MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มี�
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const longDate = (s: string) => `${+s.slice(8)} ${MONTHS[+s.slice(5, 7) - 1]} ${s.slice(0, 4)}`;
 const shortDate = (s: string) => `${+s.slice(8)}/${+s.slice(5, 7)}`;
+const TH_MONTH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+/** a dot colour per row of the summary (lines / customers), the same one each time */
+const DOTS = ['#2563EB', '#0EA5E9', '#16A34A', '#7C3AED', '#0D9488', '#EA580C', '#DB2777', '#CA8A04', '#4F46E5', '#059669', '#9333EA', '#64748B'];
+
+/** %Defect rate of a month per line (a customer chosen) or per customer (a line chosen), like the monthly tables of the RFT report */
+function SummaryTable({ sum }: { sum: Summary }) {
+  if (!sum.rows.length) return null;
+  const years = new Set(sum.months.map((m) => m.slice(0, 4))).size > 1;
+  const cell = (c: SumCell | undefined, strong = false) => {
+    if (!c || !c.pd) return <td className="border border-line px-2 py-1.5 text-center text-muted">–</td>;
+    const v = (c.lnw + c.ovf) / c.pd;
+    return (
+      <td className={cn('border border-line px-2 py-1.5 text-center tabular-nums', strong && 'font-semibold', v * 100 > BASE_LINE ? 'text-red-600' : 'text-ink')}
+        title={`PD ${c.pd.toLocaleString()} · LNW ${c.lnw.toLocaleString()} · OVF ${c.ovf.toLocaleString()}`}>
+        {(v * 100).toFixed(3)}%
+      </td>
+    );
+  };
+  return (
+    <section className="rounded-2xl border border-line bg-surface p-3">
+      <div className="mb-2 text-sm font-medium">สรุป %Defect rate รายเดือน {sum.by === 'line' ? 'แยกตามไลน์' : 'แยกตามลูกค้า'} <span className="text-xs font-normal text-muted">(สีแดง = เกิน Base Line {BASE_LINE}% · ชี้ที่ตัวเลขเพื่อดู PD / LNW / OVF)</span></div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-max border-collapse text-sm">
+          <thead>
+            <tr className="bg-primary/5">
+              <th className="sticky left-0 z-10 border border-line bg-surface px-3 py-1.5 text-left font-medium">{sum.by === 'line' ? 'ไลน์' : 'ลูกค้า'}</th>
+              {sum.months.map((m) => <th key={m} className="border border-line px-2 py-1.5 font-semibold">{TH_MONTH[+m.slice(5, 7) - 1]}{years ? ` ${m.slice(2, 4)}` : ''}</th>)}
+              <th className="border border-line px-2 py-1.5 font-semibold">รวม</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sum.rows.map((row, i) => (
+              <tr key={row.key}>
+                <td className="sticky left-0 z-10 whitespace-nowrap border border-line bg-surface px-3 py-1.5 font-medium" style={{ color: DOTS[i % DOTS.length] }}>
+                  <span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full align-middle" style={{ background: DOTS[i % DOTS.length] }} />{row.label}
+                </td>
+                {sum.months.map((m) => <Fragment key={m}>{cell(row.months[m])}</Fragment>)}
+                {cell(row.total, true)}
+              </tr>
+            ))}
+            {sum.rows.length > 1 && (
+              <tr className="bg-primary/5">
+                <td className="sticky left-0 z-10 border border-line bg-surface px-3 py-1.5 font-semibold">รวม</td>
+                {sum.months.map((m) => <Fragment key={m}>{cell(sum.total.months[m], true)}</Fragment>)}
+                {cell(sum.total.total, true)}
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 const pct = (n: number | null) => (n === null ? '–' : `${(n * 100).toFixed(3)}%`);
 const ppm = (n: number | null) => (n === null ? '–' : n.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
 const startDefault = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return iso(d); };
@@ -210,6 +266,8 @@ export default function DefectRatePage() {
         {!!res?.missing?.length && <div className="mt-1 text-xs text-amber-700">ไม่พบไฟล์ {res.missing.join(', ')} — ข้อมูลของลูกค้าเหล่านี้ไม่ได้นับ</div>}
         {noBase && <div className="mt-1 text-xs text-amber-700">บางวันไม่มี {baseName} จึงไม่มีจุดของวันนั้นในกราฟ{' — กรอก PD Quantity ของวันนั้นให้ครบ'}</div>}
       </section>
+
+      {!busy && res?.summary && <SummaryTable sum={res.summary} />}
 
       <div className="overflow-x-auto rounded-xl border border-line bg-surface">
         <table className="w-full border-collapse text-sm">

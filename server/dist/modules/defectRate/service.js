@@ -6,6 +6,7 @@ exports.customerSheet = customerSheet;
 exports.sheetGroups = sheetGroups;
 exports.sumByDay = sumByDay;
 exports.spanOf = spanOf;
+exports.summaryOf = summaryOf;
 exports.defectRate = defectRate;
 const db_1 = require("../../config/db");
 const http_1 = require("../../shared/http");
@@ -122,6 +123,37 @@ function spanOf(spans, line) {
     }
     return out;
 }
+const emptyCell = () => ({ pd: 0, lnw: 0, ovf: 0 });
+const addTo = (c, g) => { c.pd += g.pd; c.lnw += g.lnw; c.ovf += g.ovf; };
+/**
+ * per month: a customer chosen → one row per line of its rows (rows without a line under "ไม่ระบุไลน์"), a line chosen → one row per customer
+ * (only that line's rows); rows that have nothing in the period are left out. Months = every month of the period, in order.
+ */
+function summaryOf(sheets, line, by, from, to) {
+    const months = [];
+    for (let d = new Date(`${from.slice(0, 7)}-01T00:00:00Z`); d.toISOString().slice(0, 7) <= to.slice(0, 7); d.setUTCMonth(d.getUTCMonth() + 1))
+        months.push(d.toISOString().slice(0, 7));
+    const rows = new Map();
+    const total = { months: {}, total: emptyCell() };
+    for (const sh of sheets)
+        for (const g of sh.groups) {
+            const l = lineOf(g.line);
+            if (line && l !== line)
+                continue;
+            const key = by === 'line' ? (l ?? '-') : sh.k;
+            const label = by === 'line' ? (l ? `Cup${l}` : 'ไม่ระบุไลน์') : exports.CUSTOMERS.find((c) => c.key === sh.k).label;
+            const row = rows.get(key) ?? { key, label, months: {}, total: emptyCell() };
+            const m = g.day.slice(0, 7);
+            addTo((row.months[m] ??= emptyCell()), g);
+            addTo(row.total, g);
+            addTo((total.months[m] ??= emptyCell()), g);
+            addTo(total.total, g);
+            rows.set(key, row);
+        }
+    // lines in their order (Cup1 … Cup11, then no line); customers in the order of the buttons
+    const order = by === 'line' ? [...exports.LINES, '-'] : exports.CUSTOMER_KEYS;
+    return { by, months, rows: [...rows.values()].sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key)), total };
+}
 async function defectRate(customer, line, from, to) {
     if (!customer && !line)
         throw (0, http_1.badRequest)('เลือกลูกค้าหรือไลน์ผลิต');
@@ -133,7 +165,8 @@ async function defectRate(customer, line, from, to) {
     const { days, noLine } = sumByDay(sheets.flatMap((x) => x.s?.groups ?? []), line);
     const one = customer ? sheets[0].s : null;
     const span = spanOf(sheets.flatMap((x) => x.s?.spans ?? []), line);
-    return { customer, line, noLine, span, missing, fileId: one?.fileId ?? null, sheetId: one?.sheetId ?? null, rows: days };
+    const summary = summaryOf(sheets.map((x) => ({ k: x.k, groups: x.s?.groups ?? [] })), line, customer ? 'line' : 'customer', from, to);
+    return { customer, line, noLine, span, summary, missing, fileId: one?.fileId ?? null, sheetId: one?.sheetId ?? null, rows: days };
 }
 /** what the page shows: the customers (with their file names) and the lines */
 const options = () => ({
