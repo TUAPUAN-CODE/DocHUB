@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { Point } from './api';
 import { cn } from '@/lib/cn';
@@ -33,20 +33,27 @@ export const colMinOf = (dense: boolean) => (dense ? 27 : 56);
  * the first column, cell borders all round. No number is ever drawn on top of a line.
  */
 export function ValueTable({ labels, rows, dense }: { labels: string[]; rows: BaseRow[]; dense: boolean }) {
+  const [hl, setHl] = useState<string | null>(null); // the row picked by a click (presenting): highlighted, a second click drops it
+  useEffect(() => { if (hl !== null && !rows.some((r) => r.name === hl)) setHl(null); }, [rows, hl]);
   const cell = 'border border-[#D6E6FA] px-0.5 py-1 text-center tabular-nums leading-tight';
   const fs = dense ? 'text-[10px]' : 'text-[11.5px]';
   return (
     <div role="table" className="mt-1" style={{ display: 'grid', gridTemplateColumns: `${AXIS_W}px repeat(${labels.length}, minmax(0, 1fr))`, paddingRight: PLOT_R }}>
       <div role="columnheader" className={cn(cell, 'bg-[#F2F8FF] text-[10px] font-semibold uppercase tracking-wide text-[#8A97AD]')}>&nbsp;</div>
       {labels.map((l, i) => <div key={i} role="columnheader" className={cn(cell, fs, 'bg-[#F2F8FF] font-semibold text-[#0B3A8C]')}>{l}</div>)}
-      {rows.map((r) => (
-        <Fragment key={r.name}>
-          <div role="rowheader" title={r.name} className={cn(cell, 'flex items-center gap-1 overflow-hidden bg-[#F2F8FF] px-1 text-left text-[11px] font-semibold')} style={{ color: r.color }}>
-            <span aria-hidden className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: r.color }} /><span className="truncate">{r.name}</span>
-          </div>
-          {labels.map((_, i) => <div key={i} role="cell" className={cn(cell, fs, 'font-semibold')} style={{ color: r.color }}>{r.values[i] || '–'}</div>)}
-        </Fragment>
-      ))}
+      {rows.map((r) => {
+        const on = hl === r.name;
+        const pick = () => setHl(on ? null : r.name);
+        const mark = on ? 'cursor-pointer !bg-[#FFE8C2] font-bold shadow-[inset_0_2px_0_#F28C28,inset_0_-2px_0_#F28C28]' : 'cursor-pointer';
+        return (
+          <Fragment key={r.name}>
+            <div role="rowheader" title={r.name} onClick={pick} className={cn(cell, 'flex items-center gap-1 overflow-hidden bg-[#F2F8FF] px-1 text-left text-[11px] font-semibold', mark, on && 'shadow-[inset_5px_0_0_#F28C28,inset_0_2px_0_#F28C28,inset_0_-2px_0_#F28C28]')} style={{ color: r.color }}>
+              <span aria-hidden className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: r.color }} /><span className="truncate">{r.name}</span>
+            </div>
+            {labels.map((_, i) => <div key={i} role="cell" onClick={pick} className={cn(cell, fs, 'font-semibold', mark)} style={{ color: r.color }}>{r.values[i] || '–'}</div>)}
+          </Fragment>
+        );
+      })}
     </div>
   );
 }

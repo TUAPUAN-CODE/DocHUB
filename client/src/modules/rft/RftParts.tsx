@@ -11,6 +11,7 @@ import { DetailRow, lineApi, Pareto, ParetoSource, Point, reportApi, RftReport, 
 import { head, MultiSortToggle, Th, useSort } from './sortUtil';
 import { BASELINE_COLOR, RateChart, RateField } from './RateChart';
 import { Card, num, pct } from './ui';
+import { HlTable } from './HlTable';
 
 /** Excel button of a table: downloads what the table shows (its sort and filter) */
 export function XlsxButton({ onClick, label = 'Excel' }: { onClick: () => void | Promise<void>; label?: string }) {
@@ -111,7 +112,7 @@ export function ProblemsTable({ day }: { day?: string | null }) {
           <>
             <div className="border-b border-line/60 px-4 py-2 text-sm"><b>{data.count.toLocaleString()}</b> รายการ · NRFT รวม <b>{num(data.qty)}</b>{data.truncated && <span className="ml-2 text-xs text-amber-700">แสดง 2,000 รายการแรก</span>}</div>
             <div className="max-h-[420px] overflow-auto">
-              <table className="w-full text-sm">
+              <HlTable className="w-full text-sm">
                 <thead className="sticky top-0"><tr className={head}>
                   {shown.map((c) => (c.sortable ? <Th key={c.k} k={c.k} s={s} right={c.right}>{c.label}</Th> : <th key={c.k} className="p-2 text-left font-medium">{c.label}</th>))}
                 </tr></thead>
@@ -123,7 +124,7 @@ export function ProblemsTable({ day }: { day?: string | null }) {
                   ))}
                   {!rows.length && <tr><td colSpan={shown.length} className="p-4 text-muted">ไม่มี NRFT ในวันที่เลือก — ลองเลือกวันอื่น หรือเปลี่ยนแหล่งข้อมูล</td></tr>}
                 </tbody>
-              </table>
+              </HlTable>
             </div>
           </>
         )}
@@ -213,7 +214,7 @@ export function PkgCompare({ rep, series, targetOf, field, each, period, height 
         <>
           <RateChart height={height} target={list.length === 1 ? targetOf(list[0]) : [...new Set(list.map(targetOf))].map((v) => ({ value: v, label: `Baseline ${(v * 100).toFixed(2)}%`, color: BASELINE_COLOR }))} series={list.map((k) => ({ name: k, points: series(k), field }))} />
           <div className="mt-3 overflow-x-auto rounded-xl border border-line/70">
-            <table className="w-full text-sm">
+            <HlTable className="w-full text-sm">
               <thead><tr className={head}>{['อันดับ', 'PKG', 'ยอดผลิต', 'NRFT รวม', '%RFT', 'เทียบ Baseline (%)'].map((h, i) => <th key={h} className={cn('whitespace-nowrap px-3 py-2 font-medium', i > 1 && 'text-right')}>{h}</th>)}</tr></thead>
               <tbody>{list.map((p, i) => {
                 const x = rep.kpi[p]; const v = (field === 'rftPdPct' ? x?.rftPdPct : x?.rftPct) ?? null; const t = targetOf(p);
@@ -223,7 +224,7 @@ export function PkgCompare({ rep, series, targetOf, field, each, period, height 
                     <td className="px-3 py-1.5 text-right tabular-nums">{v === null ? '–' : `${v - t >= 0 ? '+' : ''}${((v - t) * 100).toFixed(2)}%`}</td></tr>
                 );
               })}</tbody>
-            </table>
+            </HlTable>
           </div>
         </>
       )}
@@ -271,7 +272,7 @@ export function UnmappedRowsPanel({ year, source, total }: { year: number; sourc
           </div>
           {g && g.total > g.rows.length && <div className="bg-amber-50 px-4 py-1.5 text-xs text-amber-900">มี {g.total.toLocaleString()} แถว แสดง/ส่งออกได้ {g.rows.length.toLocaleString()} แถวแรก</div>}
           <div className="max-h-[480px] overflow-auto">
-            <table className="w-full text-sm">
+            <HlTable className="w-full text-sm">
               <thead className="sticky top-0"><tr className={head}>{g?.columns.map((c, i) => <Th key={i} k={String(i)} s={s} right={c.num}>{c.h}</Th>)}</tr></thead>
               <tbody>
                 {rows.slice(0, shown).map((r, i) => (
@@ -281,7 +282,7 @@ export function UnmappedRowsPanel({ year, source, total }: { year: number; sourc
                 ))}
                 {!rows.length && <tr><td colSpan={g?.columns.length ?? 1} className="p-4 text-muted">ไม่มีรายการ</td></tr>}
               </tbody>
-            </table>
+            </HlTable>
           </div>
           {rows.length > shown && <div className="flex items-center justify-between gap-2 border-t border-line/60 p-3 text-sm"><span className="text-muted">แสดง {shown.toLocaleString()} จาก {rows.length.toLocaleString()} แถว (Excel ส่งออกครบทุกแถว)</span><Button size="sm" variant="secondary" onClick={() => setShown((n) => n + PAGE * 5)}>แสดงเพิ่ม</Button></div>}
         </>
@@ -380,13 +381,13 @@ function ProblemRows({ source, problem, period, plant, pkg }: { source: 'pd' | '
     <Card pad={false} title={`รายการ IR ของ “${problem}”`} sub={rows ? `${rows.length.toLocaleString()} รายการ${rows.length >= 500 ? ' แรก' : ''} · คลิกหัวตารางเพื่อเรียง` : 'กำลังโหลด…'}
       right={<div className="flex items-end gap-2"><MultiSortToggle s={s} /><XlsxButton onClick={() => exportXlsx(`RFT_IR_${problem}`, 'รายการ IR', [{ header: 'วันที่', fmt: 'date' }, { header: 'แหล่ง' }, { header: 'หมายเลข IR' }, { header: 'โรง' }, { header: 'PKG' }, { header: 'ไลน์' }, { header: 'กะ' }, { header: 'จุดตรวจสอบ' }, { header: 'ปัญหา', width: 36 }, { header: 'รายละเอียด', width: 48 }, { header: 'จำนวน', fmt: 'int' }], sorted.map((r) => [r.date, r.source, r.irNo, r.plant, r.pkg, r.line, r.shift, r.area, r.problem, r.detail, r.qty]))} /></div>}>
       <div className="max-h-[50vh] overflow-auto">
-        <table className="w-full text-sm">
+        <HlTable className="w-full text-sm">
           <thead className="sticky top-0"><tr className={head}><Th k="date" s={s}>วันที่</Th><Th k="source" s={s}>แหล่ง</Th><Th k="irNo" s={s}>หมายเลข IR</Th><Th k="line" s={s}>ไลน์</Th><Th k="plant" s={s}>โรง</Th><Th k="pkg" s={s}>PKG</Th><Th k="shift" s={s}>กะ</Th><Th k="area" s={s}>จุดตรวจสอบ</Th><th className="p-2 text-left font-medium">รายละเอียด</th><Th k="qty" s={s} right>จำนวน</Th></tr></thead>
           <tbody>
             {sorted.map((r, i) => <tr key={i} className="border-b border-line/50 align-top"><td className="whitespace-nowrap p-2">{r.date}</td><td className="p-2">{r.source}</td><td className="whitespace-nowrap p-2">{r.irNo}</td><td className="whitespace-nowrap p-2">{r.line}</td><td className="p-2">{r.plant}</td><td className="p-2">{r.pkg}</td><td className="p-2">{r.shift}</td><td className="p-2">{r.area}</td><td className="max-w-md p-2 text-xs text-muted">{r.detail}</td><td className="p-2 text-right font-medium tabular-nums">{num(r.qty)}</td></tr>)}
             {rows && !rows.length && <tr><td colSpan={10} className="p-4 text-muted">ไม่พบรายการ IR</td></tr>}
           </tbody>
-        </table>
+        </HlTable>
       </div>
     </Card>
   );
@@ -431,10 +432,10 @@ export function ParetoPanel({ title, rows, source, period, plant, pkg, limit = 1
             {sel ? <ProblemRows source={source} problem={sel} period={period} plant={plant} pkg={pkg} /> : (
               <Card pad={false} title="ปัญหาทั้งหมด" sub="คลิกแถวเพื่อดูรายการ IR">
                 <div className="max-h-[50vh] overflow-auto">
-                  <table className="w-full text-sm">
+                  <HlTable className="w-full text-sm">
                     <thead className="sticky top-0"><tr className={head}><th className="p-2 text-left font-medium">#</th><th className="p-2 text-left font-medium">ปัญหา</th><th className="p-2 text-right font-medium">จำนวน NRFT</th><th className="p-2 text-right font-medium">ครั้ง (IR)</th><th className="p-2 text-right font-medium">สัดส่วน</th></tr></thead>
                     <tbody>{sorted.map((r, i) => <tr key={r.problem} onClick={() => setSel(r.problem)} className="cursor-pointer border-b border-line/50 hover:bg-sky-50"><td className="p-2 text-muted">{i + 1}</td><td className="p-2">{r.problem}</td><td className="p-2 text-right tabular-nums">{num(r.qty)}</td><td className="p-2 text-right tabular-nums">{r.count}</td><td className="p-2 text-right tabular-nums">{pct(r.qty / total, 1)}</td></tr>)}</tbody>
-                  </table>
+                  </HlTable>
                 </div>
               </Card>
             )}

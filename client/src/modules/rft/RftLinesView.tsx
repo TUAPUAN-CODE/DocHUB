@@ -11,6 +11,7 @@ import { AXIS_W, BaseRow, colMinOf, PLOT_R, ticksOf, ValueTable } from './RateCh
 import { bucketLabel, Card, mergeYears, num, pct, periodText, View, yearsOf } from './ui';
 import { useSort } from './sortUtil';
 import { SummaryRftTables } from './SummaryTables';
+import { HlTable } from './HlTable';
 
 /**
  * %RFT per line (production from SAP mapped to lines by the sheet "SAP Line" of RFT ตั้งค่า), the Summary RFT tables of the monthly
@@ -68,7 +69,7 @@ function Heatmap({ lines, buckets, base, target, title, sub, onPick, sel }: { li
     <Card pad={false} title={title} sub={sub}
       right={<div className="hidden items-center gap-1 text-[11px] text-muted sm:flex">ต่ำกว่า<span className="h-3 w-5 rounded-sm" style={{ background: heatColor(-0.03, 0) }} /><span className="h-3 w-5 rounded-sm" style={{ background: heatColor(-0.01, 0) }} /><span className="h-3 w-5 rounded-sm" style={{ background: heatColor(0.002, 0) }} />สูงกว่า</div>}>
       <div className="overflow-x-auto">
-        <table className="w-full border-separate border-spacing-0 text-xs">
+        <HlTable keepBg className="w-full border-separate border-spacing-0 text-xs">
           <thead><tr className="bg-surface"><th className="sticky left-0 z-20 bg-surface p-1.5 text-left font-medium">ไลน์</th>{buckets.map((b) => <th key={b} className="p-1.5 text-center font-medium text-muted">{bucketLabel(b)}</th>)}</tr></thead>
           <tbody>
             {lines.map((l) => {
@@ -84,7 +85,7 @@ function Heatmap({ lines, buckets, base, target, title, sub, onPick, sel }: { li
               );
             })}
           </tbody>
-        </table>
+        </HlTable>
       </div>
     </Card>
   );

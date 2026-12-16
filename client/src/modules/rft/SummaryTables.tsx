@@ -5,6 +5,7 @@ import { cn } from '@/lib/cn';
 import { reportApi, SummaryRow, SummaryTable, SummaryTables, SummaryTotal } from './api';
 import { exportXlsx, XlsxButton } from './RftParts';
 import { Card, MONTHS, num, pct, View, yearsOf } from './ui';
+import { HlTable } from './HlTable';
 
 /**
  * The tables of the monthly Power BI deck, live: Summary RFT ITC-SK (Total / PF1 / PF2 — month × shift) and the Warehouse tables
@@ -53,7 +54,7 @@ function PbTable({ title, sub, cols, table, file, maxH, rowKey }: { title: strin
     <Card pad={false} title={title} sub={sub}
       right={<XlsxButton onClick={() => exportXlsx(file, title.slice(0, 30), cols.map((c) => ({ header: c.head, fmt: c.fmt })), [...table.rows.map((r) => cols.map((c) => c.x(r))), cols.map((c, i) => (i === 0 ? 'Total' : c.xt(table.total)))])} />}>
       <div className={cn('overflow-auto', maxH)}>
-        <table className="w-full text-sm">
+        <HlTable className="w-full text-sm">
           <thead className="sticky top-0 z-10"><tr className="bg-[#1769E0] text-white">{cols.map((c) => <th key={c.head} className={cn('whitespace-nowrap px-3 py-2 font-medium', c.right ? 'text-right' : 'text-left')}>{c.head}</th>)}</tr></thead>
           <tbody>
             {banded.map(({ r, band: b }) => (
@@ -66,7 +67,7 @@ function PbTable({ title, sub, cols, table, file, maxH, rowKey }: { title: strin
               {cols.map((c, i) => <td key={c.head} className={cn('whitespace-nowrap px-3 py-2', c.right && 'text-right tabular-nums')}>{i === 0 ? 'Total' : c.total(table.total)}</td>)}
             </tr>
           </tbody>
-        </table>
+        </HlTable>
       </div>
     </Card>
   );
