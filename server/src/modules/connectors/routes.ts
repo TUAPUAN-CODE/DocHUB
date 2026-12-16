@@ -13,6 +13,7 @@ import { runConnector } from './runner';
 import { decryptJson, encryptJson } from './secret';
 import { fetchSource, HttpConfig, MS_MAIL_SCOPE, msAuthorizeUrl, msConfigured, msExchangeCode, NeedsAuth, Secret } from './source';
 import { saveOutlookSignIn } from './outlook';
+import { saveSyncSignIn } from '../rft/sync';
 import { parseRecords } from './parse';
 
 const router = Router();
@@ -156,6 +157,13 @@ router.get('/connectors/ms/callback', ah(async (req, res) => {
       await saveOutlookSignIn(mt.refresh_token, mt.access_token, st.u);
       await audit({ userId: st.u, action: 'outlook_signin', entityType: 'mail', entityId: st.u }, req);
       return done(true, 'เชื่อม Outlook สำหรับส่งอีเมลสำเร็จ — กลับไปที่หน้าเดิมได้เลย');
+    }
+    if (st.k === 'rftsync') {                                  // the daily OneDrive pull of the RFT production files (modules/rft/sync.ts)
+      const mt = await msExchangeCode(baseUrl(req), String(req.query.code));
+      if (!mt.refresh_token) return done(false, 'Microsoft ไม่ได้ส่ง refresh token (ตรวจสิทธิ์ offline_access ของแอป)');
+      await saveSyncSignIn(mt.refresh_token, mt.access_token, st.u);
+      await audit({ userId: st.u, action: 'rft_sync_signin', entityType: 'rft', entityId: st.u }, req);
+      return done(true, 'เข้าสู่ระบบ Microsoft สำเร็จ — กลับไปที่หน้าเดิมได้เลย');
     }
     const tok = await msExchangeCode(baseUrl(req), String(req.query.code));
     if (!tok.refresh_token) return done(false, 'Microsoft ไม่ได้ส่ง refresh token (ตรวจสิทธิ์ offline_access ของแอป)');

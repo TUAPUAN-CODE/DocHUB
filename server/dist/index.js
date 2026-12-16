@@ -95,6 +95,7 @@ const module_14 = __importDefault(require("./modules/approvals/module"));
 const module_15 = __importStar(require("./modules/inkcode/module"));
 const module_16 = __importDefault(require("./modules/ai/module"));
 const module_17 = __importStar(require("./modules/connectors/module"));
+const sync_1 = require("./modules/rft/sync");
 const module_18 = __importDefault(require("./modules/rft/module"));
 const module_19 = __importDefault(require("./modules/netweight/module"));
 const module_20 = __importDefault(require("./modules/defectRate/module"));
@@ -177,6 +178,7 @@ const server = http_1.default.createServer(app);
             logger_1.logger.info('Seeds done');
             module_18.default.warm();
             // RFT Report: the monthly data-entry files of every year up to 2030 (copied from the year already there; once complete it does nothing)
+            (0, leader_1.leaderTask)('rft-daily-sync', () => (0, sync_1.startRftSyncScheduler)());
             (0, leader_1.leaderTask)('rft-years', () => { void module_18.default.ensureYears().catch((e) => logger_1.logger.warn(`RFT years: ${e.message}`)); });
         });
     });

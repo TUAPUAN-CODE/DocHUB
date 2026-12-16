@@ -41,6 +41,7 @@ split in parts of 4000 rows to stay under the 120 s request timeout) and the set
 - `database/seed/*.sql` run after the server is listening (in the background, so large data seeds never keep the web down), once per
   database (`AppliedSeeds`), each in its own transaction, on their own connection with a 15 min request timeout (logged with its time); a failing seed is logged and the server still starts (`applySeeds` in `server/src/scripts/migrate.ts`).
 - RFT Report: the monthly data-entry files of every year up to 2030 are copied at start-up from the year already there (`modules/rft/years.ts`, structure only, skips names that exist).
+- RFT Report: the daily production files (PF1 / PF2) are pulled from the OneDrive / SharePoint folders the owner names, every day (`modules/rft/sync.ts`, page button "ดึงยอดผลิตจาก OneDrive", docs/RFT_ONEDRIVE.md). No company data or links in the repo: the links and the Microsoft sign-in live in `SystemSettings` (encrypted).
 - Seeds are generated, not hand-written: `server/scripts/exportSeedSql.ts --file-id <id>` dumps one file (sheets, rows,
   cells, history, revisions, dashboards) from a test database. Keep its ids; it re-credits rows to the target's first admin.
 - Changing a seed that already ran does nothing on existing databases: ship new data under a new file name.

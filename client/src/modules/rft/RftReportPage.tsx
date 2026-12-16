@@ -1,6 +1,6 @@
 import { ReactNode, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ChevronLeft, ChevronRight, Download, Maximize2, Pause, Play, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, CloudDownload, ChevronRight, Download, Maximize2, Pause, Play, RefreshCw, X } from 'lucide-react';
 import { Page } from '@/components/layout/AppShell';
 import { apiError } from '@/api/client';
 import { Button } from '@/components/ui/Button';
@@ -12,6 +12,8 @@ import { BASELINE_COLOR, DEFAULT_TARGET, RateChart, RateField, RefLine } from '.
 import { exportXlsx, ParetoPanel, ParetoPeriod, PkgCompare, PkgSplit, ProblemsTable, ShiftSplit, UnmappedRowsPanel, XlsxButton } from './RftParts';
 import { WarehouseTables } from './SummaryTables';
 import { ExportDialog } from './ExportDialog';
+import { SyncDialog } from './SyncDialog';
+import { useAuth } from '@/store/auth';
 import RftLinesView from './RftLinesView';
 import { bucketHead, bucketLabel, Card, Kpi as KpiTile, MONTHS, MONTHS_FULL, num, pct, PeriodSelect, periodText, View, VIEWS, yearsOf } from './ui';
 
@@ -230,6 +232,9 @@ export default function RftReportPage() {
   const present = sp.get('present') === '1';
   const metric: Metric = sp.get('mt') === 'pd' ? 'pd' : 'total';
   const [exportOpen, setExportOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const role = useAuth((x) => x.user?.role);
+  const canSync = role === 'master' || role === 'admin' || role === 'root';
   const [base, setBase] = useState<Baselines>({ default: null, lines: {} });
   const [baseText, setBaseText] = useState<string | null>(null);
   useEffect(() => { lineApi.baselines().then(setBase).catch(() => undefined); }, []);
@@ -324,6 +329,7 @@ export default function RftReportPage() {
       <label className="text-xs text-muted" title="เส้นอ้างอิงของทุกกราฟ · เว้นว่างแล้วกด Enter = ใช้ค่าของปีจากชีต Target">Baseline (%)
         <TextInput inputMode="decimal" className="mt-0.5 block w-24 text-base" value={baseText ?? (baseline * 100).toFixed(2)} onFocus={(e) => e.target.select()} onChange={(e) => setBaseText(e.target.value)} onBlur={() => void saveBaseline()} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
       </label>
+      {canSync && <Button variant="secondary" onClick={() => setSyncOpen(true)}><CloudDownload className="h-4 w-4" />ดึงยอดผลิตจาก OneDrive</Button>}
       <Button variant="secondary" onClick={openPresent}><Maximize2 className="h-4 w-4" />Present</Button>
       <Button variant="secondary" disabled={!rep} onClick={() => setExportOpen(true)}><Download className="h-4 w-4" />Export PDF / PowerPoint</Button>
     </div>
@@ -404,7 +410,8 @@ export default function RftReportPage() {
         {status}
         {showUncounted && rep && uncountedTotal > 0 && <UnmappedRowsPanel year={year} source={source} total={uncountedTotal} />}
         {loading && !rep && page.kind !== 'lines' ? waiting : body()}
-        <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} baseline={baseline} year={year} defaultMonth={month ?? rep?.latestMonth?.sap ?? now.getMonth() + 1} />
+        <SyncDialog open={syncOpen} onClose={() => setSyncOpen(false)} />
+      <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} baseline={baseline} year={year} defaultMonth={month ?? rep?.latestMonth?.sap ?? now.getMonth() + 1} />
       </div>
     </Page>
   );

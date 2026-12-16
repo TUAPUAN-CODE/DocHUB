@@ -57,6 +57,7 @@ import approvalsModule from './modules/approvals/module';
 import inkcodeModule, { startPlanFolderWatcher } from './modules/inkcode/module';
 import aiModule from './modules/ai/module';
 import connectorsModule, { startConnectorScheduler } from './modules/connectors/module';
+import { startRftSyncScheduler } from './modules/rft/sync';
 import rftModule from './modules/rft/module';
 import netweightModule from './modules/netweight/module';
 import defectRateModule from './modules/defectRate/module';
@@ -140,6 +141,7 @@ getPool()
       // seeds can be large (data seeds of tens of thousands of rows): they run after the server is up, so the web never waits for them
       void applySeeds().catch((e) => logger.error(`Seeds skipped: ${e?.message}`)).then(() => { logger.info('Seeds done'); rftModule.warm();
         // RFT Report: the monthly data-entry files of every year up to 2030 (copied from the year already there; once complete it does nothing)
+        leaderTask('rft-daily-sync', () => startRftSyncScheduler());
         leaderTask('rft-years', () => { void rftModule.ensureYears().catch((e) => logger.warn(`RFT years: ${(e as Error).message}`)); });
       });
     });

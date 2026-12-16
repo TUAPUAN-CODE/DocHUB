@@ -261,4 +261,39 @@ const daily_2 = require("./daily");
     strict_1.default.equal((0, daily_1.dateOfDailyName)('F3PFPF06-02-11-2569 DS.xlsx'), '2026-11-02');
     strict_1.default.equal((0, daily_1.dateOfDailyName)('F3PFPF01 02-11-26 DS.xlsx'), '2026-11-02');
 });
+// ---- daily OneDrive pull (sync.ts) ----
+const sync_1 = require("./sync");
+(0, node_test_1.default)('sync: sharing link id is "u!" + base64url', () => {
+    const id = (0, sync_1.shareId)('https://thaiunion-my.sharepoint.com/:f:/g/personal/x/EqAb?e=1');
+    strict_1.default.ok(id.startsWith('u!'));
+    strict_1.default.ok(!/[=+/]/.test(id));
+    strict_1.default.equal(Buffer.from(id.slice(2).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString(), 'https://thaiunion-my.sharepoint.com/:f:/g/personal/x/EqAb?e=1');
+});
+(0, node_test_1.default)('sync: window = yesterday back N days, a full pull from 1 January', () => {
+    strict_1.default.equal((0, sync_1.localToday)(new Date('2026-12-16T18:30:00Z'), 420), '2026-12-17'); // 01:30 in Bangkok is already the next day
+    strict_1.default.equal((0, sync_1.addDays)('2026-03-01', -1), '2026-02-28');
+    strict_1.default.deepEqual((0, sync_1.windowOf)({ today: '2026-12-16', lookbackDays: 3 }), { from: '2026-12-13', to: '2026-12-15' });
+    strict_1.default.deepEqual((0, sync_1.windowOf)({ today: '2026-12-16', lookbackDays: 3, full: true }), { from: '2026-01-01', to: '2026-12-15' });
+});
+(0, node_test_1.default)('sync: only daily production files dated inside the window are taken', () => {
+    const win = { from: '2026-12-13', to: '2026-12-15' };
+    strict_1.default.equal((0, sync_1.wantedFile)('F3PFPF01 14-12-26 DS.xlsx', win), true);
+    strict_1.default.equal((0, sync_1.wantedFile)('F3PFPF06-15-12-26 NS.xlsm', win), true);
+    strict_1.default.equal((0, sync_1.wantedFile)('F3PFPF06-15-12-2569 NS.xlsx', win), true); // Thai year in the name
+    strict_1.default.equal((0, sync_1.wantedFile)('F3PFPF01 16-12-26 DS.xlsx', win), false); // today: still being filled
+    strict_1.default.equal((0, sync_1.wantedFile)('F3PFPF01 10-12-26 DS.xlsx', win), false); // before the window
+    strict_1.default.equal((0, sync_1.wantedFile)('~$F3PFPF01 14-12-26 DS.xlsx', win), false); // Excel lock file
+    strict_1.default.equal((0, sync_1.wantedFile)('F3PFPF01 14-12-26 DS.pdf', win), false);
+    strict_1.default.equal((0, sync_1.wantedFile)('สรุปยอด 14-12-26.xlsx', win), false); // not the form
+});
+(0, node_test_1.default)('sync: year folders outside the window are not opened; run time is HH:mm', () => {
+    const win = { from: '2026-12-30', to: '2027-01-02' };
+    strict_1.default.equal((0, sync_1.folderWanted)('2026', win), true);
+    strict_1.default.equal((0, sync_1.folderWanted)('2027', win), true);
+    strict_1.default.equal((0, sync_1.folderWanted)('2025', win), false);
+    strict_1.default.equal((0, sync_1.folderWanted)('12 ธันวาคม', win), true);
+    strict_1.default.equal((0, sync_1.validRunAt)('07:30'), true);
+    strict_1.default.equal((0, sync_1.validRunAt)('7:30'), false);
+    strict_1.default.equal((0, sync_1.validRunAt)('24:00'), false);
+});
 //# sourceMappingURL=rft.test.js.map
