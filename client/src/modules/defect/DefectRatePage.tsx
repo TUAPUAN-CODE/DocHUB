@@ -131,19 +131,23 @@ export default function DefectRatePage() {
         title="Defect Rate (LNW, OVF)"
         subtitle={`Base Line 0.2% · ${title}${customer?.note ? ` (${customer.note})` : ''} — LNW = ชั่งต่ำกว่าน้ำหนักบนฉลาก · OVF = ชั่งเกินน้ำหนักสูงสุด (รวมรายวันจากตารางที่ QC กรอก)`}
       />
-      <section className="flex flex-wrap items-end gap-3 rounded-2xl border border-line bg-surface p-4">
-        <div className="max-w-full text-xs text-muted">ลูกค้า (Customer)<div className="mt-0.5 max-w-full overflow-x-auto whitespace-nowrap">{opts ? <Segmented value={customer?.key ?? '-'} onChange={(v) => pick('customer', v)} options={[{ value: '-', label: '-' }, ...opts.customers.map((c) => ({ value: c.key, label: c.label }))]} /> : <span className="inline-block h-10" />}</div></div>
-        <label className="text-xs text-muted">ไลน์ผลิต
-          <select value={line?.line ?? '-'} onChange={(e) => pick('line', e.target.value)} disabled={!opts} className="ds-input mt-0.5 block h-10 min-w-[7.5rem] pl-3 pr-3 text-base">
-            <option value="-">-</option>
-            {opts?.lines.map((l) => <option key={l.line} value={l.line}>{l.label}</option>)}
-          </select>
-        </label>
-        <label className="text-xs text-muted">ตั้งแต่<TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-0.5 block text-base" /></label>
-        <label className="text-xs text-muted">ถึง<TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-0.5 block text-base" /></label>
-        <Button loading={busy} onClick={() => void load()}>ดึงข้อมูล</Button>
-        {/* always here (not in the page header, where its place moved with the length of the subtitle) */}
-        {fileLink && <Link to={fileLink} className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-sm font-medium hover:bg-primary/10 sm:ml-auto"><FileSpreadsheet className="h-4 w-4" />เปิดตารางกรอกข้อมูล {customer?.label}</Link>}
+      {/* two rows: what to look at (customer, and the file to type into) · then the line, the period and the button */}
+      <section className="space-y-3 rounded-2xl border border-line bg-surface p-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0 max-w-full text-xs font-medium text-muted">ลูกค้า (Customer)<div className="mt-1 max-w-full overflow-x-auto whitespace-nowrap">{opts ? <Segmented value={customer?.key ?? '-'} onChange={(v) => pick('customer', v)} options={[{ value: '-', label: '-' }, ...opts.customers.map((c) => ({ value: c.key, label: c.label }))]} /> : <span className="inline-block h-10" />}</div></div>
+          {fileLink && <Link to={fileLink} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-sm font-medium hover:bg-primary/10"><FileSpreadsheet className="h-4 w-4" />เปิดตารางกรอกข้อมูล {customer?.label}</Link>}
+        </div>
+        <div className="grid grid-cols-2 items-end gap-3 border-t border-line pt-3 sm:flex sm:flex-wrap">
+          <label className="col-span-2 text-xs font-medium text-muted sm:col-span-1">ไลน์ผลิต
+            <select value={line?.line ?? '-'} onChange={(e) => pick('line', e.target.value)} disabled={!opts} className="ds-input mt-1 block h-10 w-full pl-3 pr-3 text-base sm:w-40">
+              <option value="-">-</option>
+              {opts?.lines.map((l) => <option key={l.line} value={l.line}>{l.label}</option>)}
+            </select>
+          </label>
+          <label className="text-xs font-medium text-muted">ตั้งแต่<TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1 block h-10 w-full text-base sm:w-44" /></label>
+          <label className="text-xs font-medium text-muted">ถึง<TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-1 block h-10 w-full text-base sm:w-44" /></label>
+          <Button loading={busy} onClick={() => void load()} className="col-span-2 h-10 sm:col-span-1">ดึงข้อมูล</Button>
+        </div>
       </section>
 
       <section className="rounded-2xl border border-line bg-surface p-3">
