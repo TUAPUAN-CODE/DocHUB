@@ -15,6 +15,9 @@ export const DATA_SHEETS: DataSheetDef[] = [
   { key: 'daily', like: 'ยอดผลิตรายวัน %', sheet: 'ยอดผลิตรายวัน', kind: 'daily' },
 ];
 
+/** the files of the folder "SAP Raw": the file SAP exports, as it is (line / shift / plant are worked out when it is read — sapRawPlan.ts) */
+export const SAP_RAW_DEF: DataSheetDef = { key: 'sap', like: 'SAP Raw %', sheet: 'SAP', kind: 'sap' };
+
 export interface FoundSheet { fileName: string; sheetId: string; def: DataSheetDef }
 /** every data sheet of a kind inside the RFT folder (optionally one year: names carry yyyy-MM) */
 export async function findSheets(def: DataSheetDef, year?: number, opts: ReadOpts = {}): Promise<FoundSheet[]> {

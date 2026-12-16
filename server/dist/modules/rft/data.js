@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.DATA_SHEETS = void 0;
+exports.SAP_RAW_DEF = exports.DATA_SHEETS = void 0;
 exports.findSheets = findSheets;
 exports.sheetAsRows = sheetAsRows;
 exports.sheetObjects = sheetObjects;
@@ -16,6 +16,8 @@ exports.DATA_SHEETS = [
     { key: 'sap', like: ['SAP Quantity %', 'Product Quantity % SAP'], sheet: 'SAP', kind: 'sap' },
     { key: 'daily', like: 'ยอดผลิตรายวัน %', sheet: 'ยอดผลิตรายวัน', kind: 'daily' },
 ];
+/** the files of the folder "SAP Raw": the file SAP exports, as it is (line / shift / plant are worked out when it is read — sapRawPlan.ts) */
+exports.SAP_RAW_DEF = { key: 'sap', like: 'SAP Raw %', sheet: 'SAP', kind: 'sap' };
 /** every data sheet of a kind inside the RFT folder (optionally one year: names carry yyyy-MM) */
 async function findSheets(def, year, opts = {}) {
     const nl = opts.nolock ? ' WITH (NOLOCK)' : '';

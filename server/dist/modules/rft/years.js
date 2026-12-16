@@ -1,6 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.RFT_LAST_YEAR = void 0;
+exports.owner = owner;
+exports.ensureFolder = ensureFolder;
 exports.ensureRftYears = ensureRftYears;
 const db_1 = require("../../config/db");
 const logger_1 = require("../../shared/logger");

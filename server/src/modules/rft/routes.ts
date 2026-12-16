@@ -11,7 +11,8 @@ import { requireRole } from '../../middleware/auth';
 import { audit } from '../../shared/audit';
 import { msAuthorizeUrl, msConfigured } from '../connectors/source';
 import { requirePage } from '../pageAccess/service';
-import { DATA_SHEETS, findSheets, sheetAsRows, sheetObjects } from './data';
+import { DATA_SHEETS, findSheets, SAP_RAW_DEF, sheetAsRows, sheetObjects } from './data';
+import { deriveFromBatch, fillPlants, fillPlantsByMaterial, withoutKnown } from './sapRawPlan';
 import { checkDailyFile, planFile, PlanItem, saveReport, unknownKind } from './importPlan';
 import { parseDaily } from './daily';
 import { checkFile, checkSheets, coverage, FileReport, SourceKind } from './diagnose';
@@ -177,7 +178,12 @@ async function loadInputs(year: number): Promise<Inputs> {
   const pd = (await read('pd')).flatMap((r) => (r.length > 1 ? parseIrLineRows(r) : []));
   const label = (await read('label')).flatMap((r) => (r.length > 1 ? parseIrWhRows(r) : []));
   const load = (await read('load')).flatMap((r) => (r.length > 1 ? parseIrWhRows(r) : []));
-  const sap = (await read('sap')).flatMap((r) => (r.length > 1 ? parseSapRows(r) : []));
+  const sapMain = (await read('sap')).flatMap((r) => (r.length > 1 ? parseSapRows(r) : []));
+  // the folder "SAP Raw": the SAP export as it is — line / shift from the batch code, plant from the sheet "SAP Line"; a row that "SAP Quantity" has too is counted once
+  const rawFound = await findSheets(SAP_RAW_DEF, year, NOLOCK);
+  sheets += rawFound.length;
+  const rawRows = (await inBatches(rawFound, 4, (f) => sheetAsRows(f.sheetId, NOLOCK))).flatMap((r) => (r.length > 1 ? parseSapRows(r).map(deriveFromBatch) : []));
+  const sap = rawRows.length ? [...sapMain, ...withoutKnown(fillPlantsByMaterial(fillPlants(rawRows, await sapLineMap()), sapMain), sapMain)] : sapMain;
   const daily = (await read('daily')).flatMap((r) => objs(r).map((o, i) => ({
     row: i + 1, date: o['วันที่'] ? String(o['วันที่']).slice(0, 10) : null, shift: o['กะ'] ? String(o['กะ']) : null, sheet: String(o['ชีตต้นทาง'] ?? ''), lineRaw: String(o['ไลน์'] ?? ''),
     code: null, description: null, order: null, received: typeof o['รับเข้าสโตร์'] === 'number' ? (o['รับเข้าสโตร์'] as number) : null, toWarehouse: null,
@@ -185,7 +191,7 @@ async function loadInputs(year: number): Promise<Inputs> {
   const tg = (await sheetObjects(RFT_NAMES.settingsFile, RFT_NAMES.targetSheet, NOLOCK)) ?? [];
   const targets: Record<number, number> = {};
   for (const r of tg) if (typeof r['ปี'] === 'number' && typeof r['เป้าหมาย %RFT'] === 'number') targets[r['ปี'] as number] = r['เป้าหมาย %RFT'] as number;
-  logger.info(`RFT ${year}: read ${sheets} sheets (PD ${pd.length} · ปิดฉลาก ${label.length} · Load ${load.length} · SAP ${sap.length} · รายวัน ${daily.length}) in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  logger.info(`RFT ${year}: read ${sheets} sheets (PD ${pd.length} · ปิดฉลาก ${label.length} · Load ${load.length} · SAP ${sap.length} (Raw ${rawRows.length}) · รายวัน ${daily.length}) in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   return { pd, label, load, sap, daily, targets };
 }
 
