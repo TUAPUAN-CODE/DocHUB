@@ -7,7 +7,7 @@ import { Select, TextInput } from '@/components/ui/Inputs';
 import { cn } from '@/lib/cn';
 import { toast } from '@/store/ui';
 import { Baselines, By, LineQuery, LineResult, LineSeries, lineApi, LinesReport } from './api';
-import { BaseRow, BaseTick, ticksOf } from './RateChart';
+import { AXIS_W, BaseRow, colMinOf, PLOT_R, ticksOf, ValueTable } from './RateChart';
 import { bucketLabel, Card, mergeYears, num, pct, periodText, View, yearsOf } from './ui';
 import { useSort } from './sortUtil';
 import { SummaryRftTables } from './SummaryTables';
@@ -19,24 +19,22 @@ import { SummaryRftTables } from './SummaryTables';
  */
 const NO_LINE = '(ไม่ระบุไลน์)';
 /** the trend chart of the slides: %RFT with value labels, the target (red) and the baseline (orange, dashed) */
-function TrendChart({ series, baseline, height = 300, name = '%RFT (PD+PD to WH)' }: { series: LineSeries[]; baseline?: number | null; height?: number; name?: string }) {
-  const [vw, setVw] = useState(() => (typeof window === 'undefined' ? 1024 : window.innerWidth));
-  useEffect(() => { const f = () => setVw(window.innerWidth); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
+function TrendChart({ series, baseline, height = 300, name = '%RFT' }: { series: LineSeries[]; baseline?: number | null; height?: number; name?: string }) {
   const data = series.map((p) => ({ bucket: bucketLabel(p.bucket), v: p.production > 0 && p.rftPct !== null ? +(p.rftPct * 100).toFixed(2) : null, prod: p.production, nrft: p.nrftTotal }));
   const vals = data.map((d) => d.v).filter((x): x is number => x !== null);
   const refs = [baseline].filter((x): x is number => typeof x === 'number').map((x) => x * 100);
   const min = vals.length ? Math.max(0, Math.floor(Math.min(...vals, ...refs) - 1)) : 90;
   // the % of each period is written in a row under the x-axis, not on the line
   const dense = data.length > 12;
-  const vertical = dense || data.length * 48 > vw - 120;
   const rows: BaseRow[] = [{ name, color: '#1e3a8a', values: data.map((d) => (d.v === null ? '' : dense ? d.v.toFixed(1) : `${d.v.toFixed(2)}%`)) }];
   return (
+    <div className="overflow-x-auto"><div style={{ minWidth: AXIS_W + PLOT_R + data.length * colMinOf(dense) }}>
     <div style={{ height }} className="w-full">
       <ResponsiveContainer>
-        <ComposedChart data={data} margin={{ top: 24, right: 16, bottom: 0, left: -8 }}>
+        <ComposedChart data={data} margin={{ top: 24, right: PLOT_R, bottom: 0, left: 0 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} />
-          <XAxis dataKey="bucket" interval={0} tickLine={false} height={vertical ? 62 : 52} tick={(p: object) => <BaseTick {...(p as object)} rows={rows} vertical={vertical} dense={dense} step={Math.max(1, Math.ceil((data.length * 15) / Math.max(1, vw - 120)))} />} />
-          <YAxis domain={[min, 100.6]} ticks={ticksOf(min)} tick={{ fontSize: 12 }} unit="%" />
+          <XAxis dataKey="bucket" interval={0} height={8} tickLine={false} tick={false} scale="band" />
+          <YAxis width={AXIS_W} domain={[min, 100.6]} ticks={ticksOf(min)} tick={{ fontSize: 12 }} unit="%" />
           <Tooltip formatter={(v: number, k: string) => (k === name ? (v == null ? '–' : v.toFixed(2) + '%') : num(v))} />
           <Legend />
           {typeof baseline === 'number' && <ReferenceLine y={baseline * 100} stroke="#EA580C" strokeDasharray="6 4" strokeWidth={2} label={{ value: `Baseline ${(baseline * 100).toFixed(2)}%`, fontSize: 11, fill: '#EA580C', position: 'insideBottomRight', style: { paintOrder: 'stroke', stroke: '#fff', strokeWidth: 3, strokeLinejoin: 'round' } }} />}
@@ -44,6 +42,8 @@ function TrendChart({ series, baseline, height = 300, name = '%RFT (PD+PD to WH)
         </ComposedChart>
       </ResponsiveContainer>
     </div>
+    <ValueTable labels={data.map((d) => d.bucket)} rows={rows} dense={dense} />
+    </div></div>
   );
 }
 

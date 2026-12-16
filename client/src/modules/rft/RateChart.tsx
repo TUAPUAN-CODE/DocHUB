@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment } from 'react';
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { Point } from './api';
+import { cn } from '@/lib/cn';
 import { bucketLabel } from './ui';
 
 export const DEFAULT_TARGET = 0.97;
@@ -21,21 +22,32 @@ export interface RefLine { value: number; label?: string; color?: string }
 const rateOf = (p: Point | undefined, f: RateField): number | null | undefined => (f === 'rftLabelPct' ? (p && p.production > 0 ? 1 - p.nrftLabel / p.production : null) : p?.[f]);
 
 export interface BaseRow { name: string; color: string; values: string[] }
-/** x-axis tick: the period name, then — as extra rows under it — the % of each series, so no number is ever drawn on top of a line */
-export function BaseTick({ x = 0, y = 0, index = 0, payload, rows, vertical, dense, step = 1 }: { x?: number; y?: number; index?: number; payload?: { value: string }; rows: BaseRow[]; vertical: boolean; dense: boolean; step?: number }) {
-  const fs = dense ? 10 : 11.5;
+/** the y-axis width and the right margin of every chart that has a ValueTable: the table's columns line up with the chart's periods */
+export const AXIS_W = 72;
+export const PLOT_R = 16;
+/** narrowest a period column may be: wider charts scroll sideways (chart and table together) on a phone */
+export const colMinOf = (dense: boolean) => (dense ? 27 : 56);
+
+/**
+ * The numbers under a chart as a real table: one column per period (lined up with the chart), one row per series with its name in
+ * the first column, cell borders all round. No number is ever drawn on top of a line.
+ */
+export function ValueTable({ labels, rows, dense }: { labels: string[]; rows: BaseRow[]; dense: boolean }) {
+  const cell = 'border border-[#E3E8F0] px-0.5 py-1 text-center tabular-nums leading-tight';
+  const fs = dense ? 'text-[10px]' : 'text-[11.5px]';
   return (
-    <g>
-      <text x={x} y={y + 14} textAnchor="middle" fontSize={dense ? 10 : 12} fill="#374151">{index % step === 0 ? payload?.value : ''}</text>
-      {rows.map((r, i) => {
-        const t = r.values[index] ?? '';
-        if (!t) return null;
-        const yy = vertical ? y + 24 + i * 34 : y + 32 + i * 16;
-        return vertical
-          ? <text key={r.name} x={x} y={yy} textAnchor="start" dominantBaseline="middle" transform={`rotate(90 ${x} ${yy})`} fontSize={fs} fontWeight={600} fill={r.color}>{t}</text>
-          : <text key={r.name} x={x} y={yy} textAnchor="middle" fontSize={fs} fontWeight={600} fill={r.color}>{t}</text>;
-      })}
-    </g>
+    <div role="table" className="mt-1" style={{ display: 'grid', gridTemplateColumns: `${AXIS_W}px repeat(${labels.length}, minmax(0, 1fr))`, paddingRight: PLOT_R }}>
+      <div role="columnheader" className={cn(cell, 'bg-[#F7F9FC] text-[10px] font-semibold uppercase tracking-wide text-[#8A97AD]')}>&nbsp;</div>
+      {labels.map((l, i) => <div key={i} role="columnheader" className={cn(cell, fs, 'bg-[#F7F9FC] font-semibold text-[#0B1F44]')}>{l}</div>)}
+      {rows.map((r) => (
+        <Fragment key={r.name}>
+          <div role="rowheader" title={r.name} className={cn(cell, 'flex items-center gap-1 overflow-hidden bg-[#F7F9FC] px-1 text-left text-[11px] font-semibold')} style={{ color: r.color }}>
+            <span aria-hidden className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: r.color }} /><span className="truncate">{r.name}</span>
+          </div>
+          {labels.map((_, i) => <div key={i} role="cell" className={cn(cell, fs, 'font-semibold')} style={{ color: r.color }}>{r.values[i] || '–'}</div>)}
+        </Fragment>
+      ))}
+    </div>
   );
 }
 
@@ -44,14 +56,6 @@ export function BaseTick({ x = 0, y = 0, index = 0, payload, rows, vertical, den
  * The values (%) are written in a row under the x-axis (one row per series), never on the lines themselves.
  */
 export function RateChart({ series, target, height = 320, labels = 'all', kind = 'auto' }: { series: { name: string; points: Point[]; field?: RateField }[]; target?: number | RefLine[]; height?: number; labels?: 'first' | 'all' | 'none'; kind?: 'auto' | 'line' }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(640);
-  useEffect(() => {
-    const el = box.current; if (!el) return;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
-    ro.observe(el); setWidth(el.clientWidth);
-    return () => ro.disconnect();
-  }, []);
   const refs: RefLine[] = target === undefined ? [] : typeof target === 'number' ? [{ value: target, label: `Baseline ${(target * 100).toFixed(2)}%`, color: BASELINE_COLOR }] : target;
   const buckets = series[0]?.points.map((p) => p.bucket) ?? [];
   const data = buckets.map((b, i) => {
@@ -64,17 +68,15 @@ export function RateChart({ series, target, height = 320, labels = 'all', kind =
   const dense = buckets.length > 12;
   const shown = labels === 'none' ? [] : labels === 'first' ? series.slice(0, 1) : series;
   const rows: BaseRow[] = shown.map((s) => ({ name: s.name, color: COLORS[series.indexOf(s) % COLORS.length], values: data.map((d) => { const v = d[s.name]; return typeof v === 'number' ? (dense ? v.toFixed(1) : `${v.toFixed(2)}%`) : ''; }) }));
-  // values go sideways while they fit under their period, else they are turned to read downwards
-  const vertical = dense || (rows.length > 0 && buckets.length * 48 > width - 60);
-  const axisH = rows.length === 0 ? 30 : vertical ? 28 + rows.length * 34 : 36 + rows.length * 16;
   const min = vals.length ? Math.max(0, Math.floor(lowest - 2)) : 90;
   return (
-    <div ref={box} style={{ height }} className="w-full">
+    <div className="overflow-x-auto"><div style={{ minWidth: AXIS_W + PLOT_R + buckets.length * colMinOf(dense) }}>
+      <div style={{ height }} className="w-full">
       <ResponsiveContainer>
-        <ComposedChart data={data} margin={{ top: 22, right: 16, bottom: 0, left: -6 }}>
+        <ComposedChart data={data} margin={{ top: 22, right: PLOT_R, bottom: 0, left: 0 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
-          <XAxis dataKey="bucket" interval={0} height={axisH} tickLine={false} tick={rows.length ? (p: object) => <BaseTick {...(p as object)} rows={rows} vertical={vertical} dense={dense} step={Math.max(1, Math.ceil((buckets.length * 15) / Math.max(1, width - 60)))} /> : { fontSize: dense ? 10 : 12 }} />
-          <YAxis domain={[min, 100.6]} ticks={ticksOf(min)} tick={{ fontSize: 12 }} unit="%" />
+          <XAxis dataKey="bucket" interval={0} height={8} tickLine={false} tick={false} scale="band" />
+          <YAxis width={AXIS_W} domain={[min, 100.6]} ticks={ticksOf(min)} tick={{ fontSize: 12 }} unit="%" />
           <Tooltip formatter={(v: number) => (v === null ? '–' : v.toFixed(2) + '%')} />
           {series.length > 1 && <Legend verticalAlign="top" height={24} />}
           {series.map((s, i) => kind === 'auto' && (series.length === 1 || buckets.length <= 4)
@@ -83,6 +85,8 @@ export function RateChart({ series, target, height = 320, labels = 'all', kind =
           {refs.map((r, i) => <ReferenceLine key={i} y={r.value * 100} stroke={r.color ?? BASELINE_COLOR} strokeWidth={1.75} strokeDasharray="6 4" label={{ value: r.label ?? `Baseline ${(r.value * 100).toFixed(2)}%`, fontSize: 11, fill: r.color ?? BASELINE_COLOR, position: i % 2 ? 'insideBottomRight' : 'insideTopRight', style: { paintOrder: 'stroke', stroke: '#fff', strokeWidth: 3, strokeLinejoin: 'round' } }} />)}
         </ComposedChart>
       </ResponsiveContainer>
-    </div>
+      </div>
+      {rows.length > 0 && <ValueTable labels={buckets.map(bucketLabel)} rows={rows} dense={dense} />}
+    </div></div>
   );
 }
