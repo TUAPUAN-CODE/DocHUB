@@ -7,7 +7,7 @@ import { Select, TextInput } from '@/components/ui/Inputs';
 import { cn } from '@/lib/cn';
 import { toast } from '@/store/ui';
 import { Baselines, By, LineQuery, LineResult, LineSeries, lineApi, LinesReport } from './api';
-import { BaseRow, BaseTick } from './RateChart';
+import { BaseRow, BaseTick, ticksOf } from './RateChart';
 import { bucketLabel, Card, mergeYears, num, pct, periodText, View, yearsOf } from './ui';
 import { useSort } from './sortUtil';
 import { SummaryRftTables } from './SummaryTables';
@@ -19,12 +19,12 @@ import { SummaryRftTables } from './SummaryTables';
  */
 const NO_LINE = '(ไม่ระบุไลน์)';
 /** the trend chart of the slides: %RFT with value labels, the target (red) and the baseline (orange, dashed) */
-function TrendChart({ series, target, baseline, height = 300, name = '%RFT (PD+PD to WH)' }: { series: LineSeries[]; target?: number; baseline?: number | null; height?: number; name?: string }) {
+function TrendChart({ series, baseline, height = 300, name = '%RFT (PD+PD to WH)' }: { series: LineSeries[]; baseline?: number | null; height?: number; name?: string }) {
   const [vw, setVw] = useState(() => (typeof window === 'undefined' ? 1024 : window.innerWidth));
   useEffect(() => { const f = () => setVw(window.innerWidth); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
   const data = series.map((p) => ({ bucket: bucketLabel(p.bucket), v: p.production > 0 && p.rftPct !== null ? +(p.rftPct * 100).toFixed(2) : null, prod: p.production, nrft: p.nrftTotal }));
   const vals = data.map((d) => d.v).filter((x): x is number => x !== null);
-  const refs = [target, baseline].filter((x): x is number => typeof x === 'number').map((x) => x * 100);
+  const refs = [baseline].filter((x): x is number => typeof x === 'number').map((x) => x * 100);
   const min = vals.length ? Math.max(0, Math.floor(Math.min(...vals, ...refs) - 1)) : 90;
   // the % of each period is written in a row under the x-axis, not on the line
   const dense = data.length > 12;
@@ -36,11 +36,10 @@ function TrendChart({ series, target, baseline, height = 300, name = '%RFT (PD+P
         <ComposedChart data={data} margin={{ top: 24, right: 16, bottom: 0, left: -8 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} />
           <XAxis dataKey="bucket" interval={0} tickLine={false} height={vertical ? 62 : 52} tick={(p: object) => <BaseTick {...(p as object)} rows={rows} vertical={vertical} dense={dense} step={Math.max(1, Math.ceil((data.length * 15) / Math.max(1, vw - 120)))} />} />
-          <YAxis domain={[min, 100]} tick={{ fontSize: 12 }} unit="%" />
+          <YAxis domain={[min, 100.6]} ticks={ticksOf(min)} tick={{ fontSize: 12 }} unit="%" />
           <Tooltip formatter={(v: number, k: string) => (k === name ? (v == null ? '–' : v.toFixed(2) + '%') : num(v))} />
           <Legend />
-          {typeof target === 'number' && <ReferenceLine y={target * 100} stroke="#E11D48" strokeWidth={2} label={{ value: `เป้า ${(target * 100).toFixed(2)}%`, fontSize: 11, fill: '#E11D48', position: 'insideTopRight' }} />}
-          {typeof baseline === 'number' && <ReferenceLine y={baseline * 100} stroke="#EA580C" strokeDasharray="6 4" strokeWidth={2} label={{ value: `Baseline ${(baseline * 100).toFixed(2)}%`, fontSize: 11, fill: '#EA580C', position: 'insideBottomRight' }} />}
+          {typeof baseline === 'number' && <ReferenceLine y={baseline * 100} stroke="#EA580C" strokeDasharray="6 4" strokeWidth={2} label={{ value: `Baseline ${(baseline * 100).toFixed(2)}%`, fontSize: 11, fill: '#EA580C', position: 'insideBottomRight', style: { paintOrder: 'stroke', stroke: '#fff', strokeWidth: 3, strokeLinejoin: 'round' } }} />}
           <Line name={name} dataKey="v" stroke="#1e3a8a" strokeWidth={2} dot={{ r: 4, fill: '#1e3a8a' }} connectNulls />
         </ComposedChart>
       </ResponsiveContainer>
@@ -92,7 +91,7 @@ function Heatmap({ lines, buckets, base, target, title, sub, onPick, sel }: { li
 }
 
 /** `present` = the slide of the Present mode: the Summary table and the trend only, no filters / tools */
-export default function RftLinesView({ year, month, day, view, present }: { year: number; month: number | null; day: number | null; view: View; present?: boolean }) {
+export default function RftLinesView({ year, month, day, view, present, onBaselines }: { year: number; month: number | null; day: number | null; view: View; present?: boolean; onBaselines?: (b: Baselines) => void }) {
   const by = BY[view];
   const { from, to } = rangeOf(view, year, month);
   const [plant, setPlant] = useState(''); const [pkg, setPkg] = useState(''); const [shift, setShift] = useState(''); const [lineF, setLineF] = useState('');
@@ -138,7 +137,7 @@ export default function RftLinesView({ year, month, day, view, present }: { year
   const chosenBase = sel ? base.lines[sel] ?? base.default : base.default;
 
   const saveBase = async (next: Baselines) => {
-    try { const b = await lineApi.saveBaselines(next); setBase(b); toast.success('บันทึก Baseline แล้ว'); } catch (e) { toast.error(apiError(e).message); }
+    try { const b = await lineApi.saveBaselines(next); setBase(b); onBaselines?.(b); toast.success('บันทึก Baseline แล้ว'); } catch (e) { toast.error(apiError(e).message); }
   };
   const parse = (s: string) => { const n = Number(s.replace('%', '')); return s.trim() === '' || !Number.isFinite(n) ? null : n / 100; };
 
@@ -153,7 +152,7 @@ export default function RftLinesView({ year, month, day, view, present }: { year
   const summary = <SummaryRftTables view={view} year={year} month={month} day={day} />;
 
   const trendTitle = `%RFT ${sel ? `ไลน์ ${sel}` : 'ทุกไลน์รวม'} · ${viewWord}`;
-  const trend = <TrendChart series={chosen ? chosen.series : rep?.total.series ?? []} target={target} baseline={chosenBase} height={present ? 420 : 300} />;
+  const trend = <TrendChart series={chosen ? chosen.series : rep?.total.series ?? []} baseline={chosenBase ?? target ?? null} height={present ? 420 : 300} />;
 
   if (present) {
     return (
@@ -194,7 +193,7 @@ export default function RftLinesView({ year, month, day, view, present }: { year
       )}
 
       <div className="space-y-4">
-        <Card title={trendTitle} sub="เส้นแดง = เป้าหมายปี (ชีต Target) · เส้นส้มประ = Baseline"
+        <Card title={trendTitle} sub="เส้นส้มประ = Baseline (ไม่ได้ตั้ง = ใช้ค่าของปีจากชีต Target) · ตัวเลข % อยู่แถวใต้แกน"
           right={<label className="text-xs text-muted">ไลน์<Select value={sel} onChange={(e) => setSel(e.target.value)} className="mt-0.5 block text-base"><option value="">ทุกไลน์รวม</option>{(rep?.lines ?? []).map((l) => <option key={l.line} value={l.line}>{l.line}</option>)}</Select></label>}>
           {trend}
           <details className="mt-2 rounded-xl border border-line/70 px-3 py-2 text-sm">
@@ -212,11 +211,10 @@ export default function RftLinesView({ year, month, day, view, present }: { year
             <div className="mt-1 text-xs text-muted">เลือกไลน์ก่อนเพื่อตั้งค่าเฉพาะไลน์ · ใส่ “-” ในช่องของไลน์เพื่อกลับไปใช้ค่าทุกไลน์</div>
           </details>
         </Card>
+        {!!lines.length && !!rep?.buckets.length && <Heatmap lines={lines} buckets={rep.buckets} base={base} target={target} title={`Heatmap %RFT ไลน์ × ${view === 'y' ? 'ปี' : view === 'm' ? 'เดือน' : 'วัน'}`} sub={`${period} · สีเทียบกับ Baseline ของไลน์ (ไม่ได้ตั้ง = Baseline ของปี) · คลิกแถวเพื่อดูกราฟของไลน์นั้น`} onPick={(n) => setSel(n === sel ? '' : n)} sel={sel} />}
         <div className="min-w-0">{summary}</div>
       </div>
 
-      {/* heatmap line × period: how far each cell is from the baseline of the line (else the target of the year) */}
-      {!!lines.length && !!rep?.buckets.length && <Heatmap lines={lines} buckets={rep.buckets} base={base} target={target} title={`Heatmap %RFT ไลน์ × ${view === 'y' ? 'ปี' : view === 'm' ? 'เดือน' : 'วัน'}`} sub={`${period} · สีเทียบกับ Baseline ของไลน์ (ไม่มี = เป้าของปี) · คลิกแถวเพื่อดูกราฟของไลน์นั้น`} onPick={(n) => setSel(n === sel ? '' : n)} sel={sel} />}
 
     </div>
   );

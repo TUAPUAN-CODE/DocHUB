@@ -95,5 +95,6 @@ export interface DetailRow { source: string; date: string; irNo: string | null; 
 export const lineApi = {
   report: (qy: LineQuery & { by: By }) => get<LinesReport>('/rft/lines-report', clean({ ...qy }), SLOW),
   pareto: (qy: LineQuery & { source: ParetoSource; group: ParetoGroup; key?: string }) => get<{ items: ParetoRow[]; detail: DetailRow[] }>('/rft/pareto', clean({ ...qy }), SLOW),
+  baselines: () => get<Baselines>('/rft/baselines'),
   saveBaselines: (b: Baselines) => put<Baselines>('/rft/baselines', b),
 };

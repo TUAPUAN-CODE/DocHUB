@@ -57,15 +57,17 @@ export async function buildPptx(input: Slide[], opt: DeckOptions = {}): Promise<
       }
       return;
     }
-    const sub = sl.kind === 'trend' ? sl.subtitle : undefined;
-    slide.addText((sub ?? (sl.kind === 'tables' ? 'TABLES' : '')).toUpperCase(), { x: 0.5, y: 0.32, w: 9, h: 0.3, fontSize: 10.5, bold: true, color: T.orange, charSpacing: 4, fontFace: SANS });
-    slide.addText(sl.title, { x: 0.5, y: 0.6, w: 10.5, h: 0.7, fontSize: 28, color: T.navy, fontFace: SERIF, valign: 'middle' });
-    slide.addText('RFT · ITC-SK', { x: 10.3, y: 0.34, w: 2.53, h: 0.3, fontSize: 10, color: T.muted, align: 'right', charSpacing: 3, fontFace: SANS });
+    const sub = sl.subtitle ?? (sl.kind === 'tables' ? 'TABLES' : '');
+    if (sl.period) slide.addText(sl.period, { x: 8.3, y: 0.78, w: 4.53, h: 0.4, fontSize: 15, color: T.slate, align: 'right', fontFace: SERIF, italic: true });
+    slide.addText(sub.toUpperCase(), { x: 0.5, y: 0.32, w: 9.6, h: 0.3, fontSize: 10.5, bold: true, color: T.orange, charSpacing: 4, fontFace: SANS });
+    slide.addText(sl.title, { x: 0.5, y: 0.6, w: 8, h: 0.7, fontSize: 28, color: T.navy, fontFace: SERIF, valign: 'middle' });
+    slide.addText('RFT · ITC-SK', { x: 10.3, y: 0.3, w: 2.53, h: 0.3, fontSize: 10, color: T.muted, align: 'right', charSpacing: 3, fontFace: SANS });
     slide.addShape(pptx.ShapeType.line, { x: 0.5, y: 1.42, w: 12.33, h: 0, line: { color: T.navy, width: 1.25 } });
     slide.addShape(pptx.ShapeType.line, { x: 0.5, y: 7.05, w: 12.33, h: 0, line: { color: T.hair, width: 0.75 } });
     slide.addText(footer, { x: 0.5, y: 7.1, w: 8, h: 0.28, fontSize: 9, color: T.muted, fontFace: SANS });
     slide.addText(String(n).padStart(2, '0'), { x: 11.5, y: 7.1, w: 1.33, h: 0.28, fontSize: 9, color: T.muted, align: 'right', fontFace: SANS });
     if (sl.kind === 'trend') trend(pptx, slide, sl);
+    else if (sl.side && sl.tables.length === 2) sl.tables.forEach((t, i) => table(pptx, slide, t, 1.65, { x: 0.5 + i * 6.35, w: 5.98 }));
     else { let y = 1.65; for (const t of sl.tables) y = table(pptx, slide, t, y); }
   });
   return (await pptx.write({ outputType: 'arraybuffer' })) as ArrayBuffer;
@@ -85,8 +87,8 @@ function trend(pptx: any, slide: any, s: TrendSlide) {
   if (k) {
     const gap = k.value !== null && k.target !== null ? k.value - k.target * 100 : null;
     stat(pptx, slide, 0.5, `%RFT ${k.label}`, fmtPct(k.value), T.navy);
-    stat(pptx, slide, 4.3, 'Target', k.target === null ? '–' : fmtPct(k.target * 100), T.orange);
-    stat(pptx, slide, 8.1, 'vs Target', gap === null ? '–' : `${gap >= 0 ? '+' : ''}${gap.toFixed(2)} pt`, gap === null || gap >= 0 ? '15803D' : 'B91C1C');
+    stat(pptx, slide, 4.3, 'Baseline', k.target === null ? '–' : fmtPct(k.target * 100), T.orange);
+    stat(pptx, slide, 8.1, 'vs Baseline', gap === null ? '–' : `${gap >= 0 ? '+' : ''}${gap.toFixed(2)}%`, gap === null || gap >= 0 ? '15803D' : 'B91C1C');
   }
   const box = { x: 0.5, y: 2.7, w: 12.33, h: 3.55 };
   const { min, max } = axisRange(s.values, s.target);
@@ -110,18 +112,19 @@ function trend(pptx: any, slide: any, s: TrendSlide) {
   } else slide.addChart(pptx.charts.LINE, series, { ...common, ...line, ...dl });
 }
 
-function table(pptx: any, slide: any, t: DeckTable, y: number): number {
+function table(pptx: any, slide: any, t: DeckTable, y: number, pos: { x: number; w: number } = { x: 0.5, w: 12.33 }): number {
   const rowH = 0.27;
-  slide.addShape(pptx.ShapeType.rect, { x: 0.5, y: y + 0.06, w: 0.06, h: 0.2, fill: { color: T.orange }, line: { color: T.orange } });
-  slide.addText(t.title, { x: 0.68, y, w: 12, h: 0.32, bold: true, fontSize: 12.5, color: T.navy, fontFace: SANS, valign: 'middle' });
+  const fs = pos.w < 8 ? 9 : 10;
+  slide.addShape(pptx.ShapeType.rect, { x: pos.x, y: y + 0.06, w: 0.06, h: 0.2, fill: { color: T.orange }, line: { color: T.orange } });
+  slide.addText(t.title, { x: pos.x + 0.18, y, w: pos.w - 0.2, h: 0.32, bold: true, fontSize: 12.5, color: T.navy, fontFace: SANS, valign: 'middle' });
   const none = { type: 'none' as const };
   const bottom = { type: 'solid' as const, color: T.hair, pt: 0.5 };
-  const cell = (text: string, o: Record<string, unknown> = {}) => ({ text, options: { fontFace: SANS, fontSize: 10, align: 'right', valign: 'middle', color: T.ink, border: [none, none, bottom, none], ...o } });
+  const cell = (text: string, o: Record<string, unknown> = {}) => ({ text, options: { fontFace: SANS, fontSize: fs, align: 'right', valign: 'middle', color: T.ink, border: [none, none, bottom, none], ...o } });
   const textCols = t.head.includes('Plant') || t.head.includes('PKG') ? 3 : 2;
-  const head = t.head.map((h, i) => cell(h, { bold: true, color: T.white, fill: { color: T.navy }, align: i < textCols ? 'center' : 'right', fontSize: 9, border: [none, none, none, none] }));
+  const head = t.head.map((h, i) => cell(h, { bold: true, color: T.white, fill: { color: T.navy }, align: i < textCols ? 'center' : 'right', fontSize: fs - 1, border: [none, none, none, none] }));
   const body = t.rows.map((r, ri) => r.map((v, i) => cell(v, { align: i < textCols ? 'center' : 'right', fill: { color: ri % 2 === 1 ? T.paper : T.white } })));
   const rows = [head, ...body];
   if (t.total) rows.push(t.total.map((v, i) => cell(v, { bold: true, color: T.navy, align: i < textCols ? 'left' : 'right', fill: { color: T.orangeSoft }, border: [{ type: 'solid', color: T.orange, pt: 1.5 }, none, none, none] })));
-  slide.addTable(rows, { x: 0.5, y: y + 0.36, w: 12.33, rowH, autoPage: false });
+  slide.addTable(rows, { x: pos.x, y: y + 0.36, w: pos.w, rowH, autoPage: false });
   return y + 0.36 + rowH * rows.length + 0.2;
 }

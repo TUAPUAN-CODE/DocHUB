@@ -6,11 +6,12 @@ import type { ExportData, Point, ScopeTable, ShiftNumbers } from './api';
  */
 export interface CoverSlide { kind: 'cover'; lines: string[] }
 export interface ClosingSlide { kind: 'closing'; lines: string[] }
-/** the figures shown as cards above a trend: latest %RFT, the target and the gap (percentage points) */
+/** the figures shown above a trend: latest %RFT, the Baseline and the gap to it (in %) */
 export interface TrendKpi { label: string; value: number | null; target: number | null }
-export interface TrendSlide { kind: 'trend'; title: string; subtitle?: string; legend: string; targetLegend: string; labels: string[]; values: (number | null)[]; target: number | null; kpi?: TrendKpi }
+export interface TrendSlide { kind: 'trend'; title: string; subtitle?: string; period?: string; legend: string; targetLegend: string; labels: string[]; values: (number | null)[]; target: number | null; kpi?: TrendKpi }
 export interface DeckTable { title: string; head: string[]; rows: string[][]; total?: string[] }
-export interface TablesSlide { kind: 'tables'; title: string; tables: DeckTable[] }
+/** `side`: the tables stand next to each other on one page (when each fits the page height) */
+export interface TablesSlide { kind: 'tables'; title: string; subtitle?: string; period?: string; side?: boolean; tables: DeckTable[] }
 export type Slide = CoverSlide | ClosingSlide | TrendSlide | TablesSlide;
 /** footer / theme texts shared by both files */
 export const deckTitle = (slides: Slide[]) => { const c = slides.find((x): x is CoverSlide => x.kind === 'cover'); return c ? `RFT ITC-SK · ${c.lines[2] ?? ''}` : 'RFT ITC-SK'; };
@@ -56,21 +57,24 @@ export function buildDeck(d: DeckInput): Slide[] {
   const labels = MONTH_EN.slice(0, d.month);
   const title = `RFT ITC-SK ${full} ${d.year}`;
   const slides: Slide[] = [{ kind: 'cover', lines: ['Right First Time (RFT)', 'ITC-SK', `${full} ${d.year}`] }];
-  const trend = (t: string, sub: string | undefined, key: string, target: number | null, field: 'rftPct' | 'rftWhPct' = 'rftPct', legend = '%RFT (PD + PD to WH)', targetLegend = 'Target'): TrendSlide => ({
-    kind: 'trend', title: t, subtitle: sub, legend, targetLegend, labels, values: trendValues(d.monthly[key], d.year, d.month, field), target,
+  const period = `${full} ${d.year}`;
+  const ALL = 'ALL LINES · ALL PLANTS (PF1 + PF2)';
+  const trend = (t: string, sub: string | undefined, key: string, target: number | null, field: 'rftPct' | 'rftWhPct' = 'rftPct', legend = '%RFT (PD + PD to WH)', targetLegend = 'Baseline'): TrendSlide => ({
+    kind: 'trend', title: t, subtitle: sub, period, legend, targetLegend, labels, values: trendValues(d.monthly[key], d.year, d.month, field), target,
     kpi: { label: `${mon} ${d.year}`, value: trendValues(d.monthly[key], d.year, d.month, field)[d.month - 1] ?? null, target },
   });
-  slides.push(trend(title, 'ITC-SK overall', 'all', d.target));
-  for (const k of ['Can', 'Cup', 'Pouch', 'Spout', 'Sachet']) slides.push(trend(title, `${k} Products`, k, d.target));
-  slides.push(trend(title, 'Warehouse', 'all', d.target, 'rftWhPct', '%RFT WH', 'Target of WH'));
+  // every page says what it shows: the total of all lines of both plants, or one PKG
+  slides.push(trend('%RFT · ITC-SK Total', ALL, 'all', d.target));
+  for (const k of ['Can', 'Cup', 'Pouch', 'Spout', 'Sachet']) slides.push(trend(`%RFT · ${k}`, `${k.toUpperCase()} PRODUCTS · PF1 + PF2`, k, d.target));
+  slides.push(trend('%RFT WH · ITC-SK Total', `WAREHOUSE · ${ALL}`, 'all', d.target, 'rftWhPct', '%RFT WH', 'Baseline'));
   const t = d.tables;
-  slides.push({ kind: 'tables', title: `${title} PF1-PF2`, tables: [summaryTable('Summary RFT ITC-SK (Total)', t.total, mon, null), summaryTable('Summary RFT ITC-SK (PF1)', t.PF1, mon, 'PF1'), summaryTable('Summary RFT ITC-SK (PF2)', t.PF2, mon, 'PF2')] });
+  slides.push({ kind: 'tables', title: 'Summary RFT · PF1 + PF2', subtitle: 'SUMMARY TABLES', period, tables: [summaryTable('Summary RFT ITC-SK (Total)', t.total, mon, null), summaryTable('Summary RFT ITC-SK (PF1)', t.PF1, mon, 'PF1'), summaryTable('Summary RFT ITC-SK (PF2)', t.PF2, mon, 'PF2')] });
   const whCells = (x: { rftWhPct: number | null; nrftWh: number; production: number }) => [pct(x.rftWhPct), pct(nrft(x.rftWhPct)), int(x.nrftWh), int(x.production)];
   const w = t.warehouse;
   slides.push({
-    kind: 'tables', title: `${title} Warehouse`, tables: [
-      { title: 'Warehouse by shift', head: ['Month', 'Shift', '%RFT', '%NRFT', 'Sum NRFT WH', 'Sum PD Quantity'], rows: w.byShift.rows.map((r) => [mon, shiftName(r.shift), ...whCells(r)]), total: ['Total', '', ...whCells(w.total)] },
-      { title: 'Warehouse by shift and PKG', head: ['Month', 'Shift', 'PKG', '%RFT', '%NRFT', 'Sum NRFT WH', 'Sum PD Quantity'], rows: w.byShiftPkg.map((r) => [mon, shiftName(r.shift), r.pkg || '-', ...whCells(r)]), total: ['Total', '', '', ...whCells(w.total)] },
+    kind: 'tables', title: 'Warehouse tables', subtitle: 'WAREHOUSE · ALL LINES · ALL PLANTS (PF1 + PF2)', period, side: true, tables: [
+      { title: 'Warehouse by shift', head: ['Month', 'Shift', '%RFT', '%NRFT', 'Sum NRFT WH', 'Sum PD Quantity'], rows: w.byShift.rows.filter((r) => r.production > 0 || r.nrftWh > 0).map((r) => [mon, shiftName(r.shift), ...whCells(r)]), total: ['Total', '', ...whCells(w.total)] },
+      { title: 'Warehouse by shift and PKG', head: ['Month', 'Shift', 'PKG', '%RFT', '%NRFT', 'Sum NRFT WH', 'Sum PD Quantity'], rows: w.byShiftPkg.filter((r) => r.production > 0 || r.nrftWh > 0).map((r) => [mon, shiftName(r.shift), r.pkg || '-', ...whCells(r)]), total: ['Total', '', '', ...whCells(w.total)] },
     ],
   });
   slides.push({ kind: 'closing', lines: ['Thank You', `RFT ITC-SK · ${full} ${d.year}`] });
@@ -93,6 +97,7 @@ export function paginate(slides: Slide[], cap = 19): Slide[] {
   const out: Slide[] = [];
   for (const sl of slides) {
     if (sl.kind !== 'tables') { out.push(sl); continue; }
+    if (sl.side && sl.tables.length === 2 && sl.tables.every((t) => t.rows.length + 3 <= cap)) { out.push(sl); continue; }
     let group: DeckTable[] = [];
     let used = 0;
     const flush = () => { if (group.length) out.push({ ...sl, tables: group }); group = []; used = 0; };

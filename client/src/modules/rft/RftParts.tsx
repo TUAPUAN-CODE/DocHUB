@@ -9,7 +9,7 @@ import { cn } from '@/lib/cn';
 import { toast } from '@/store/ui';
 import { DetailRow, lineApi, Pareto, ParetoSource, Point, reportApi, RftReport, ShiftNrft, UnmappedGroup, ProdSource } from './api';
 import { head, MultiSortToggle, Th, useSort } from './sortUtil';
-import { RateChart, RateField } from './RateChart';
+import { BASELINE_COLOR, RateChart, RateField } from './RateChart';
 import { Card, num, pct } from './ui';
 
 /** Excel button of a table: downloads what the table shows (its sort and filter) */
@@ -146,8 +146,8 @@ export function ShiftSplit({ data, period, title = 'NRFT แยกตามก�
         <div className="grid items-center gap-3 sm:grid-cols-2">
           <div className="h-52">
             <ResponsiveContainer>
-              <PieChart>
-                <Pie data={items} dataKey="nrftTotal" nameKey="shift" innerRadius="48%" outerRadius="85%" paddingAngle={2} label={(p) => `${((p.value / total) * 100).toFixed(0)}%`}>
+              <PieChart margin={{ top: 14, right: 28, bottom: 14, left: 28 }}>
+                <Pie data={items} dataKey="nrftTotal" nameKey="shift" innerRadius="36%" outerRadius="62%" paddingAngle={2} label={(p) => `${((p.value / total) * 100).toFixed(0)}%`}>
                   {items.map((x) => <Cell key={x.shift} fill={SHIFT_COLOR[x.shift]} />)}
                 </Pie>
                 <Tooltip formatter={(v: number, n: string) => [num(v), SHIFT_NAME[n] ?? n]} />
@@ -196,7 +196,7 @@ export function PkgCompare({ rep, series, targetOf, field, each, period, height 
     return ALL_PKGS.filter((p) => chosen.includes(p)).sort(by[sort]);
   }, [rep, chosen, sort, field]);
   const toggle = (p: string) => setChosen((c) => (c.includes(p) ? c.filter((x) => x !== p) : [...c, p]));
-  const cols: XlsxCol[] = [{ header: 'PKG' }, { header: 'ยอดผลิต', fmt: 'int' }, { header: 'NRFT PD', fmt: 'int' }, { header: 'NRFT ปิดฉลาก', fmt: 'int' }, { header: 'รวม NRFT', fmt: 'int' }, { header: '%RFT', fmt: 'pct' }, { header: 'เป้า', fmt: 'pct' }];
+  const cols: XlsxCol[] = [{ header: 'PKG' }, { header: 'ยอดผลิต', fmt: 'int' }, { header: 'NRFT PD', fmt: 'int' }, { header: 'NRFT ปิดฉลาก', fmt: 'int' }, { header: 'รวม NRFT', fmt: 'int' }, { header: '%RFT', fmt: 'pct' }, { header: 'Baseline', fmt: 'pct' }];
   const rowsOf = () => list.map((p) => { const x = rep.kpi[p]; return [p, x?.production, x?.nrftPd, x?.nrftLabel, x?.nrftTotal, (field === 'rftPdPct' ? x?.rftPdPct : x?.rftPct) ?? null, targetOf(p)] as XlsxCell[]; });
   return (
     <Card title={`แยกตามชนิดบรรจุภัณฑ์ · ${each}`} sub="เลือกชนิดที่ต้องการแสดง และเรียงลำดับได้"
@@ -211,16 +211,16 @@ export function PkgCompare({ rep, series, targetOf, field, each, period, height 
       </div>
       {!list.length ? <div className="text-sm text-muted">ยังไม่ได้เลือกชนิดบรรจุภัณฑ์</div> : (
         <>
-          <RateChart height={height} target={list.length === 1 ? targetOf(list[0]) : [...new Set(list.map(targetOf))].map((v) => ({ value: v }))} series={list.map((k) => ({ name: k, points: series(k), field }))} />
+          <RateChart height={height} target={list.length === 1 ? targetOf(list[0]) : [...new Set(list.map(targetOf))].map((v) => ({ value: v, label: `Baseline ${(v * 100).toFixed(2)}%`, color: BASELINE_COLOR }))} series={list.map((k) => ({ name: k, points: series(k), field }))} />
           <div className="mt-3 overflow-x-auto rounded-xl border border-line/70">
             <table className="w-full text-sm">
-              <thead><tr className={head}>{['อันดับ', 'PKG', 'ยอดผลิต', 'NRFT รวม', '%RFT', 'เทียบเป้า'].map((h, i) => <th key={h} className={cn('whitespace-nowrap px-3 py-2 font-medium', i > 1 && 'text-right')}>{h}</th>)}</tr></thead>
+              <thead><tr className={head}>{['อันดับ', 'PKG', 'ยอดผลิต', 'NRFT รวม', '%RFT', 'เทียบ Baseline (%)'].map((h, i) => <th key={h} className={cn('whitespace-nowrap px-3 py-2 font-medium', i > 1 && 'text-right')}>{h}</th>)}</tr></thead>
               <tbody>{list.map((p, i) => {
                 const x = rep.kpi[p]; const v = (field === 'rftPdPct' ? x?.rftPdPct : x?.rftPct) ?? null; const t = targetOf(p);
                 return (
                   <tr key={p} className="border-b border-line/50"><td className="px-3 py-1.5 text-muted">{i + 1}</td><td className="px-3 py-1.5 font-medium">{p}</td><td className="px-3 py-1.5 text-right tabular-nums">{num(x?.production)}</td><td className="px-3 py-1.5 text-right tabular-nums">{num(x?.nrftTotal)}</td>
                     <td className={cn('px-3 py-1.5 text-right font-semibold tabular-nums', v !== null && (v < t ? 'text-red-600' : 'text-emerald-700'))}>{pct(v)}</td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">{v === null ? '–' : `${v - t >= 0 ? '+' : ''}${((v - t) * 100).toFixed(2)}`}</td></tr>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{v === null ? '–' : `${v - t >= 0 ? '+' : ''}${((v - t) * 100).toFixed(2)}%`}</td></tr>
                 );
               })}</tbody>
             </table>
@@ -304,8 +304,8 @@ export function PkgSplit({ rep, period }: { rep: RftReport; period: string }) {
         <div className="grid items-center gap-3 sm:grid-cols-2">
           <div className="h-52">
             <ResponsiveContainer>
-              <PieChart>
-                <Pie data={items} dataKey="nrft" nameKey="pkg" innerRadius="48%" outerRadius="85%" paddingAngle={2} label={(p) => `${((p.value / total) * 100).toFixed(0)}%`}>
+              <PieChart margin={{ top: 14, right: 28, bottom: 14, left: 28 }}>
+                <Pie data={items} dataKey="nrft" nameKey="pkg" innerRadius="36%" outerRadius="62%" paddingAngle={2} label={(p) => `${((p.value / total) * 100).toFixed(0)}%`}>
                   {items.map((x) => <Cell key={x.pkg} fill={PKG_COLOR[x.pkg]} />)}
                 </Pie>
                 <Tooltip formatter={(v: number, n: string) => [num(v), n]} />
