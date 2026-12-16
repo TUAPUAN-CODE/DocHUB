@@ -130,7 +130,6 @@ export default function DefectRatePage() {
         icon={<TrendingDown />}
         title="Defect Rate (LNW, OVF)"
         subtitle={`Base Line 0.2% · ${title}${customer?.note ? ` (${customer.note})` : ''} — LNW = ชั่งต่ำกว่าน้ำหนักบนฉลาก · OVF = ชั่งเกินน้ำหนักสูงสุด (รวมรายวันจากตารางที่ QC กรอก)`}
-        actions={fileLink && <Link to={fileLink} className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-medium hover:bg-primary/10"><FileSpreadsheet className="h-4 w-4" />เปิดตารางกรอกข้อมูล {customer?.label}</Link>}
       />
       <section className="flex flex-wrap items-end gap-3 rounded-2xl border border-line bg-surface p-4">
         <div className="max-w-full text-xs text-muted">ลูกค้า (Customer)<div className="mt-0.5 max-w-full overflow-x-auto whitespace-nowrap">{opts ? <Segmented value={customer?.key ?? '-'} onChange={(v) => pick('customer', v)} options={[{ value: '-', label: '-' }, ...opts.customers.map((c) => ({ value: c.key, label: c.label }))]} /> : <span className="inline-block h-10" />}</div></div>
@@ -143,6 +142,8 @@ export default function DefectRatePage() {
         <label className="text-xs text-muted">ตั้งแต่<TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-0.5 block text-base" /></label>
         <label className="text-xs text-muted">ถึง<TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-0.5 block text-base" /></label>
         <Button loading={busy} onClick={() => void load()}>ดึงข้อมูล</Button>
+        {/* always here (not in the page header, where its place moved with the length of the subtitle) */}
+        {fileLink && <Link to={fileLink} className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-sm font-medium hover:bg-primary/10 sm:ml-auto"><FileSpreadsheet className="h-4 w-4" />เปิดตารางกรอกข้อมูล {customer?.label}</Link>}
       </section>
 
       <section className="rounded-2xl border border-line bg-surface p-3">
