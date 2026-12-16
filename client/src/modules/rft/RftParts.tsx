@@ -7,7 +7,7 @@ import { Select, TextInput } from '@/components/ui/Inputs';
 import { downloadTableXlsx, XlsxCell, XlsxCol } from '@/lib/xlsxTable';
 import { cn } from '@/lib/cn';
 import { toast } from '@/store/ui';
-import { DetailRow, lineApi, Pareto, ParetoSource, Point, reportApi, RftReport, ShiftNrft, UncountedItem } from './api';
+import { DetailRow, lineApi, Pareto, ParetoSource, Point, reportApi, RftReport, ShiftNrft, UnmappedGroup, ProdSource } from './api';
 import { head, MultiSortToggle, Th, useSort } from './sortUtil';
 import { RateChart, RateField } from './RateChart';
 import { Card, num, pct } from './ui';
@@ -233,23 +233,59 @@ export function PkgCompare({ rep, series, targetOf, field, each, period, height 
 
 // ------------------------------------------------------------------------------------------------ rows without plant / type
 /** the rows that count only in the overall numbers, so they can be fixed at the source */
-export function UncountedPanel({ items, total }: { items: UncountedItem[]; total: number }) {
-  const s = useSort<'source' | 'ref' | 'date' | 'line' | 'plant' | 'pkg' | 'missing' | 'qty' | 'count'>('qty', -1);
-  const rows = useMemo(() => [...items].sort(s.cmp<UncountedItem>((r, k) => r[k] as string | number | null)), [items, s.sorts]); // eslint-disable-line react-hooks/exhaustive-deps
-  const cols: XlsxCol[] = [{ header: 'แหล่ง' }, { header: 'อ้างอิง (IR / รหัสวัสดุ / ไลน์)', width: 30 }, { header: 'วันที่', fmt: 'date' }, { header: 'ไลน์' }, { header: 'โรง' }, { header: 'PKG' }, { header: 'ขาด' }, { header: 'จำนวน', fmt: 'int' }, { header: 'ครั้ง', fmt: 'int' }];
+const PAGE = 200;
+/** the rows that have no plant / container type, one by one with every column of the row, so each can be filled in at the source (IR file / SAP file) */
+export function UnmappedRowsPanel({ year, source, total }: { year: number; source: ProdSource; total: number }) {
+  const [groups, setGroups] = useState<UnmappedGroup[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [tab, setTab] = useState<string>('');
+  const [find, setFind] = useState('');
+  const [shown, setShown] = useState(PAGE);
+  const s = useSort<string>('', 1);
+  useEffect(() => {
+    let live = true; setGroups(null); setErr(null);
+    reportApi.unmappedRows(year, source).then((r) => { if (live) { setGroups(r.groups); setTab((t) => (r.groups.some((g) => g.key === t && g.total > 0) ? t : r.groups.find((g) => g.total > 0)?.key ?? r.groups[0]?.key ?? '')); } }).catch((e) => live && setErr(apiError(e).message));
+    return () => { live = false; };
+  }, [year, source]);
+  const g = groups?.find((x) => x.key === tab);
+  useEffect(() => setShown(PAGE), [tab, find, s.sorts]);
+  const rows = useMemo(() => {
+    if (!g) return [];
+    const q = find.trim().toLowerCase();
+    const r = q ? g.rows.filter((x) => x.some((c) => c !== null && String(c).toLowerCase().includes(q))) : g.rows;
+    return s.sorts[0].key === '' ? r : [...r].sort(s.cmp<(string | number | null)[]>((x, k) => x[Number(k)] ?? null));
+  }, [g, find, s.sorts]); // eslint-disable-line react-hooks/exhaustive-deps
+  const missingAt = g ? g.columns.findIndex((c) => c.h === 'ขาด') : -1;
+  const xcols: XlsxCol[] = g ? g.columns.map((c) => ({ header: c.h, fmt: c.date ? 'date' : c.num ? 'num' : undefined } as XlsxCol)) : [];
   return (
-    <Card pad={false} title={`แถวที่ไม่รู้โรง/ชนิด (${total.toLocaleString()} แถว)`} sub={`นับเฉพาะภาพรวม · แสดง ${items.length.toLocaleString()} รายการที่มากที่สุด · ยอดผลิตรวมกลุ่มตามรหัสวัสดุ (SAP) หรือไลน์ (ไฟล์รายวัน)`}
-      right={<div className="flex items-end gap-2"><MultiSortToggle s={s} /><XlsxButton onClick={() => exportXlsx('RFT_unmapped_rows', 'ไม่รู้โรง-ชนิด', cols, rows.map((r) => [r.source, r.ref, r.date, r.line, r.plant, r.pkg, r.missing, r.qty, r.count]))} /></div>}>
-      <div className="border-b border-line/60 bg-amber-50 px-4 py-2 text-xs text-amber-900">วิธีแก้: IR — กรอกโรงและไลน์ให้ถูกต้องในไฟล์ IR · ยอดผลิต SAP — เพิ่มรหัสวัสดุ (ตัวที่ 12) ในชีต PKG Digit หรือโรงในไฟล์ SAP ของ “RFT ตั้งค่า” แล้วกดโหลดใหม่</div>
-      <div className="max-h-[360px] overflow-auto">
-        <table className="w-full text-sm">
-          <thead className="sticky top-0"><tr className={head}><Th k="source" s={s}>แหล่ง</Th><Th k="ref" s={s}>อ้างอิง</Th><Th k="date" s={s}>วันที่</Th><Th k="line" s={s}>ไลน์</Th><Th k="plant" s={s}>โรง</Th><Th k="pkg" s={s}>PKG</Th><Th k="missing" s={s}>ขาด</Th><Th k="qty" s={s} right>จำนวน</Th><Th k="count" s={s} right>ครั้ง</Th></tr></thead>
-          <tbody>
-            {rows.map((r, i) => <tr key={i} className="border-b border-line/50"><td className="p-2">{r.source}</td><td className="whitespace-nowrap p-2 font-mono text-xs">{r.ref}</td><td className="whitespace-nowrap p-2">{r.date}</td><td className="p-2">{r.line}</td><td className="p-2">{r.plant}</td><td className="p-2">{r.pkg}</td><td className="p-2 text-amber-800">{r.missing}</td><td className="p-2 text-right tabular-nums">{num(r.qty)}</td><td className="p-2 text-right tabular-nums">{r.count}</td></tr>)}
-            {!rows.length && <tr><td colSpan={9} className="p-4 text-muted">ไม่มีรายการ</td></tr>}
-          </tbody>
-        </table>
-      </div>
+    <Card pad={false} title={`แถวที่ไม่รู้โรง/ชนิด (${total.toLocaleString()} แถว)`} sub="นับเฉพาะภาพรวม · แสดงทีละแถว ครบทุกคอลัมน์ของข้อมูลต้นทาง (ทั้งปี) · แก้ที่ไฟล์ต้นทางแล้วกดโหลดใหม่"
+      right={g && <div className="flex items-end gap-2"><MultiSortToggle s={s} /><XlsxButton onClick={() => exportXlsx(`RFT_unmapped_${g.key}`, g.title, xcols, rows as XlsxCell[][], `แถวที่ไม่รู้โรง/ชนิด · ${g.title} · ${rows.length.toLocaleString()} แถว`)} /></div>}>
+      <div className="border-b border-line/60 bg-amber-50 px-4 py-2 text-xs text-amber-900">วิธีแก้: IR — กรอกโรงและไลน์ให้ถูกต้องในไฟล์ IR (ไลน์ต้องตรงกับรายชื่อไลน์ของระบบ) · ยอดผลิต SAP — เพิ่มรหัสวัสดุ (ตัวที่ 12) ในชีต PKG Digit หรือโรงในไฟล์ SAP ของ “RFT ตั้งค่า” · คอลัมน์ “ไลน์ที่ระบบเข้าใจ” ว่าง = ข้อความไลน์เดิมไม่ตรงกับไลน์ใดเลย</div>
+      {err && <div className="p-4 text-sm text-red-700">โหลดรายการไม่สำเร็จ: {err}</div>}
+      {!err && !groups && <div className="p-4 text-sm text-muted">กำลังโหลดรายการ…</div>}
+      {groups && (
+        <>
+          <div className="flex flex-wrap items-end gap-2 border-b border-line/60 p-3">
+            {groups.map((x) => <button key={x.key} type="button" onClick={() => { setTab(x.key); setFind(''); }} className={cn('rounded-full border px-3 py-1 text-sm', x.key === tab ? 'border-primary bg-primary text-white' : 'border-line hover:bg-ink/5', !x.total && 'opacity-50')}>{x.title} <span className="tabular-nums">{x.total.toLocaleString()}</span></button>)}
+            <label className="ml-auto text-xs text-muted">ค้นหาในตาราง<TextInput value={find} onChange={(e) => setFind(e.target.value)} placeholder="IR / รหัส / ไลน์ …" className="mt-0.5 block w-52 text-base" /></label>
+          </div>
+          {g && g.total > g.rows.length && <div className="bg-amber-50 px-4 py-1.5 text-xs text-amber-900">มี {g.total.toLocaleString()} แถว แสดง/ส่งออกได้ {g.rows.length.toLocaleString()} แถวแรก</div>}
+          <div className="max-h-[480px] overflow-auto">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0"><tr className={head}>{g?.columns.map((c, i) => <Th key={i} k={String(i)} s={s} right={c.num}>{c.h}</Th>)}</tr></thead>
+              <tbody>
+                {rows.slice(0, shown).map((r, i) => (
+                  <tr key={i} className="border-b border-line/50 align-top">
+                    {r.map((c, j) => <td key={j} className={cn('p-2', g!.columns[j].num ? 'text-right tabular-nums' : 'whitespace-nowrap', j === missingAt && 'font-medium text-amber-800', g!.columns[j].h.startsWith('รายละเอียด') && 'min-w-[16rem] whitespace-normal text-xs text-muted')}>{c === null ? '' : typeof c === 'number' && g!.columns[j].num ? num(c) : c}</td>)}
+                  </tr>
+                ))}
+                {!rows.length && <tr><td colSpan={g?.columns.length ?? 1} className="p-4 text-muted">ไม่มีรายการ</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          {rows.length > shown && <div className="flex items-center justify-between gap-2 border-t border-line/60 p-3 text-sm"><span className="text-muted">แสดง {shown.toLocaleString()} จาก {rows.length.toLocaleString()} แถว (Excel ส่งออกครบทุกแถว)</span><Button size="sm" variant="secondary" onClick={() => setShown((n) => n + PAGE * 5)}>แสดงเพิ่ม</Button></div>}
+        </>
+      )}
     </Card>
   );
 }

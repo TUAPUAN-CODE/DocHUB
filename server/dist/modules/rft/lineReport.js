@@ -28,12 +28,15 @@ const PKG_OF_TEXT = (t) => {
     const s = (t ?? '').toUpperCase();
     return /SACHET/.test(s) ? ['Pouch'] : /SPOUT/.test(s) ? ['Pouch'] : /CAN/.test(s) ? ['Can'] : /CUP/.test(s) ? ['Cup'] : ['Auto', 'Pouch'];
 };
-/** registered name of a line text (Cup 1 → Cup1, Sachet → Pouch Sachet); unknown text stays as typed; empty → NO_LINE */
+/**
+ * registered name of a line text (Cup 1 → Cup1, Sachet → Pouch Sachet). Text that is not a registered line ("A", "1,7,9", "หลายไลน์", 4320 …)
+ * is NOT a line of the factory: it counts under NO_LINE, so the line lists / filters hold only the registered lines (the raw text stays in
+ * the unmapped-rows table of the report page, where it can be corrected at the source).
+ */
 function lineName(lines, raw, hint) {
     if (!raw || !String(raw).trim())
         return exports.NO_LINE;
-    const r = lines.resolve(raw, hint);
-    return r.line?.name ?? String(raw).trim();
+    return lines.resolve(raw, hint).line?.name ?? exports.NO_LINE;
 }
 /**
  * The WH logs write the line as a short code next to the container type: Cup "9", "A(10)", "(B)11" → Cup9 / Cup10 / Cup11;

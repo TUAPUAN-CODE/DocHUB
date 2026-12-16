@@ -1,6 +1,7 @@
 import type { DailyRow } from './daily';
 import { sheetLineHint } from './daily';
 import { LineRegistry } from './lines';
+import { whLineOf, lineName, NO_LINE } from './lineReport';
 import { computeRft, ProdRow, rftSeries, Slice } from './metrics';
 import type { IrLineRow, IrWhRow, SapRow } from './parse';
 
@@ -55,9 +56,6 @@ const pareto = (rows: { problem: string | null; qty: number | null }[]): Pareto[
 
 /** NRFT (PD + ปิดฉลาก) of a period split by shift: which shift causes the most */
 export interface ShiftNrft { shift: 'DS' | 'NS' | 'ไม่ระบุ'; nrftPd: number; nrftLabel: number; nrftTotal: number }
-/** a row (or a group of SAP rows) that is only in the overall numbers because its plant / container type is not known */
-export interface UncountedItem { source: 'ยอดผลิต' | 'IR PD' | 'IR ปิดฉลาก' | 'IR Load'; ref: string; date: string | null; line: string | null; plant: string | null; pkg: string | null; qty: number; count: number; missing: string }
-export const UNCOUNTED_LIMIT = 150;
 const shiftOf = (s: string | null): ShiftNrft['shift'] => (s === 'DS' || s === 'NS' ? s : 'ไม่ระบุ');
 const missingOf = (r: { plant: string | null; pkg: string | null }) => (!r.plant && !r.pkg ? 'โรง + ชนิด' : !r.plant ? 'โรง' : 'ชนิด');
 
@@ -77,8 +75,6 @@ export interface Report {
   nrftByShift: Record<string, ShiftNrft[]>;
   /** rows that could not be counted in the by-plant / by-type views (no plant / container type) */
   uncounted: { pd: number; label: number; load: number; production: number };
-  /** the rows behind `uncounted` (largest first, at most UNCOUNTED_LIMIT) so they can be fixed */
-  uncountedItems: UncountedItem[];
   productionRows: number;
 }
 
@@ -91,7 +87,7 @@ export function buildReport(inp: Inputs, lines: LineRegistry, o: { source: ProdS
     : o.month ? { from: `${o.year}-${mm}-01`, to: `${o.year}-${mm}-31` } : { from: yFrom, to: yTo };
   // the daily series always covers the whole month; a chosen day only narrows the numbers of the period (KPI, problems, shifts)
   const monthRange = o.month ? { from: `${o.year}-${mm}-01`, to: `${o.year}-${mm}-31` } : per;
-  const rep: Report = { source: o.source, year: o.year, month: o.month, day: o.month ? o.day ?? null : null, targets: inp.targets, scopes: SCOPES, monthly: {}, daily: {}, kpi: {}, problemsPd: {}, problemsWh: {}, problemsLabel: {}, nrftByShift: {}, uncounted: { pd: 0, label: 0, load: 0, production: 0 }, uncountedItems: [], productionRows: prod.length };
+  const rep: Report = { source: o.source, year: o.year, month: o.month, day: o.month ? o.day ?? null : null, targets: inp.targets, scopes: SCOPES, monthly: {}, daily: {}, kpi: {}, problemsPd: {}, problemsWh: {}, problemsLabel: {}, nrftByShift: {}, uncounted: { pd: 0, label: 0, load: 0, production: 0 }, productionRows: prod.length };
   const slim = (p: ReturnType<typeof rftSeries>[number]): Point => ({ bucket: p.bucket, production: p.production, nrftPd: p.nrftPd, nrftLabel: p.nrftLabel, nrftTotal: p.nrftTotal, nrftWh: p.nrftWh, rftPct: p.rftPct, rftPdPct: p.rftPdPct, rftWhPct: p.rftWhPct, nrftPct: p.nrftPct });
   for (const sc of SCOPES) {
     const slice: Slice = { plant: sc.plant, pkg: sc.pkg };
@@ -110,25 +106,39 @@ export function buildReport(inp: Inputs, lines: LineRegistry, o: { source: ProdS
   }
   const noKey = (r: { plant: string | null; pkg: string | null }) => !r.plant || !r.pkg;
   rep.uncounted = { pd: e.pd.filter(noKey).length, label: e.label.filter(noKey).length, load: e.load.filter(noKey).length, production: prod.filter(noKey).length };
-  rep.uncountedItems = uncountedItems(inp, e, lines, o.source);
   return rep;
 }
 
-/** the rows that only count in the overall numbers: IR rows one by one, production grouped by material (SAP) or line text (daily file) */
-function uncountedItems(inp: Inputs, e: ReturnType<typeof enrich>, lines: LineRegistry, source: ProdSource): UncountedItem[] {
-  const out: UncountedItem[] = [];
+// ---------------------------------------------------------------------------------------------------------------------------------
+/** one source of the rows that are only in the overall numbers, with every column of the row (to be filled in at the source) */
+export interface UnmappedGroup { key: 'sap' | 'daily' | 'pd' | 'label' | 'load'; title: string; columns: { h: string; num?: boolean; date?: boolean }[]; rows: (string | number | null)[][]; total: number }
+export const UNMAPPED_CAP = 20000;
+const D = (h: string) => ({ h, date: true });
+const N = (h: string) => ({ h, num: true });
+const C = (h: string) => ({ h });
+
+/** every row (not grouped) that has no plant or container type, with all columns of the row + what is missing + the line the system understood */
+export function unmappedRows(inp: Inputs, lines: LineRegistry, source: ProdSource): UnmappedGroup[] {
+  const e = enrich(inp, lines);
   const noKey = (r: { plant: string | null; pkg: string | null }) => !r.plant || !r.pkg;
-  const ir = (rows: IrLineRow[]) => rows.filter(noKey).map((r): UncountedItem => ({ source: 'IR PD', ref: r.irNo ?? '', date: r.prodDate, line: r.line, plant: r.plant, pkg: r.pkg, qty: r.nrft === 'Y' ? r.nrftQty ?? 0 : 0, count: 1, missing: missingOf(r) }));
-  const wh = (rows: IrWhRow[], src: UncountedItem['source']) => rows.filter(noKey).map((r): UncountedItem => ({ source: src, ref: r.irNo ?? '', date: r.reportDate, line: r.line, plant: r.plant, pkg: r.pkg, qty: r.nrft === 'Y' ? r.rework ?? 0 : 0, count: 1, missing: missingOf(r) }));
-  out.push(...ir(e.pd), ...wh(e.label, 'IR ปิดฉลาก'), ...wh(e.load, 'IR Load'));
-  const groups = new Map<string, UncountedItem>();
-  const add = (ref: string, line: string | null, plant: string | null, pkg: string | null, qty: number) => {
-    const k = `${ref}|${plant ?? ''}|${pkg ?? ''}`;
-    const g = groups.get(k) ?? { source: 'ยอดผลิต' as const, ref, date: null, line, plant, pkg, qty: 0, count: 0, missing: missingOf({ plant, pkg }) };
-    g.qty += qty; g.count++; groups.set(k, g);
-  };
-  if (source === 'sap') for (const r of inp.sap) { if (!r.postingDate || r.quantity === null) continue; const plant = plantOfText(r.plant); if (!plant || !r.pkg) add(r.material ?? r.batch ?? '(ไม่มีรหัส)', r.line, plant, r.pkg, r.quantity); }
-  else for (const r of inp.daily) { if (!r.date || r.received === null) continue; const lr = lines.resolve(r.lineRaw, sheetLineHint(r.sheet)); if (!plantOfText(lr.plant) || !lr.pkg) add(r.lineRaw || '(ไม่ระบุไลน์)', r.lineRaw, plantOfText(lr.plant), lr.pkg, r.received); }
-  out.push(...groups.values());
-  return out.sort((a, b) => Math.abs(b.qty) - Math.abs(a.qty) || b.count - a.count).slice(0, UNCOUNTED_LIMIT);
+  const mk = (key: UnmappedGroup['key'], title: string, columns: UnmappedGroup['columns'], all: (string | number | null)[][]): UnmappedGroup => ({ key, title, columns, rows: all.slice(0, UNMAPPED_CAP), total: all.length });
+  const tail = ['ขาด', 'ไลน์ที่ระบบเข้าใจ'];
+  const out: UnmappedGroup[] = [];
+  const ir = e.pd.filter(noKey);
+  out.push(mk('pd', 'IR PD (QC Line)', [C('NRFT?'), C('หมายเลข IR'), C('รหัสเอกสาร'), C('ตลาด'), C('โรง'), D('วันผลิต'), C('กะผลิต'), D('วันรายงาน'), C('กะรายงาน'), C('จุดตรวจสอบ'), C('โค๊ตผลิตภัณฑ์'), C('Shot Code'), N('จำนวน กันของ'), N('จำนวน (NRFT)'), C('ไลน์'), C('PKG'), C('ปัญหา'), C('รายละเอียดของปัญหา'), C('สาเหตุของปัญหา'), C('Status'), ...tail.map(C)],
+    ir.map((r) => [r.nrft, r.irNo, r.docCode, r.market, r.plant, r.prodDate, r.prodShift, r.reportDate, r.reportShift, r.checkpoint, r.productCode, r.shotCode, r.holdQty, r.nrftQty, r.line, r.pkg, r.problem, r.detail, r.cause, r.status, missingOf(r), lineName(lines, r.line, ['Pouch']) === NO_LINE ? null : lineName(lines, r.line, ['Pouch'])])));
+  const whCols = [C('NRFT?'), C('หมายเลข IR#'), C('โรงผลิต'), D('วันที่ออกรายงาน'), C('กะที่ออกรายงาน'), C('PACKING LINE'), C('ORDER'), C('Batch code'), D('วันผลิต'), C('กะที่ผลิต'), C('ชนิดบรรจุภัณฑ์'), C('PKG'), C('โค๊ตผลิตภัณฑ์'), C('ไลน์ผลิต'), C('ลูกค้า'), C('BRAND'), C('ปัญหา'), C('รายละเอียด'), N('จำนวน Rework'), C('สถานะ/การตัดสินใจ'), ...tail.map(C)];
+  const whRow = (r: IrWhRow): (string | number | null)[] => { const n = whLineOf(lines, r); return [r.nrft, r.irNo, r.plant, r.reportDate, r.reportShift, r.packingLine, r.order, r.batch, r.prodDate, r.prodShift, r.pkgText, r.pkg, r.productCode, r.line, r.customer, r.brand, r.problem, r.detail, r.rework, r.disposition, missingOf(r), n === NO_LINE ? null : n]; };
+  out.push(mk('label', 'IR ปิดฉลาก', whCols, e.label.filter(noKey).map(whRow)));
+  out.push(mk('load', 'IR Load', whCols, e.load.filter(noKey).map(whRow)));
+  if (source === 'sap') {
+    const rows = inp.sap.filter((r) => r.postingDate && r.quantity !== null && (!plantOfText(r.plant) || !r.pkg));
+    out.push(mk('sap', 'ยอดผลิต (SAP)', [D('Posting Date'), D('Entry Date'), N('Movement type'), C('Material Document'), C('Order'), C('Material'), C('Material description'), C('Batch'), N('Quantity'), C('Unit'), C('Storage location'), C('digit 6 (Line)'), C('Shift'), C('PKG'), C('Plant'), ...tail.slice(0, 1).map(C)],
+      rows.map((r) => [r.postingDate, r.entryDate, r.movementType, r.materialDoc, r.order, r.material, r.description, r.batch, r.quantity, r.unit, r.storageLocation, r.line, r.shift, r.pkg, r.plant, missingOf({ plant: plantOfText(r.plant), pkg: r.pkg })])));
+  } else {
+    const rows = inp.daily.filter((r) => r.date && r.received !== null).map((r) => ({ r, lr: lines.resolve(r.lineRaw, sheetLineHint(r.sheet)) })).filter(({ lr }) => !plantOfText(lr.plant) || !lr.pkg);
+    out.push(mk('daily', 'ยอดผลิต (ไฟล์รายวัน)', [D('วันที่'), C('กะ'), C('ชีต'), C('ไลน์'), C('โค้ด'), C('รายละเอียด'), C('Production Order'), N('รับเข้าสโตร์'), N('ที่ส่งเข้าโกดัง'), C('ขาด'), C('ไลน์ที่ระบบเข้าใจ')],
+      rows.map(({ r, lr }) => [r.date, r.shift, r.sheet, r.lineRaw, r.code, r.description, r.order, r.received, r.toWarehouse, missingOf({ plant: plantOfText(lr.plant), pkg: lr.pkg }), lr.line?.name ?? null])));
+  }
+  return out;
 }

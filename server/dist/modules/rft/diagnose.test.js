@@ -75,7 +75,10 @@ const find = (r, code) => r.issues.find((i) => i.code === code);
     strict_1.default.equal(lines.resolve('FD').pkg, 'Pouch'); // Freeze Dry counts as Pouch
     strict_1.default.equal(lines.resolve('Dollop').pkg, 'Pouch');
     strict_1.default.equal(lines.resolve('S achet').line?.name, 'Pouch Sachet');
-    strict_1.default.equal(lines.resolve('Dollop').plant, null);
+    strict_1.default.equal(lines.resolve('Dollop').plant, 'PF2'); // owner's list: FD / Big Spout / Pouch Jerky / Dollop = PF2
+    strict_1.default.equal(lines.resolve('FD').plant, 'PF2');
+    strict_1.default.equal(lines.resolve('Big Spout').plant, 'PF2');
+    strict_1.default.equal(lines.resolve('Pouch Jerky').plant, 'PF2');
     strict_1.default.equal(lines.resolve('').how, 'empty');
 });
 (0, node_test_1.default)('a file that is not Excel is an error report, not a crash', () => {

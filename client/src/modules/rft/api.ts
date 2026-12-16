@@ -40,7 +40,8 @@ export interface Point { bucket: string; production: number; nrftPd: number; nrf
 export interface Kpi { production: number; nrftPd: number; nrftLabel: number; nrftTotal: number; nrftWh: number; nrftPct: number | null; rftPct: number | null; rftPdPct: number | null; rftWhPct: number | null }
 export interface Pareto { problem: string; qty: number; count: number }
 export interface ShiftNrft { shift: 'DS' | 'NS' | 'ไม่ระบุ'; nrftPd: number; nrftLabel: number; nrftTotal: number }
-export interface UncountedItem { source: 'ยอดผลิต' | 'IR PD' | 'IR ปิดฉลาก' | 'IR Load'; ref: string; date: string | null; line: string | null; plant: string | null; pkg: string | null; qty: number; count: number; missing: string }
+export type UnmappedCell = string | number | null;
+export interface UnmappedGroup { key: 'sap' | 'daily' | 'pd' | 'label' | 'load'; title: string; columns: { h: string; num?: boolean; date?: boolean }[]; rows: UnmappedCell[][]; total: number }
 export interface RftReport {
   source: ProdSource; year: number; month: number | null; day?: number | null; targets: Record<string, number>;
   monthly: Record<string, Point[]>; daily: Record<string, Point[]>; kpi: Record<string, Kpi>;
@@ -49,7 +50,6 @@ export interface RftReport {
   /** NRFT of the period (PD + ปิดฉลาก) by shift, per scope */
   nrftByShift?: Record<string, ShiftNrft[]>;
   /** the rows behind `uncounted`, largest first */
-  uncountedItems?: UncountedItem[];
   /** last month of the year that has production, per source */
   latestMonth?: Record<ProdSource, number | null>;
 }
@@ -63,6 +63,7 @@ export const reportApi = {
   sources: (year: number) => get<RftSources>('/rft/sources', { year }),
   problems: (q: { from: string; to?: string; source?: ParetoSource; plant?: string; pkg?: string; shift?: string; line?: string }) =>
     get<{ from: string; to: string; count: number; qty: number; rows: DetailRow[]; truncated: boolean }>('/rft/problems', clean({ ...q }), SLOW),
+  unmappedRows: (year: number, source: ProdSource) => get<{ year: number; source: ProdSource; groups: UnmappedGroup[] }>('/rft/unmapped-rows', { year, source }, SLOW),
   exportData: (year: number, month: number) => get<ExportData>('/rft/export-data', { year, month }, SLOW),
 };
 /** a row of the Summary / Warehouse tables: one month (YYYY-MM) × shift ('' = not known) [× PKG] */

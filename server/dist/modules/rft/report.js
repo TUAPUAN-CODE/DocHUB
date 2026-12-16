@@ -1,9 +1,11 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.UNCOUNTED_LIMIT = exports.SCOPES = exports.PLANT_LIST = exports.PKGS = void 0;
+exports.UNMAPPED_CAP = exports.SCOPES = exports.PLANT_LIST = exports.PKGS = void 0;
 exports.enrich = enrich;
 exports.buildReport = buildReport;
+exports.unmappedRows = unmappedRows;
 const daily_1 = require("./daily");
+const lineReport_1 = require("./lineReport");
 const metrics_1 = require("./metrics");
 exports.PKGS = ['Can', 'Cup', 'Pouch', 'Spout', 'Sachet'];
 exports.PLANT_LIST = ['PF1', 'PF2'];
@@ -41,7 +43,6 @@ const pareto = (rows) => {
     }
     return [...m.values()].sort((a, b) => b.qty - a.qty || b.count - a.count).slice(0, 10);
 };
-exports.UNCOUNTED_LIMIT = 150;
 const shiftOf = (s) => (s === 'DS' || s === 'NS' ? s : 'ไม่ระบุ');
 const missingOf = (r) => (!r.plant && !r.pkg ? 'โรง + ชนิด' : !r.plant ? 'โรง' : 'ชนิด');
 function buildReport(inp, lines, o) {
@@ -53,7 +54,7 @@ function buildReport(inp, lines, o) {
         : o.month ? { from: `${o.year}-${mm}-01`, to: `${o.year}-${mm}-31` } : { from: yFrom, to: yTo };
     // the daily series always covers the whole month; a chosen day only narrows the numbers of the period (KPI, problems, shifts)
     const monthRange = o.month ? { from: `${o.year}-${mm}-01`, to: `${o.year}-${mm}-31` } : per;
-    const rep = { source: o.source, year: o.year, month: o.month, day: o.month ? o.day ?? null : null, targets: inp.targets, scopes: exports.SCOPES, monthly: {}, daily: {}, kpi: {}, problemsPd: {}, problemsWh: {}, problemsLabel: {}, nrftByShift: {}, uncounted: { pd: 0, label: 0, load: 0, production: 0 }, uncountedItems: [], productionRows: prod.length };
+    const rep = { source: o.source, year: o.year, month: o.month, day: o.month ? o.day ?? null : null, targets: inp.targets, scopes: exports.SCOPES, monthly: {}, daily: {}, kpi: {}, problemsPd: {}, problemsWh: {}, problemsLabel: {}, nrftByShift: {}, uncounted: { pd: 0, label: 0, load: 0, production: 0 }, productionRows: prod.length };
     const slim = (p) => ({ bucket: p.bucket, production: p.production, nrftPd: p.nrftPd, nrftLabel: p.nrftLabel, nrftTotal: p.nrftTotal, nrftWh: p.nrftWh, rftPct: p.rftPct, rftPdPct: p.rftPdPct, rftWhPct: p.rftWhPct, nrftPct: p.nrftPct });
     for (const sc of exports.SCOPES) {
         const slice = { plant: sc.plant, pkg: sc.pkg };
@@ -83,41 +84,33 @@ function buildReport(inp, lines, o) {
     }
     const noKey = (r) => !r.plant || !r.pkg;
     rep.uncounted = { pd: e.pd.filter(noKey).length, label: e.label.filter(noKey).length, load: e.load.filter(noKey).length, production: prod.filter(noKey).length };
-    rep.uncountedItems = uncountedItems(inp, e, lines, o.source);
     return rep;
 }
-/** the rows that only count in the overall numbers: IR rows one by one, production grouped by material (SAP) or line text (daily file) */
-function uncountedItems(inp, e, lines, source) {
-    const out = [];
+exports.UNMAPPED_CAP = 20000;
+const D = (h) => ({ h, date: true });
+const N = (h) => ({ h, num: true });
+const C = (h) => ({ h });
+/** every row (not grouped) that has no plant or container type, with all columns of the row + what is missing + the line the system understood */
+function unmappedRows(inp, lines, source) {
+    const e = enrich(inp, lines);
     const noKey = (r) => !r.plant || !r.pkg;
-    const ir = (rows) => rows.filter(noKey).map((r) => ({ source: 'IR PD', ref: r.irNo ?? '', date: r.prodDate, line: r.line, plant: r.plant, pkg: r.pkg, qty: r.nrft === 'Y' ? r.nrftQty ?? 0 : 0, count: 1, missing: missingOf(r) }));
-    const wh = (rows, src) => rows.filter(noKey).map((r) => ({ source: src, ref: r.irNo ?? '', date: r.reportDate, line: r.line, plant: r.plant, pkg: r.pkg, qty: r.nrft === 'Y' ? r.rework ?? 0 : 0, count: 1, missing: missingOf(r) }));
-    out.push(...ir(e.pd), ...wh(e.label, 'IR ปิดฉลาก'), ...wh(e.load, 'IR Load'));
-    const groups = new Map();
-    const add = (ref, line, plant, pkg, qty) => {
-        const k = `${ref}|${plant ?? ''}|${pkg ?? ''}`;
-        const g = groups.get(k) ?? { source: 'ยอดผลิต', ref, date: null, line, plant, pkg, qty: 0, count: 0, missing: missingOf({ plant, pkg }) };
-        g.qty += qty;
-        g.count++;
-        groups.set(k, g);
-    };
-    if (source === 'sap')
-        for (const r of inp.sap) {
-            if (!r.postingDate || r.quantity === null)
-                continue;
-            const plant = plantOfText(r.plant);
-            if (!plant || !r.pkg)
-                add(r.material ?? r.batch ?? '(ไม่มีรหัส)', r.line, plant, r.pkg, r.quantity);
-        }
-    else
-        for (const r of inp.daily) {
-            if (!r.date || r.received === null)
-                continue;
-            const lr = lines.resolve(r.lineRaw, (0, daily_1.sheetLineHint)(r.sheet));
-            if (!plantOfText(lr.plant) || !lr.pkg)
-                add(r.lineRaw || '(ไม่ระบุไลน์)', r.lineRaw, plantOfText(lr.plant), lr.pkg, r.received);
-        }
-    out.push(...groups.values());
-    return out.sort((a, b) => Math.abs(b.qty) - Math.abs(a.qty) || b.count - a.count).slice(0, exports.UNCOUNTED_LIMIT);
+    const mk = (key, title, columns, all) => ({ key, title, columns, rows: all.slice(0, exports.UNMAPPED_CAP), total: all.length });
+    const tail = ['ขาด', 'ไลน์ที่ระบบเข้าใจ'];
+    const out = [];
+    const ir = e.pd.filter(noKey);
+    out.push(mk('pd', 'IR PD (QC Line)', [C('NRFT?'), C('หมายเลข IR'), C('รหัสเอกสาร'), C('ตลาด'), C('โรง'), D('วันผลิต'), C('กะผลิต'), D('วันรายงาน'), C('กะรายงาน'), C('จุดตรวจสอบ'), C('โค๊ตผลิตภัณฑ์'), C('Shot Code'), N('จำนวน กันของ'), N('จำนวน (NRFT)'), C('ไลน์'), C('PKG'), C('ปัญหา'), C('รายละเอียดของปัญหา'), C('สาเหตุของปัญหา'), C('Status'), ...tail.map(C)], ir.map((r) => [r.nrft, r.irNo, r.docCode, r.market, r.plant, r.prodDate, r.prodShift, r.reportDate, r.reportShift, r.checkpoint, r.productCode, r.shotCode, r.holdQty, r.nrftQty, r.line, r.pkg, r.problem, r.detail, r.cause, r.status, missingOf(r), (0, lineReport_1.lineName)(lines, r.line, ['Pouch']) === lineReport_1.NO_LINE ? null : (0, lineReport_1.lineName)(lines, r.line, ['Pouch'])])));
+    const whCols = [C('NRFT?'), C('หมายเลข IR#'), C('โรงผลิต'), D('วันที่ออกรายงาน'), C('กะที่ออกรายงาน'), C('PACKING LINE'), C('ORDER'), C('Batch code'), D('วันผลิต'), C('กะที่ผลิต'), C('ชนิดบรรจุภัณฑ์'), C('PKG'), C('โค๊ตผลิตภัณฑ์'), C('ไลน์ผลิต'), C('ลูกค้า'), C('BRAND'), C('ปัญหา'), C('รายละเอียด'), N('จำนวน Rework'), C('สถานะ/การตัดสินใจ'), ...tail.map(C)];
+    const whRow = (r) => { const n = (0, lineReport_1.whLineOf)(lines, r); return [r.nrft, r.irNo, r.plant, r.reportDate, r.reportShift, r.packingLine, r.order, r.batch, r.prodDate, r.prodShift, r.pkgText, r.pkg, r.productCode, r.line, r.customer, r.brand, r.problem, r.detail, r.rework, r.disposition, missingOf(r), n === lineReport_1.NO_LINE ? null : n]; };
+    out.push(mk('label', 'IR ปิดฉลาก', whCols, e.label.filter(noKey).map(whRow)));
+    out.push(mk('load', 'IR Load', whCols, e.load.filter(noKey).map(whRow)));
+    if (source === 'sap') {
+        const rows = inp.sap.filter((r) => r.postingDate && r.quantity !== null && (!plantOfText(r.plant) || !r.pkg));
+        out.push(mk('sap', 'ยอดผลิต (SAP)', [D('Posting Date'), D('Entry Date'), N('Movement type'), C('Material Document'), C('Order'), C('Material'), C('Material description'), C('Batch'), N('Quantity'), C('Unit'), C('Storage location'), C('digit 6 (Line)'), C('Shift'), C('PKG'), C('Plant'), ...tail.slice(0, 1).map(C)], rows.map((r) => [r.postingDate, r.entryDate, r.movementType, r.materialDoc, r.order, r.material, r.description, r.batch, r.quantity, r.unit, r.storageLocation, r.line, r.shift, r.pkg, r.plant, missingOf({ plant: plantOfText(r.plant), pkg: r.pkg })])));
+    }
+    else {
+        const rows = inp.daily.filter((r) => r.date && r.received !== null).map((r) => ({ r, lr: lines.resolve(r.lineRaw, (0, daily_1.sheetLineHint)(r.sheet)) })).filter(({ lr }) => !plantOfText(lr.plant) || !lr.pkg);
+        out.push(mk('daily', 'ยอดผลิต (ไฟล์รายวัน)', [D('วันที่'), C('กะ'), C('ชีต'), C('ไลน์'), C('โค้ด'), C('รายละเอียด'), C('Production Order'), N('รับเข้าสโตร์'), N('ที่ส่งเข้าโกดัง'), C('ขาด'), C('ไลน์ที่ระบบเข้าใจ')], rows.map(({ r, lr }) => [r.date, r.shift, r.sheet, r.lineRaw, r.code, r.description, r.order, r.received, r.toWarehouse, missingOf({ plant: plantOfText(lr.plant), pkg: lr.pkg }), lr.line?.name ?? null])));
+    }
+    return out;
 }
 //# sourceMappingURL=report.js.map

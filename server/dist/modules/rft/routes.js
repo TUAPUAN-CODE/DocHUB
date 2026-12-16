@@ -329,6 +329,12 @@ router.get('/rft/report', reportPage, (0, http_1.ah)(async (req, res) => {
     const inputs = await cachedInputs(o.year);
     (0, http_1.ok)(res, { ...(0, report_1.buildReport)(inputs, lines, { source: o.source, year: o.year, month: o.month ?? null, day: o.day ?? null }), latestMonth: latestMonth(inputs, o.year) });
 }));
+/** every row that has no plant / container type (so it counts only in the overall numbers), one by one with all its columns */
+router.get('/rft/unmapped-rows', reportPage, (0, http_1.ah)(async (req, res) => {
+    const o = (0, http_1.parse)(zod_1.z.object({ year: zod_1.z.coerce.number().int().min(2000).max(2100), source: zod_1.z.enum(['sap', 'daily']).default('sap') }), req.query);
+    const [lines, inputs] = await Promise.all([registry(), cachedInputs(o.year)]);
+    (0, http_1.ok)(res, { year: o.year, source: o.source, groups: (0, report_1.unmappedRows)(inputs, lines, o.source) });
+}));
 /** where the data comes from: lines (start-up / DelayHUB / sheet), rows per source of the year */
 router.get('/rft/sources', reportPage, (0, http_1.ah)(async (req, res) => {
     const year = Number(req.query.year) || new Date().getFullYear();

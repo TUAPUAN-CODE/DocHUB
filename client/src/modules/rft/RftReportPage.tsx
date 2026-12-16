@@ -9,7 +9,7 @@ import { PageHeader } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
 import { Kpi, Point, ProdSource, reportApi, RftReport, RftSources } from './api';
 import { DEFAULT_TARGET, RateChart, RateField, RefLine } from './RateChart';
-import { exportXlsx, ParetoPanel, ParetoPeriod, PkgCompare, PkgSplit, ProblemsTable, ShiftSplit, UncountedPanel, XlsxButton } from './RftParts';
+import { exportXlsx, ParetoPanel, ParetoPeriod, PkgCompare, PkgSplit, ProblemsTable, ShiftSplit, UnmappedRowsPanel, XlsxButton } from './RftParts';
 import { WarehouseTables } from './SummaryTables';
 import { ExportDialog } from './ExportDialog';
 import RftLinesView from './RftLinesView';
@@ -83,7 +83,7 @@ const METRICS: { key: Metric; label: string; hint: string }[] = [
 
 /** one container-type tab: ONE combined line (PF1 / PF2 lines can be switched on), full width, then the problems of PD under it */
 function PkgPage({ s, rep, view, series, large, metric, cards, target, each, period, per }: { s: string; rep: RftReport; view: View; series: (k: string) => Point[]; large?: boolean; metric: Metric; cards: ReactNode; target: number; each: string; period: string; per: ParetoPeriod }) {
-  const [split, setSplit] = useState(false);
+  const [split, setSplit] = useState(true);
   const fld: RateField = metric === 'pd' ? 'rftPdPct' : 'rftPct';
   return (
     <div className="space-y-4">
@@ -225,7 +225,7 @@ export default function RftReportPage() {
   const present = sp.get('present') === '1';
   const metric: Metric = sp.get('mt') === 'pd' ? 'pd' : 'total';
   const [exportOpen, setExportOpen] = useState(false);
-  const [showUncounted, setShowUncounted] = useState(false);
+  const [showUncounted, setShowUncounted] = useState(true);
   const [pageKey, setPageKey] = useState(PAGES[0].key);
   const [rep, setRep] = useState<RftReport | null>(null);
   const [others, setOthers] = useState<Record<number, RftReport | null>>({});
@@ -374,7 +374,7 @@ export default function RftReportPage() {
         </div>
         {notes}
         {status}
-        {showUncounted && rep && <UncountedPanel items={rep.uncountedItems ?? []} total={uncountedTotal} />}
+        {showUncounted && rep && uncountedTotal > 0 && <UnmappedRowsPanel year={year} source={source} total={uncountedTotal} />}
         {loading && !rep && page.kind !== 'lines' ? waiting : body()}
         <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} year={year} defaultMonth={month ?? rep?.latestMonth?.sap ?? now.getMonth() + 1} />
       </div>

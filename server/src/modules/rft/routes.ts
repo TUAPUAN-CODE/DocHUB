@@ -15,7 +15,7 @@ import { decodeBatch, lineOfBatch } from './batchCode';
 import { detectKind, targetOf } from './naming';
 import { parseIrLineRows, parseIrWhRows, parseSapRows, periodOfFileName, readSheets } from './parse';
 import { loadRegistry } from './registry';
-import { buildReport, Inputs, ProdSource } from './report';
+import { buildReport, Inputs, ProdSource, unmappedRows } from './report';
 import { buildLineReport, By, detailRows, groupNumbers, lineEvents, pareto, ParetoGroup, ParetoSource, SapLineMap, sumNumbers } from './lineReport';
 import { q1 } from '../../config/db';
 import { logger } from '../../shared/logger';
@@ -280,6 +280,13 @@ router.get('/rft/report', reportPage, ah(async (req, res) => {
   const lines = await registry();
   const inputs = await cachedInputs(o.year);
   ok(res, { ...buildReport(inputs, lines, { source: o.source as ProdSource, year: o.year, month: o.month ?? null, day: o.day ?? null }), latestMonth: latestMonth(inputs, o.year) });
+}));
+
+/** every row that has no plant / container type (so it counts only in the overall numbers), one by one with all its columns */
+router.get('/rft/unmapped-rows', reportPage, ah(async (req, res) => {
+  const o = parse(z.object({ year: z.coerce.number().int().min(2000).max(2100), source: z.enum(['sap', 'daily']).default('sap') }), req.query);
+  const [lines, inputs] = await Promise.all([registry(), cachedInputs(o.year)]);
+  ok(res, { year: o.year, source: o.source, groups: unmappedRows(inputs, lines, o.source as ProdSource) });
 }));
 
 /** where the data comes from: lines (start-up / DelayHUB / sheet), rows per source of the year */

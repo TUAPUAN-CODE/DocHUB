@@ -17,8 +17,8 @@ export const rftPkgOf = (l: LineDef): string | null => {
 };
 export const PLANT_OF_ID: Record<number, string> = { 1: 'PF1', 2: 'PF2', 3: 'FD' };
 
-const RAW = `Cup1,2,1,1|Cup2,3,1,1|Cup3,4,1,1|Cup4,5,1,1|Cup5,6,1,1|Cup6,7,1,2|Cup7,8,1,2|Cup9,9,1,1|Can F,16,2,1|Can K,17,2,1|Can P,18,2,2|Can R,19,2,2|Can T,20,2,2|Can U,21,2,2|Can Y,23,2,2|Can Z,24,2,2|Pouch PF2,33,3,2|Pouch Sachet,34,3,1|Pouch Spout 1,35,3,1|Cup10,43,1,1|Cup11,44,1,1|Cup12,45,1,1|Cup13,46,1,1|Can B,49,2,1|Can C,50,2,1|Can D,51,2,1|Can E,52,2,1|Can H,53,2,1|Can J,54,2,1|Cup8,55,1,1|Pouch PF1,69,3,1|Auto C,79,3,1|Auto D,80,3,1|Auto A,82,3,2|Auto B,83,3,1|Auto E,84,3,2|Pouch VS,85,3,1|Auto F,96,3,2|FD,97,12,3|Cup 14,98,1,1|Pouch Spout 2,99,3,1|Pouch Spout 3,100,3,1|Big Spout,103,3,1|Auto B+C,106,3,1|Auto C+D,108,3,|Pouch Jerky,109,3,|Dollop,111,3,`;
-// NOTE: in the master list given by the factory Dollop / Auto C+D / Pouch Jerky have no plant (NULL) — the check report lists them until a plant is filled in.
+const RAW = `Cup1,2,1,1|Cup2,3,1,1|Cup3,4,1,1|Cup4,5,1,1|Cup5,6,1,1|Cup6,7,1,2|Cup7,8,1,2|Cup9,9,1,1|Can F,16,2,1|Can K,17,2,1|Can P,18,2,2|Can R,19,2,2|Can T,20,2,2|Can U,21,2,2|Can Y,23,2,2|Can Z,24,2,2|Pouch PF2,33,3,2|Pouch Sachet,34,3,1|Pouch Spout 1,35,3,1|Cup10,43,1,1|Cup11,44,1,1|Cup12,45,1,1|Cup13,46,1,1|Can B,49,2,1|Can C,50,2,1|Can D,51,2,1|Can E,52,2,1|Can H,53,2,1|Can J,54,2,1|Cup8,55,1,1|Pouch PF1,69,3,1|Auto C,79,3,1|Auto D,80,3,1|Auto A,82,3,2|Auto B,83,3,1|Auto E,84,3,2|Pouch VS,85,3,1|Auto F,96,3,2|FD,97,12,2|Cup 14,98,1,1|Pouch Spout 2,99,3,1|Pouch Spout 3,100,3,1|Big Spout,103,3,2|Auto B+C,106,3,1|Auto C+D,108,3,1|Pouch Jerky,109,3,2|Dollop,111,3,2`;
+// Plants: owner's list of 2026-12-16 (line_name / โรง) — FD, Big Spout, Pouch Jerky and Dollop are PF2; Auto C+D (C and D are both PF1) is PF1.
 
 export const DEFAULT_LINES: LineDef[] = RAW.split('|').map((x) => {
   const [name, id, typeId, plantId] = x.split(',');

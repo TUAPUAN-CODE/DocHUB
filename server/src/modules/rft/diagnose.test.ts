@@ -36,7 +36,10 @@ test('line names: any spelling reaches the registered line, typos are suggested,
   assert.equal(lines.resolve('FD').pkg, 'Pouch');                     // Freeze Dry counts as Pouch
   assert.equal(lines.resolve('Dollop').pkg, 'Pouch');
   assert.equal(lines.resolve('S achet').line?.name, 'Pouch Sachet');
-  assert.equal(lines.resolve('Dollop').plant, null);
+  assert.equal(lines.resolve('Dollop').plant, 'PF2');                  // owner's list: FD / Big Spout / Pouch Jerky / Dollop = PF2
+  assert.equal(lines.resolve('FD').plant, 'PF2');
+  assert.equal(lines.resolve('Big Spout').plant, 'PF2');
+  assert.equal(lines.resolve('Pouch Jerky').plant, 'PF2');
   assert.equal(lines.resolve('').how, 'empty');
 });
 
