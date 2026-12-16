@@ -1,0 +1,144 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+const strict_1 = __importDefault(require("node:assert/strict"));
+const node_fs_1 = __importDefault(require("node:fs"));
+const node_path_1 = __importDefault(require("node:path"));
+const node_test_1 = require("node:test");
+const cellValue_1 = require("../../shared/cellValue");
+const service_1 = require("../netweight/service");
+const formula_1 = require("../formula");
+const service_2 = require("../formula/service");
+const service_3 = require("./service");
+/** The columns of the customer files (zz_defect_rate_v5_customers.sql), read back out of the SQL; the older seeds are checked for history only */
+const seed = (f) => node_fs_1.default.readFileSync(node_path_1.default.resolve(__dirname, '../../../../database/seed', f), 'utf8');
+const V5 = seed('zz_defect_rate_v5_customers.sql');
+const V6 = seed('zz_defect_rate_v6_short_names.sql');
+const SQL = V5;
+const ROW = /\('([0-9a-f-]{36})', '([0-9a-f-]{36})', N'((?:[^']|'')*)', N'(\w+)', \d+, \d+, \d, (NULL|N'(?:[^']|'')*'),/g;
+const unq = (s) => s.replace(/''/g, "'");
+const allCols = [...SQL.matchAll(ROW)].map((m) => ({
+    sheet: m[2], column_id: m[1], column_name: unq(m[3]), data_type: m[4], is_required: false,
+    validation_rule: m[5] === 'NULL' ? null : unq(m[5].slice(2, -1)), select_options: null,
+}));
+const defsOf = (sheetId) => allCols.filter((c) => c.sheet === sheetId).map(cellValue_1.toColumnDef);
+/** What the engine stores for one row: formulas in dependency order, each result typed / rounded like the column itself (as recomputeRows does) */
+function fill(sheetId, input) {
+    const defs = defsOf(sheetId);
+    const byName = new Map(defs.map((d) => [d.column_name, d]));
+    const cur = new Map();
+    const set = (n, v) => { if (v !== undefined)
+        cur.set(byName.get(n).column_id, v); };
+    set('PD Quantity', input.pd);
+    set('LNW', input.lnw);
+    set('OVF', input.ovf);
+    const refs = defs.map((d) => ({ id: d.column_id, name: d.column_name, dataType: d.data_type }));
+    const items = defs.filter((d) => d.validation.formula?.expr).map((d) => ({ d, c: (0, formula_1.compileFormula)(d.validation.formula.expr, refs) }));
+    const order = (0, formula_1.topoOrder)(items.map((i) => ({ id: i.d.column_id, deps: i.c.deps })));
+    const out = {};
+    for (const id of order) {
+        const it = items.find((i) => i.d.column_id === id);
+        const r = (0, formula_1.evaluate)(it.c.ast, { get: (x) => cur.get(x) ?? null, tzOffsetMinutes: 420 });
+        const n = (0, cellValue_1.normalizeValue)(it.d, (0, service_2.fromF)(r, it.d.data_type), { skipRequired: true });
+        const v = n.ok ? n.value : null;
+        cur.set(id, v);
+        out[it.d.column_name] = v;
+    }
+    return out;
+}
+/** What the grid shows: % columns hold the ratio like Excel (0.01445) and are displayed as 1.445% — compare the displayed numbers with the Excel's */
+const shown = (r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k.startsWith('%') && v !== null ? +(v * 100).toFixed(3) : v]));
+const NAMES = ['Date', 'ลูกค้า', 'Code SAP', 'Short Code', 'Line', 'Shift', 'PD Quantity', 'LNW', 'OVF', 'Total Defect', 'PPM', '%LNW', '%Over NW', '%Defect rate'];
+for (const c of service_3.CUSTOMERS) {
+    const cup = c.label;
+    (0, node_test_1.test)(`${cup}: sheet has the 14 columns of the QC Excel in order, the names the dashboard reads, % columns shown as %`, () => {
+        const defs = defsOf(c.sheetId);
+        strict_1.default.deepEqual(defs.map((d) => d.column_name), NAMES);
+        for (const n of Object.values(service_3.COLS))
+            strict_1.default.ok(defs.some((d) => d.column_name === n), n);
+        for (const n of ['%LNW', '%Over NW', '%Defect rate'])
+            strict_1.default.equal(defs.find((d) => d.column_name === n).validation.percent, true, n);
+        strict_1.default.ok(SQL.includes(c.sheetId));
+    });
+    (0, node_test_1.test)(`${cup}: formulas give the Excel results (sheet 09.Sep of the QC file)`, () => {
+        // 01.09 CW3: PD 2630, LNW 38, OVF 0 → Excel 38 · 14,448.7 · 1.445% · 0.000% · 1.445%
+        strict_1.default.deepEqual(shown(fill(c.sheetId, { pd: 2630, lnw: 38, ovf: 0 })), { 'Total Defect': 38, PPM: 14448.7, '%LNW': 1.445, '%Over NW': 0, '%Defect rate': 1.445 });
+        // 01.09 CW1: 41364 / 75 / 10 → 85 · 2,054.9 · 0.181% · 0.024% · 0.205%
+        strict_1.default.deepEqual(shown(fill(c.sheetId, { pd: 41364, lnw: 75, ovf: 10 })), { 'Total Defect': 85, PPM: 2054.9, '%LNW': 0.181, '%Over NW': 0.024, '%Defect rate': 0.205 });
+        // 10.09 spread joy: 14946 / 62 / 5 → 67 · 4,482.8 · 0.415% · 0.033% · 0.448%
+        strict_1.default.deepEqual(shown(fill(c.sheetId, { pd: 14946, lnw: 62, ovf: 5 })), { 'Total Defect': 67, PPM: 4482.8, '%LNW': 0.415, '%Over NW': 0.033, '%Defect rate': 0.448 });
+    });
+    (0, node_test_1.test)(`${cup}: no defects → zeros; no PD Quantity → the ratios stay empty (no error); a blank OVF counts as 0`, () => {
+        strict_1.default.deepEqual(shown(fill(c.sheetId, { pd: 687, lnw: 0, ovf: 0 })), { 'Total Defect': 0, PPM: 0, '%LNW': 0, '%Over NW': 0, '%Defect rate': 0 });
+        strict_1.default.deepEqual(shown(fill(c.sheetId, { lnw: 5, ovf: 1 })), { 'Total Defect': 6, PPM: null, '%LNW': null, '%Over NW': null, '%Defect rate': null });
+        strict_1.default.deepEqual(shown(fill(c.sheetId, { pd: 5916, lnw: 6 })), { 'Total Defect': 6, PPM: 1014.2, '%LNW': 0.101, '%Over NW': 0, '%Defect rate': 0.101 });
+    });
+}
+(0, node_test_1.test)('one file per customer "Defect Rate (LNW, OVF) <customer>" with one sheet named after it; the files per line go to the trash', () => {
+    strict_1.default.deepEqual(service_3.CUSTOMERS.map((c) => c.label), ['Soup Cup', 'Appetizer', 'Selection', 'Greenies', 'Nutro', 'Trio']);
+    strict_1.default.equal(new Set(service_3.CUSTOMERS.map((c) => c.sheetId)).size, 6);
+    for (const c of service_3.CUSTOMERS) {
+        strict_1.default.ok(V5.includes(`'${c.fileId}', N'${service_3.FILE.oldFileName(c.key)}', folder_id`), c.key);
+        // v6: the file keeps only the customer's name
+        strict_1.default.ok(V6.includes(`('${c.fileId}', N'${service_3.FILE.oldFileName(c.key)}', N'${service_3.FILE.fileName(c.key)}')`), c.key);
+        strict_1.default.equal(service_3.FILE.fileName(c.key), c.label);
+        strict_1.default.ok(V5.includes(`VALUES ('${c.sheetId}', '${c.fileId}', N'${c.label}', 0,`), c.key);
+    }
+    // the 11 sheets per line of the earlier seeds → their files are soft-deleted (restorable), nothing is dropped
+    const old = [...seed('zz_defect_rate_lines_v4.sql').matchAll(/VALUES \('([0-9a-f-]{36})', '[0-9a-f-]{36}', N'Cup\d+'/g)].map((m) => m[1]);
+    for (const id of [...old, '5d0c6f0e-2c7a-4b7e-9f3a-c2a0d3e1b202', '2cf9edfa-3a09-57a3-895b-0e5a8fd5e624', '7ca98ae7-f60b-5240-8dd6-09c30c7cc86f'])
+        strict_1.default.ok(V5.includes(`'${id}'`), id);
+    strict_1.default.ok(V5.includes('SET is_deleted = 1'));
+    strict_1.default.ok(!V5.includes('DROP ') && !V5.includes('DELETE '));
+    const order = ['zz_defect_rate_cups_sheets.sql', 'zz_defect_rate_cups_split.sql', 'zz_defect_rate_cups_v3_names.sql', 'zz_defect_rate_lines_v4.sql', 'zz_defect_rate_v5_customers.sql', 'zz_defect_rate_v6_short_names.sql'];
+    strict_1.default.deepEqual([...order].sort(), order);
+    strict_1.default.deepEqual((0, service_3.options)().lines.map((l) => l.label), service_3.LINES.map((l) => `Cup${l}`));
+});
+(0, node_test_1.test)('the column Line: 2 / "Cup2" / "cup 2" / "CUP-02" / "2.0" → Cup2; empty or other text → no line', () => {
+    for (const v of [2, '2', 'Cup2', 'cup 2', 'CUP-02', '2.0', ' Cup 2 '])
+        strict_1.default.equal((0, service_3.lineOf)(v), '2', String(v));
+    strict_1.default.equal((0, service_3.lineOf)('Cup11'), '11');
+    for (const v of [null, '', 'Cup12', '0', 'Line A', 'M11', 'CW3'])
+        strict_1.default.equal((0, service_3.lineOf)(v), null, String(v));
+    for (const v of Object.values(service_3.OLD_CUP))
+        strict_1.default.ok(service_3.LINES.includes(v));
+});
+(0, node_test_1.test)('customer view adds up every line; line view keeps only that line (rows without a line are counted in noLine)', () => {
+    const g = [
+        { day: '2026-06-01', line: '2', pd: 1000, lnw: 5, ovf: 1, n: 2 },
+        { day: '2026-06-01', line: 'Cup3', pd: 500, lnw: 3, ovf: 0, n: 1 },
+        { day: '2026-06-01', line: null, pd: 200, lnw: 1, ovf: 1, n: 1 },
+        { day: '2026-06-02', line: 'cup 2', pd: 100, lnw: 1, ovf: 1, n: 1 },
+    ];
+    const rows = (x) => x.days.map(({ day, pd, lnw, ovf }) => ({ day, pd, lnw, ovf }));
+    strict_1.default.deepEqual(rows((0, service_3.sumByDay)(g, null)), [{ day: '2026-06-01', pd: 1700, lnw: 9, ovf: 2 }, { day: '2026-06-02', pd: 100, lnw: 1, ovf: 1 }]);
+    strict_1.default.deepEqual(rows((0, service_3.sumByDay)(g, '2')), [{ day: '2026-06-01', pd: 1000, lnw: 5, ovf: 1 }, { day: '2026-06-02', pd: 100, lnw: 1, ovf: 1 }]);
+    strict_1.default.deepEqual(rows((0, service_3.sumByDay)(g, '3')), [{ day: '2026-06-01', pd: 500, lnw: 3, ovf: 0 }]);
+    strict_1.default.equal((0, service_3.sumByDay)(g, '2').noLine, 1);
+});
+(0, node_test_1.test)('scale database over a long period (netweight module, kept for later): pieces of at most 61 days, WO quantity counted once', () => {
+    const p = (0, service_1.splitPeriod)('2026-01-01', '2026-12-31');
+    strict_1.default.equal(p[0][0], '2026-01-01');
+    strict_1.default.equal(p[p.length - 1][1], '2026-12-31');
+    for (let i = 1; i < p.length; i++)
+        strict_1.default.equal(Date.parse(p[i][0]) - Date.parse(p[i - 1][1]), 86_400_000);
+    const g = [
+        { d: '2026-02-28', pwo: 1, xwo: 7, readings: 100, lnw: 2, ovf: 1, qty: 5000 },
+        { d: '2026-03-01', pwo: 1, xwo: 7, readings: 50, lnw: 1, ovf: 0, qty: 5000 },
+        { d: '2026-03-01', pwo: 2, xwo: 8, readings: 20, lnw: 0, ovf: 1, qty: 800 },
+    ];
+    strict_1.default.deepEqual((0, service_1.mergeDefectGroups)(g), [{ day: '2026-02-28', pd: 5000, lnw: 2, ovf: 1, readings: 100 }, { day: '2026-03-01', pd: 800, lnw: 1, ovf: 1, readings: 70 }]);
+});
+(0, node_test_1.test)('dates the typed rows cover (to point at them when the chosen period is empty): all lines, or only the chosen line', () => {
+    const sp = [
+        { line: '2', first: '2026-09-16', last: '2026-09-18', n: 8, future: 0 },
+        { line: 'Cup3', first: '2026-09-18', last: '2027-09-18', n: 3, future: 1 },
+        { line: null, first: '2026-08-01', last: '2026-08-01', n: 1, future: 0 },
+    ];
+    strict_1.default.deepEqual((0, service_3.spanOf)(sp, null), { first: '2026-08-01', last: '2027-09-18', rows: 12, future: 1 });
+    strict_1.default.deepEqual((0, service_3.spanOf)(sp, '2'), { first: '2026-09-16', last: '2026-09-18', rows: 8, future: 0 });
+    strict_1.default.equal((0, service_3.spanOf)(sp, '5'), null);
+});
+//# sourceMappingURL=defectRate.test.js.map
