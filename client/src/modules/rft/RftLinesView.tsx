@@ -26,7 +26,7 @@ function TrendChart({ series, baseline, height = 300, name = '%RFT' }: { series:
   const min = vals.length ? Math.max(0, Math.floor(Math.min(...vals, ...refs) - 1)) : 90;
   // the % of each period is written in a row under the x-axis, not on the line
   const dense = data.length > 12;
-  const rows: BaseRow[] = [{ name, color: '#1e3a8a', values: data.map((d) => (d.v === null ? '' : dense ? d.v.toFixed(1) : `${d.v.toFixed(2)}%`)) }];
+  const rows: BaseRow[] = [{ name, color: '#1769E0', values: data.map((d) => (d.v === null ? '' : dense ? d.v.toFixed(1) : `${d.v.toFixed(2)}%`)) }];
   return (
     <div className="overflow-x-auto"><div style={{ minWidth: AXIS_W + PLOT_R + data.length * colMinOf(dense) }}>
     <div style={{ height }} className="w-full">
@@ -38,7 +38,7 @@ function TrendChart({ series, baseline, height = 300, name = '%RFT' }: { series:
           <Tooltip formatter={(v: number, k: string) => (k === name ? (v == null ? '–' : v.toFixed(2) + '%') : num(v))} />
           <Legend />
           {typeof baseline === 'number' && <ReferenceLine y={baseline * 100} stroke="#EA580C" strokeDasharray="6 4" strokeWidth={2} label={{ value: `Baseline ${(baseline * 100).toFixed(2)}%`, fontSize: 11, fill: '#EA580C', position: 'insideBottomRight', style: { paintOrder: 'stroke', stroke: '#fff', strokeWidth: 3, strokeLinejoin: 'round' } }} />}
-          <Line name={name} dataKey="v" stroke="#1e3a8a" strokeWidth={2} dot={{ r: 4, fill: '#1e3a8a' }} connectNulls />
+          <Line name={name} dataKey="v" stroke="#1e3a8a" strokeWidth={2} dot={{ r: 4, fill: '#1769E0' }} connectNulls />
         </ComposedChart>
       </ResponsiveContainer>
     </div>

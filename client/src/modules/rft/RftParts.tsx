@@ -132,7 +132,7 @@ export function ProblemsTable({ day }: { day?: string | null }) {
 }
 
 // ------------------------------------------------------------------------------------------------ NRFT by shift
-const SHIFT_COLOR: Record<string, string> = { DS: '#F59E0B', NS: '#4F46E5', 'ไม่ระบุ': '#94A3B8' };
+const SHIFT_COLOR: Record<string, string> = { DS: '#F28C28', NS: '#1769E0', 'ไม่ระบุ': '#94A3B8' };
 const SHIFT_NAME: Record<string, string> = { DS: 'กะเช้า (DS)', NS: 'กะดึก (NS)', 'ไม่ระบุ': 'ไม่ระบุกะ' };
 
 /** which shift causes the most NRFT in the period (a pie + a card) */
@@ -291,7 +291,7 @@ export function UnmappedRowsPanel({ year, source, total }: { year: number; sourc
 }
 
 // ------------------------------------------------------------------------------------------------ NRFT by container type
-const PKG_COLOR: Record<string, string> = { Can: '#1D4ED8', Cup: '#F97316', Pouch: '#0EA5E9', Spout: '#F59E0B', Sachet: '#64748B' };
+const PKG_COLOR: Record<string, string> = { Can: '#1769E0', Cup: '#F97316', Pouch: '#0EA5E9', Spout: '#F59E0B', Sachet: '#64748B' };
 
 /** which container type causes the most NRFT in the period (a pie + a card) */
 export function PkgSplit({ rep, period }: { rep: RftReport; period: string }) {
@@ -315,9 +315,9 @@ export function PkgSplit({ rep, period }: { rep: RftReport; period: string }) {
           <div className="space-y-2">
             {top && (
               <div className="rounded-xl border border-sky-200 bg-sky-50 p-3">
-                <div className="text-xs text-sky-800">PKG ที่มี NRFT มากที่สุด</div>
+                <div className="text-xs text-[#0B3A8C]">PKG ที่มี NRFT มากที่สุด</div>
                 <div className="text-xl font-semibold text-sky-900">{top.pkg} <span className="text-base font-medium">{((top.nrft / total) * 100).toFixed(1)}%</span></div>
-                <div className="text-xs text-sky-800">{num(top.nrft)} จาก {num(total)}</div>
+                <div className="text-xs text-[#0B3A8C]">{num(top.nrft)} จาก {num(total)}</div>
               </div>
             )}
             <ul className="space-y-1 text-sm">
@@ -355,7 +355,7 @@ function ParetoBars({ rows, total, sel, onPick, height }: { rows: Pareto[]; tota
           <YAxis yAxisId="c" orientation="right" domain={[0, 100]} unit="%" tick={{ fontSize: 11 }} />
           <Tooltip formatter={(v: number, k: string) => (k === 'จำนวน NRFT' ? v.toLocaleString() : v + '%')} />
           <Bar yAxisId="q" name="จำนวน NRFT" dataKey="qty" radius={[4, 4, 0, 0]} cursor="pointer" onClick={(d: { problem?: string }) => d?.problem && onPick(d.problem)}>
-            {data.map((d) => <Cell key={d.problem} fill={d.problem === sel ? '#EA580C' : '#1D4ED8'} />)}
+            {data.map((d) => <Cell key={d.problem} fill={d.problem === sel ? '#EA580C' : '#1769E0'} />)}
             <LabelList dataKey="share" position="top" formatter={(v: number) => `${v}%`} style={{ fontSize: 11, fontWeight: 600, fill: '#334155' }} />
           </Bar>
           <Line yAxisId="c" name="สะสม %" dataKey="cum" stroke="#F97316" strokeWidth={2} dot={{ r: 3 }} />

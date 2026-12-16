@@ -44,7 +44,7 @@ export function Th<K extends string>({ k, s, children, right, className }: { k: 
     </th>
   );
 }
-export const head = 'bg-[#0f7a8c] text-left text-xs text-white';
+export const head = 'bg-[#1769E0] text-left text-xs text-white';
 
 /** the switch that goes next to a sortable table */
 export function MultiSortToggle({ s: st }: { s: { multi: boolean; setMulti: (v: boolean) => void } }) {
