@@ -88,13 +88,19 @@ function trend(pptx: any, slide: any, s: TrendSlide) {
     stat(pptx, slide, 4.3, 'Target', k.target === null ? '–' : fmtPct(k.target * 100), T.orange);
     stat(pptx, slide, 8.1, 'vs Target', gap === null ? '–' : `${gap >= 0 ? '+' : ''}${gap.toFixed(2)} pt`, gap === null || gap >= 0 ? '15803D' : 'B91C1C');
   }
-  const box = { x: 0.5, y: 2.7, w: 12.33, h: 4.25 };
+  const box = { x: 0.5, y: 2.7, w: 12.33, h: 3.55 };
   const { min, max } = axisRange(s.values, s.target);
   if (!s.values.some((v) => v !== null)) { slide.addText('ยังไม่มีข้อมูลในช่วงนี้', { ...box, align: 'center', valign: 'middle', fontSize: 18, color: T.muted, fontFace: SANS }); return; }
   const common = { ...box, catAxisLabelFontFace: SANS, catAxisLabelFontSize: 12, catAxisLabelColor: T.slate, valAxisLabelFontSize: 11, valAxisLabelColor: T.muted, valAxisLabelFontFace: SANS, valAxisMinVal: min, valAxisMaxVal: max, valAxisLabelFormatCode: '0"%"', valGridLine: { color: T.hair, style: 'solid', size: 0.5 }, catGridLine: { style: 'none' }, catAxisLineShow: true, valAxisLineShow: false, showLegend: true, legendPos: 'b', legendFontSize: 11, legendFontFace: SANS, legendColor: T.slate };
   const series = [{ name: s.legend, labels: s.labels, values: s.values.map((v) => v ?? (null as unknown as number)) }];
   const target = s.target === null ? null : { name: `${s.targetLegend} ${(s.target * 100).toFixed(1)}%`, labels: s.labels, values: s.labels.map(() => +(s.target! * 100).toFixed(2)) };
-  const dl = { showValue: true, dataLabelFormatCode: '0.00"%"', dataLabelPosition: 't', dataLabelFontSize: 10.5, dataLabelFontBold: false, dataLabelColor: T.navy, dataLabelFontFace: SANS };
+  const dl = { showValue: false };
+  // the % of each period as a row of numbers under the chart (nothing is written on the line)
+  const cellO = (o: Record<string, unknown> = {}) => ({ fontFace: SANS, fontSize: 10, align: 'center', valign: 'middle', color: T.navy, border: [{ type: 'none' }, { type: 'none' }, { type: 'none' }, { type: 'none' }], ...o });
+  slide.addTable([
+    s.labels.map((l) => ({ text: l, options: cellO({ bold: true, color: T.slate, fontSize: 9.5, border: [{ type: 'solid', color: T.hair, pt: 0.75 }, { type: 'none' }, { type: 'none' }, { type: 'none' }] }) })),
+    s.values.map((v) => ({ text: v === null ? '–' : `${v.toFixed(2)}%`, options: cellO({ bold: true }) })),
+  ], { x: 0.5, y: 6.3, w: 12.33, rowH: 0.3, colW: Array(s.labels.length).fill(12.33 / s.labels.length) });
   const line = { chartColors: [T.navy], lineSize: 2.5, lineDataSymbol: 'circle', lineDataSymbolSize: 8 };
   if (target) {
     slide.addChart([

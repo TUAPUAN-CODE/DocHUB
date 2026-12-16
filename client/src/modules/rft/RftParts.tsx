@@ -330,7 +330,7 @@ function ParetoBars({ rows, total, sel, onPick, height }: { rows: Pareto[]; tota
 }
 
 /** the IR rows behind one problem */
-function ProblemRows({ source, problem, period, plant, pkg }: { source: 'pd' | 'load'; problem: string; period: ParetoPeriod; plant?: string; pkg?: string }) {
+function ProblemRows({ source, problem, period, plant, pkg }: { source: 'pd' | 'label' | 'load'; problem: string; period: ParetoPeriod; plant?: string; pkg?: string }) {
   const [rows, setRows] = useState<DetailRow[] | null>(null);
   const s = useSort<'date' | 'source' | 'irNo' | 'line' | 'plant' | 'pkg' | 'shift' | 'area' | 'qty'>('qty', -1);
   useEffect(() => {
@@ -357,7 +357,7 @@ function ProblemRows({ source, problem, period, plant, pkg }: { source: 'pd' | '
 }
 
 /** problems of a source with the share of each (%): the list, and a button that opens the full-page Pareto chart with the IR rows of the bar you click */
-export function ParetoPanel({ title, rows, source, period, plant, pkg, limit = 12, periodLabel }: { title: string; rows: Pareto[]; source: 'pd' | 'load'; period: ParetoPeriod; plant?: string; pkg?: string; limit?: number; periodLabel: string }) {
+export function ParetoPanel({ title, rows, source, period, plant, pkg, limit = 12, periodLabel }: { title: string; rows: Pareto[]; source: 'pd' | 'label' | 'load'; period: ParetoPeriod; plant?: string; pkg?: string; limit?: number; periodLabel: string }) {
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
   const sorted = useMemo(() => [...rows].sort((a, b) => b.qty - a.qty), [rows]);

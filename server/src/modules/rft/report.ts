@@ -72,6 +72,7 @@ export interface Report {
   kpi: Record<string, ReturnType<typeof computeRft>>;
   problemsPd: Record<string, Pareto[]>;
   problemsWh: Record<string, Pareto[]>;
+  problemsLabel: Record<string, Pareto[]>;
   /** NRFT of the period (PD + ปิดฉลาก) by shift per scope: DS, NS, ไม่ระบุ */
   nrftByShift: Record<string, ShiftNrft[]>;
   /** rows that could not be counted in the by-plant / by-type views (no plant / container type) */
@@ -90,7 +91,7 @@ export function buildReport(inp: Inputs, lines: LineRegistry, o: { source: ProdS
     : o.month ? { from: `${o.year}-${mm}-01`, to: `${o.year}-${mm}-31` } : { from: yFrom, to: yTo };
   // the daily series always covers the whole month; a chosen day only narrows the numbers of the period (KPI, problems, shifts)
   const monthRange = o.month ? { from: `${o.year}-${mm}-01`, to: `${o.year}-${mm}-31` } : per;
-  const rep: Report = { source: o.source, year: o.year, month: o.month, day: o.month ? o.day ?? null : null, targets: inp.targets, scopes: SCOPES, monthly: {}, daily: {}, kpi: {}, problemsPd: {}, problemsWh: {}, nrftByShift: {}, uncounted: { pd: 0, label: 0, load: 0, production: 0 }, uncountedItems: [], productionRows: prod.length };
+  const rep: Report = { source: o.source, year: o.year, month: o.month, day: o.month ? o.day ?? null : null, targets: inp.targets, scopes: SCOPES, monthly: {}, daily: {}, kpi: {}, problemsPd: {}, problemsWh: {}, problemsLabel: {}, nrftByShift: {}, uncounted: { pd: 0, label: 0, load: 0, production: 0 }, uncountedItems: [], productionRows: prod.length };
   const slim = (p: ReturnType<typeof rftSeries>[number]): Point => ({ bucket: p.bucket, production: p.production, nrftPd: p.nrftPd, nrftLabel: p.nrftLabel, nrftTotal: p.nrftTotal, nrftWh: p.nrftWh, rftPct: p.rftPct, rftPdPct: p.rftPdPct, rftWhPct: p.rftWhPct, nrftPct: p.nrftPct });
   for (const sc of SCOPES) {
     const slice: Slice = { plant: sc.plant, pkg: sc.pkg };
@@ -101,6 +102,7 @@ export function buildReport(inp: Inputs, lines: LineRegistry, o: { source: ProdS
     const mine = (r: { plant: string | null; pkg: string | null }) => (!sc.plant || r.plant === sc.plant) && (!sc.pkg || r.pkg === sc.pkg);
     rep.problemsPd[sc.key] = pareto(e.pd.filter((r) => r.nrft === 'Y' && inPer(r.prodDate) && mine(r)).map((r) => ({ problem: r.problem, qty: r.nrftQty })));
     rep.problemsWh[sc.key] = pareto(e.load.filter((r) => r.nrft === 'Y' && inPer(r.reportDate) && mine(r)).map((r) => ({ problem: r.problem, qty: r.rework })));
+    rep.problemsLabel[sc.key] = pareto(e.label.filter((r) => r.nrft === 'Y' && inPer(r.reportDate) && mine(r)).map((r) => ({ problem: r.problem, qty: r.rework })));
     const by = new Map<ShiftNrft['shift'], ShiftNrft>((['DS', 'NS', 'ไม่ระบุ'] as const).map((k) => [k, { shift: k, nrftPd: 0, nrftLabel: 0, nrftTotal: 0 }]));
     for (const r of e.pd) if (r.nrft === 'Y' && inPer(r.prodDate) && mine(r)) { const x = by.get(shiftOf(r.prodShift))!; x.nrftPd += r.nrftQty ?? 0; x.nrftTotal += r.nrftQty ?? 0; }
     for (const r of e.label) if (r.nrft === 'Y' && inPer(r.reportDate) && mine(r)) { const x = by.get(shiftOf(r.reportShift))!; x.nrftLabel += r.rework ?? 0; x.nrftTotal += r.rework ?? 0; }

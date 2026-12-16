@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bar, CartesianGrid, ComposedChart, LabelList, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AlertTriangle, RefreshCw, Save } from 'lucide-react';
 import { apiError } from '@/api/client';
 import { Button } from '@/components/ui/Button';
@@ -7,6 +7,7 @@ import { Select, TextInput } from '@/components/ui/Inputs';
 import { cn } from '@/lib/cn';
 import { toast } from '@/store/ui';
 import { Baselines, By, LineQuery, LineResult, LineSeries, lineApi, LinesReport } from './api';
+import { BaseRow, BaseTick } from './RateChart';
 import { bucketLabel, Card, mergeYears, num, pct, periodText, View, yearsOf } from './ui';
 import { useSort } from './sortUtil';
 import { SummaryRftTables } from './SummaryTables';
@@ -19,24 +20,28 @@ import { SummaryRftTables } from './SummaryTables';
 const NO_LINE = '(ไม่ระบุไลน์)';
 /** the trend chart of the slides: %RFT with value labels, the target (red) and the baseline (orange, dashed) */
 function TrendChart({ series, target, baseline, height = 300, name = '%RFT (PD+PD to WH)' }: { series: LineSeries[]; target?: number; baseline?: number | null; height?: number; name?: string }) {
+  const [vw, setVw] = useState(() => (typeof window === 'undefined' ? 1024 : window.innerWidth));
+  useEffect(() => { const f = () => setVw(window.innerWidth); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
   const data = series.map((p) => ({ bucket: bucketLabel(p.bucket), v: p.production > 0 && p.rftPct !== null ? +(p.rftPct * 100).toFixed(2) : null, prod: p.production, nrft: p.nrftTotal }));
   const vals = data.map((d) => d.v).filter((x): x is number => x !== null);
   const refs = [target, baseline].filter((x): x is number => typeof x === 'number').map((x) => x * 100);
   const min = vals.length ? Math.max(0, Math.floor(Math.min(...vals, ...refs) - 1)) : 90;
+  // the % of each period is written in a row under the x-axis, not on the line
+  const dense = data.length > 12;
+  const vertical = dense || data.length * 48 > vw - 120;
+  const rows: BaseRow[] = [{ name, color: '#1e3a8a', values: data.map((d) => (d.v === null ? '' : dense ? d.v.toFixed(1) : `${d.v.toFixed(2)}%`)) }];
   return (
     <div style={{ height }} className="w-full">
       <ResponsiveContainer>
         <ComposedChart data={data} margin={{ top: 24, right: 16, bottom: 0, left: -8 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} />
-          <XAxis dataKey="bucket" tick={{ fontSize: 12 }} interval="preserveStartEnd" />
+          <XAxis dataKey="bucket" interval={0} tickLine={false} height={vertical ? 62 : 52} tick={(p: object) => <BaseTick {...(p as object)} rows={rows} vertical={vertical} dense={dense} step={Math.max(1, Math.ceil((data.length * 15) / Math.max(1, vw - 120)))} />} />
           <YAxis domain={[min, 100]} tick={{ fontSize: 12 }} unit="%" />
           <Tooltip formatter={(v: number, k: string) => (k === name ? (v == null ? '–' : v.toFixed(2) + '%') : num(v))} />
           <Legend />
           {typeof target === 'number' && <ReferenceLine y={target * 100} stroke="#E11D48" strokeWidth={2} label={{ value: `เป้า ${(target * 100).toFixed(2)}%`, fontSize: 11, fill: '#E11D48', position: 'insideTopRight' }} />}
           {typeof baseline === 'number' && <ReferenceLine y={baseline * 100} stroke="#EA580C" strokeDasharray="6 4" strokeWidth={2} label={{ value: `Baseline ${(baseline * 100).toFixed(2)}%`, fontSize: 11, fill: '#EA580C', position: 'insideBottomRight' }} />}
-          <Line name={name} dataKey="v" stroke="#1e3a8a" strokeWidth={2} dot={{ r: 4, fill: '#1e3a8a' }} connectNulls>
-            <LabelList dataKey="v" position="top" offset={10} formatter={(v: number) => (v == null ? '' : v.toFixed(2) + '%')} style={{ fontSize: 11, fontWeight: 600, fill: '#0f7a8c' }} />
-          </Line>
+          <Line name={name} dataKey="v" stroke="#1e3a8a" strokeWidth={2} dot={{ r: 4, fill: '#1e3a8a' }} connectNulls />
         </ComposedChart>
       </ResponsiveContainer>
     </div>

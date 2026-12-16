@@ -12,7 +12,7 @@ const fmt = (v: number | null) => (v === null ? '–' : `${v.toFixed(2)}%`);
 /** the trend as an SVG (pdfmake draws it as vector): three figures, hairline grid, navy line with value labels, dashed orange target */
 export function trendSvg(s: TrendSlide, w: number, h: number): string {
   const CH = s.kpi ? 58 : 0;                          // height of the figures row
-  const L = 46, R = 14, T = CH + 26, B = 44;
+  const L = 46, R = 14, T = CH + 26, B = 62;
   const pw = w - L - R, ph = h - T - B;
   const { min, max } = axisRange(s.values, s.target);
   const y = (v: number) => T + ph - ((v - min) / (max - min)) * ph;
@@ -24,11 +24,8 @@ export function trendSvg(s: TrendSlide, w: number, h: number): string {
   const have = s.values.map((v, i) => (v === null ? null : { v, px: x(i), py: y(v) })).filter((p): p is { v: number; px: number; py: number } => p !== null);
   const path = have.length > 1 ? `<polyline fill="none" stroke="${NAVY}" stroke-width="2.2" stroke-linejoin="round" points="${have.map((p) => `${p.px},${p.py}`).join(' ')}"/>` : '';
   const dots = have.map((p) => `<circle cx="${p.px}" cy="${p.py}" r="4" fill="#fff" stroke="${NAVY}" stroke-width="2"/>`);
-  const labels = have.map((p, k) => {
-    const prev = have[k - 1]?.v ?? p.v, next = have[k + 1]?.v ?? p.v;
-    const ly = p.v >= (prev + next) / 2 ? p.py - 11 : p.py + 19;
-    return `<text x="${p.px}" y="${ly}" font-size="9.5" text-anchor="middle" fill="${NAVY}" font-family="Sarabun">${p.v.toFixed(2)}%</text>`;
-  });
+  // the % of each period in a row under the month names (none on the line itself)
+  const labels = s.values.map((v, i) => (v === null ? '' : `<text x="${x(i)}" y="${T + ph + 36}" font-size="9.5" font-weight="bold" text-anchor="middle" fill="${NAVY}" font-family="Sarabun">${v.toFixed(2)}%</text>`));
   const target = s.target === null ? '' : `<line x1="${L}" y1="${y(s.target * 100)}" x2="${w - R}" y2="${y(s.target * 100)}" stroke="${ORANGE}" stroke-width="1.6" stroke-dasharray="6 4"/>`;
   const ly = h - 6;
   const legend = `<circle cx="${L + 5}" cy="${ly - 4}" r="3.5" fill="#fff" stroke="${NAVY}" stroke-width="1.8"/><text x="${L + 14}" y="${ly}" font-size="9.5" fill="${SLATE}" font-family="Sarabun">${esc(s.legend)}</text>` +

@@ -8,7 +8,7 @@ import { Select } from '@/components/ui/Inputs';
 import { PageHeader } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
 import { Kpi, Point, ProdSource, reportApi, RftReport, RftSources } from './api';
-import { DEFAULT_TARGET, RateChart, RateField } from './RateChart';
+import { DEFAULT_TARGET, RateChart, RateField, RefLine } from './RateChart';
 import { exportXlsx, ParetoPanel, ParetoPeriod, PkgCompare, PkgSplit, ProblemsTable, ShiftSplit, UncountedPanel, XlsxButton } from './RftParts';
 import { WarehouseTables } from './SummaryTables';
 import { ExportDialog } from './ExportDialog';
@@ -18,7 +18,7 @@ import { bucketHead, bucketLabel, Card, Kpi as KpiTile, MONTHS, MONTHS_FULL, num
 const fmtPct = (v: number | null | undefined) => pct(v);
 const fmtNum = num;
 
-type PageDef = { key: string; title: string; kind: 'pkg' | 'plants' | 'wh' | 'whRate' | 'all' | 'lines'; scope?: string };
+type PageDef = { key: string; title: string; kind: 'pkg' | 'plants' | 'wh' | 'whLabel' | 'whRate' | 'all' | 'lines'; scope?: string };
 const PAGES: PageDef[] = [
   { key: 'all', title: '%RFT ITC-SK', kind: 'all' },
   { key: 'lines', title: 'รายไลน์ · Summary', kind: 'lines' },
@@ -28,7 +28,8 @@ const PAGES: PageDef[] = [
   { key: 'pouch', title: 'Pouch', kind: 'pkg', scope: 'Pouch' },
   { key: 'spout', title: 'Spout', kind: 'pkg', scope: 'Spout' },
   { key: 'sachet', title: 'Sachet', kind: 'pkg', scope: 'Sachet' },
-  { key: 'wh', title: 'WH', kind: 'wh' },
+  { key: 'whLoad', title: 'WH Load', kind: 'wh' },
+  { key: 'whLabel', title: 'ปิดฉลาก', kind: 'whLabel' },
   { key: 'whRate', title: '%RFT WH', kind: 'whRate' },
 ];
 const pageTitle = (p: PageDef) => (p.kind === 'pkg' ? `%RFT-${p.title}` : p.title);
@@ -135,21 +136,37 @@ function PageBody({ page, rep, view, series, large, metric, day, whenDay }: { pa
       </div>
     );
   }
-  if (page.kind === 'wh') {
-    const pts = m('all').filter((p) => p.nrftWh > 0 || p.production > 0);
-    const max = Math.max(1, ...pts.map((p) => p.nrftWh));
+  if (page.kind === 'wh' || page.kind === 'whLabel') {
+    const isLoad = page.kind === 'wh';
+    const f = (p: Point) => (isLoad ? p.nrftWh : p.nrftLabel);
+    const pts = m('all').filter((p) => f(p) > 0 || p.production > 0);
+    const max = Math.max(1, ...pts.map(f));
+    const x = kpi('all');
+    const unit = isLoad ? 'Rework Load' : 'NRFT ปิดฉลาก';
     return (
       <div className="space-y-4">
-        {cards('all')}
+        {isLoad ? cards('all') : (
+          <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+            <KpiTile title={`%RFT ปิดฉลาก · ${period}`} value={fmtPct(x && x.production > 0 ? 1 - x.nrftLabel / x.production : null)} rate={x && x.production > 0 ? 1 - x.nrftLabel / x.production : null} vs={target} big={large} />
+            <KpiTile title="ยอดผลิต" value={fmtNum(x?.production)} big={large} />
+            <KpiTile title="NRFT ปิดฉลาก" value={fmtNum(x?.nrftLabel)} big={large} />
+            <KpiTile title="สัดส่วนต่อ NRFT ทั้งหมด" value={x && x.nrftTotal > 0 ? fmtPct(x.nrftLabel / x.nrftTotal) : '–'} sub={`NRFT PD ${fmtNum(x?.nrftPd)}`} big={large} />
+          </div>
+        )}
+        {!isLoad && (
+          <Card title={`%RFT ปิดฉลาก ${each}`} sub="= 1 − NRFT ปิดฉลาก / ยอดผลิต · ตัวเลข % อยู่แถวใต้แกนเดือน/วัน">
+            <RateChart height={h} labels="first" kind="line" series={[{ name: 'ปิดฉลาก', points: m('all'), field: 'rftLabelPct' }]} />
+          </Card>
+        )}
         <div className="grid gap-4 md:grid-cols-2">
-          <ParetoPanel title={`ปัญหาที่ WH (Load) · ${period}`} rows={rep.problemsWh.all ?? []} source="load" period={per} periodLabel={period} limit={12} />
-          <Card title={`Rework Load ${each} (ชิ้น)`}>
+          <ParetoPanel title={isLoad ? `ปัญหาที่ WH (Load) · ${period}` : `ปัญหาปิดฉลาก · ${period}`} rows={(isLoad ? rep.problemsWh.all : rep.problemsLabel?.all) ?? []} source={isLoad ? 'load' : 'label'} period={per} periodLabel={period} limit={12} />
+          <Card title={`${unit} ${each} (ชิ้น)`}>
             {!pts.length ? <div className="text-sm text-muted">ไม่มีข้อมูลในช่วงนี้</div> : (
               <ul className="space-y-1.5 text-sm">{pts.map((p) => (
                 <li key={p.bucket} className="grid grid-cols-[3.5rem_1fr_5rem] items-center gap-2">
                   <span className="text-muted">{label(p.bucket)}</span>
-                  <div className="h-2 rounded-full bg-ink/5"><div className="h-2 rounded-full bg-sky-500" style={{ width: `${(p.nrftWh / max) * 100}%` }} /></div>
-                  <span className="text-right tabular-nums">{fmtNum(p.nrftWh)}</span>
+                  <div className="h-2 rounded-full bg-ink/5"><div className={cn('h-2 rounded-full', isLoad ? 'bg-sky-500' : 'bg-violet-500')} style={{ width: `${(f(p) / max) * 100}%` }} /></div>
+                  <span className="text-right tabular-nums">{fmtNum(f(p))}</span>
                 </li>
               ))}</ul>
             )}
@@ -159,11 +176,15 @@ function PageBody({ page, rep, view, series, large, metric, day, whenDay }: { pa
     );
   }
   if (page.kind === 'whRate') {
+    const shownPts = m('all').filter((p) => p.production > 0);
+    const prodSum = shownPts.reduce((t, p) => t + p.production, 0);
+    const avg = prodSum > 0 ? 1 - shownPts.reduce((t, p) => t + p.nrftWh, 0) / prodSum : null;
+    const whRefs: RefLine[] = [{ value: target, label: `เป้า ${(target * 100).toFixed(1)}%`, color: '#DC2626' }, ...(avg === null ? [] : [{ value: avg, label: `เฉลี่ย ${(avg * 100).toFixed(2)}%`, color: '#EA580C' }])];
     return (
       <div className="space-y-4">
         {cards('all')}
-        <Card title={`%RFT WH ${each}`} sub="= 1 − Rework Load / ยอดผลิต · ตัวเลขบนกราฟ = %RFT WH ของ ITC-SK แต่ละช่วง">
-          <RateChart height={h} target={target} labels="first" series={[{ name: 'ITC-SK', points: m('all'), field: 'rftWhPct' }, { name: 'PF1', points: m('PF1'), field: 'rftWhPct' }, { name: 'PF2', points: m('PF2'), field: 'rftWhPct' }]} />
+        <Card title={`%RFT WH ${each}`} sub="= 1 − Rework Load / ยอดผลิต · เส้นแดง = เป้าหมายปี · เส้นส้ม = ค่าเฉลี่ยของช่วงที่แสดง · ตัวเลข % อยู่แถวใต้แกน">
+          <RateChart height={h} labels="first" kind="line" target={whRefs} series={[{ name: '%RFT WH', points: m('all'), field: 'rftWhPct' }]} />
         </Card>
         {!large && <WarehouseTables view={view} year={rep.year} month={view === 'd' ? rep.month : null} day={view === 'd' ? day : null} />}
       </div>

@@ -44,7 +44,7 @@ export interface UncountedItem { source: 'ยอดผลิต' | 'IR PD' | 'IR
 export interface RftReport {
   source: ProdSource; year: number; month: number | null; day?: number | null; targets: Record<string, number>;
   monthly: Record<string, Point[]>; daily: Record<string, Point[]>; kpi: Record<string, Kpi>;
-  problemsPd: Record<string, Pareto[]>; problemsWh: Record<string, Pareto[]>;
+  problemsPd: Record<string, Pareto[]>; problemsWh: Record<string, Pareto[]>; problemsLabel: Record<string, Pareto[]>;
   uncounted: { pd: number; label: number; load: number; production: number }; productionRows: number;
   /** NRFT of the period (PD + ปิดฉลาก) by shift, per scope */
   nrftByShift?: Record<string, ShiftNrft[]>;
