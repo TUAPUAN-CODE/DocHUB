@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Segmented, TextInput } from '@/components/ui/Inputs';
 import { PageHeader } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
+import { useAuth } from '@/store/auth';
 import { toast } from '@/store/ui';
 
 interface Day { day: string; pd: number; lnw: number; ovf: number }
@@ -27,6 +28,18 @@ const ppm = (n: number | null) => (n === null ? '–' : n.toLocaleString(undefin
 const startDefault = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return iso(d); };
 
 /**
+ * What this user last looked at (customer or line + period), kept in memory only: going to another page of DocHUB and back keeps it,
+ * reloading the web (F5) or opening it again starts from the defaults (owner's request 2026-12-16). Kept per user, so another sign-in
+ * in the same tab does not get it.
+ */
+interface Saved { customer?: string; line?: string; from?: string; to?: string }
+const memory = new Map<string, Saved>();
+const savedKey = () => useAuth.getState().user?.id ?? 'anon';
+const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const loadSaved = (): Saved => memory.get(savedKey()) ?? {};
+const save = (v: Saved) => { memory.set(savedKey(), v); };
+
+/**
  * Defect Rate (LNW, OVF): line chart + table, with the Base Line 0.2% on the chart. Data typed by QC, one file per customer
  * ("Defect Rate (LNW, OVF) <customer>"), each row with its production line in the column Line. Two separate views:
  *  - pick a customer → line "-": every line of that customer;
@@ -45,8 +58,9 @@ function spanPeriod(sp: Span): [string, string] {
 export default function DefectRatePage() {
   const [sp, setSp] = useSearchParams();
   const [opts, setOpts] = useState<Options | null>(null);
-  const [from, setFrom] = useState(startDefault());
-  const [to, setTo] = useState(iso(new Date()));
+  const [saved] = useState(loadSaved);
+  const [from, setFrom] = useState(isDate(saved.from) ? saved.from : startDefault());
+  const [to, setTo] = useState(isDate(saved.to) ? saved.to : iso(new Date()));
   const [res, setRes] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -56,6 +70,15 @@ export default function DefectRatePage() {
   }, []);
 
   // ?customer=soup or ?line=2 (an old link ?cup=2 | 3 | 3wh | 9 | 10 | 11 opens that line); nothing → the first customer
+  // opened without a choice in the address (from the app list or the left bar): bring back what this user looked at last
+  // (or the first customer), and put it in the address so that it is what gets kept
+  useEffect(() => {
+    if (!opts || sp.get('customer') || sp.get('line') || sp.get('cup')) return;
+    const n = new URLSearchParams();
+    if (saved.line) n.set('line', saved.line); else n.set('customer', saved.customer ?? opts.customers[0]?.key ?? '');
+    setSp(n, { replace: true });
+  }, [opts]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const pCust = sp.get('customer'), pLine = sp.get('line') ?? (sp.get('cup') ? opts?.oldCup[sp.get('cup')!] : null);
   const line = opts?.lines.find((l) => l.line === pLine) ?? null;
   const customer = opts?.customers.find((c) => c.key === pCust) ?? (line || !opts ? null : opts.customers[0]);
@@ -65,6 +88,12 @@ export default function DefectRatePage() {
     if (v !== '-') n.set(k, v);
     return n;
   }, { replace: true });
+
+  useEffect(() => {
+    // only a choice that is in the address: while leaving the page the address is already the next page's, which must not be kept
+    if (!opts || (!customer && !line) || !(sp.get('customer') || sp.get('line') || sp.get('cup'))) return;
+    save({ customer: customer?.key, line: line?.line, from, to });
+  }, [opts, customer?.key, line?.line, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = useCallback(async () => {
     if (!customer && !line) return;
