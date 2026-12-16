@@ -30,28 +30,36 @@ const startDefault = () => { const d = new Date(); d.setDate(1); d.setMonth(d.ge
 /**
  * What this user last looked at (customer or line + period): going to another page of DocHUB and back keeps it; reloading the web (F5) or
  * opening it again starts from the defaults (owner's request 2026-12-16).
- * Kept in sessionStorage (this tab only), not in memory: after an update of DocHUB the app reloads itself once to get the new build
- * (lib/staleBuild.ts) — that reload must keep the choice; any other page load (F5, a new visit) drops it. Per user.
+ * The page is often shown inside a frame of the Application / Workspace page, which loads it again each time that page is opened, so a
+ * load of this page says nothing: what counts is the load of the whole web (the top window). The choice is kept in sessionStorage (this tab)
+ * with the time the top window was loaded; a later load of the top window (F5, a new visit) drops it — except the app's own reload for a new
+ * build (lib/staleBuild.ts), which keeps it. Per user.
  */
-interface Saved { customer?: string; line?: string; from?: string; to?: string }
+interface Saved { customer?: string; line?: string; from?: string; to?: string; boot?: string }
 const PREFIX = 'dsp.defectRate.';
 const savedKey = () => `${PREFIX}${useAuth.getState().user?.id ?? 'anon'}`;
 const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
-/** this page load is the app's own reload for a new build (reloadForNewBuild wrote the time just before it) */
+/** the window of the whole web: the top one when this page is in a frame of DocHUB (same site), else this one */
+function topWindow(): Window {
+  try { return window.top && window.top.performance ? window.top : window; } catch { return window; }
+}
+/** when the whole web was loaded */
+const bootOf = () => String(Math.round(topWindow().performance.timeOrigin));
+/** that load was the app's own reload for a new build (reloadForNewBuild wrote the time just before it) */
 function autoReloaded(): boolean {
   try {
-    const t = Number(sessionStorage.getItem('dsp.newBuildReload') || 0);
-    return t > 0 && t <= performance.timeOrigin + 1000 && performance.timeOrigin - t < 3_000; // the reload starts right after the write
+    const t = Number(sessionStorage.getItem('dsp.newBuildReload') || 0), o = topWindow().performance.timeOrigin;
+    return t > 0 && t <= o + 1000 && o - t < 3_000; // the reload starts right after the write
   } catch { return false; }
 }
-// once per page load (this module is loaded once): a page load that is not the app's own reload forgets the choices
-try {
-  if (!autoReloaded()) for (const k of Object.keys(sessionStorage)) if (k.startsWith(PREFIX)) sessionStorage.removeItem(k);
-} catch { /* storage unavailable: the page just uses its defaults */ }
 const loadSaved = (): Saved => {
-  try { const x = JSON.parse(sessionStorage.getItem(savedKey()) ?? '{}'); return x && typeof x === 'object' ? x : {}; } catch { return {}; }
+  try {
+    const x = JSON.parse(sessionStorage.getItem(savedKey()) ?? '{}');
+    if (!x || typeof x !== 'object') return {};
+    return x.boot === bootOf() || autoReloaded() ? x : {};
+  } catch { return {}; }
 };
-const save = (v: Saved) => { try { sessionStorage.setItem(savedKey(), JSON.stringify(v)); } catch { /* storage full or off */ } };
+const save = (v: Saved) => { try { sessionStorage.setItem(savedKey(), JSON.stringify({ ...v, boot: bootOf() })); } catch { /* storage full or off */ } };
 
 /**
  * Defect Rate (LNW, OVF): line chart + table, with the Base Line 0.2% on the chart. Data typed by QC, one file per customer
