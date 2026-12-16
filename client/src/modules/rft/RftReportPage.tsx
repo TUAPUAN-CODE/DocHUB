@@ -233,7 +233,7 @@ export default function RftReportPage() {
   const [base, setBase] = useState<Baselines>({ default: null, lines: {} });
   const [baseText, setBaseText] = useState<string | null>(null);
   useEffect(() => { lineApi.baselines().then(setBase).catch(() => undefined); }, []);
-  const [showUncounted, setShowUncounted] = useState(true);
+  const [showUncounted, setShowUncounted] = useState(false);
   const [pageKey, setPageKey] = useState(PAGES[0].key);
   const [rep, setRep] = useState<RftReport | null>(null);
   const [others, setOthers] = useState<Record<number, RftReport | null>>({});
