@@ -86,28 +86,63 @@ function SummaryTable({ sum }: { sum: Summary }) {
   );
 }
 
+type Step = 'day' | 'week' | 'month';
+/** the bucket of a day: itself, the Monday of its week, or its month */
+const bucketOf = (day: string, step: Step) => {
+  if (step === 'day') return day;
+  if (step === 'month') return day.slice(0, 7);
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+};
+const bucketLabel = (k: string, step: Step) => (step === 'month' ? `${TH_MONTH[+k.slice(5, 7) - 1]} ${k.slice(2, 4)}` : `${+k.slice(8, 10)}/${+k.slice(5, 7)}`);
+
 /**
- * Compare: %Defect rate per day, one coloured line per production line (of the customer chosen) or per customer (on the line chosen).
- * Chips choose which ones are drawn: all of them, a few, or one. Ones with no data in the period are greyed.
+ * Compare: %Defect rate, one coloured line per production line (of the customer chosen) or per customer (on the line chosen).
+ * Chips choose which ones are drawn: all of them, a few, or one; pointing at a chip brings its line forward. Ones with no data are greyed.
+ * Per day / week / month (a long period starts per week: the lines have gaps, and days jump a lot); a gap is not bridged by a straight line.
  */
 function CompareChart({ sum, choices, title }: { sum: Summary; choices: { key: string; label: string }[]; title: string }) {
   const has = useMemo(() => new Set(sum.rows.filter((r) => r.total.pd > 0).map((r) => r.key)), [sum]);
   const [shown, setShown] = useState<string[] | null>(null); // null = every one that has data
+  const [hover, setHover] = useState<string | null>(null);
+  const allDays = useMemo(() => [...new Set(sum.rows.flatMap((r) => Object.keys(r.days)))].sort(), [sum]);
+  const long = allDays.length > 1 && (Date.parse(allDays[allDays.length - 1]) - Date.parse(allDays[0])) / 86_400_000 > 45;
+  const [step, setStep] = useState<Step>(long ? 'week' : 'day');
   const on = (k: string) => (shown ? shown.includes(k) : has.has(k));
   const toggle = (k: string) => setShown((cur) => { const base = cur ?? [...has]; return base.includes(k) ? base.filter((x) => x !== k) : [...base, k]; });
   const rows = sum.rows.filter((r) => on(r.key));
   const data = useMemo(() => {
-    const days = [...new Set(sum.rows.flatMap((r) => Object.keys(r.days)))].sort();
-    return days.map((day) => {
-      const o: Record<string, number | string | null> = { date: `${+day.slice(8, 10)}/${+day.slice(5, 7)}`, 'Base Line 0.2%': BASE_LINE };
-      for (const r of sum.rows) { const c = r.days[day]; o[r.label] = c && c.pd ? +(((c.lnw + c.ovf) / c.pd) * 100).toFixed(3) : null; }
+    // every bucket of the period (so a missing week shows as a gap), each row's cells added up per bucket
+    const keys: string[] = [];
+    if (allDays.length) {
+      for (let d = new Date(`${allDays[0]}T00:00:00Z`); d.toISOString().slice(0, 10) <= allDays[allDays.length - 1]; d.setUTCDate(d.getUTCDate() + 1)) {
+        const k = bucketOf(d.toISOString().slice(0, 10), step);
+        if (keys[keys.length - 1] !== k) keys.push(k);
+      }
+    }
+    const sums = sum.rows.map((r) => {
+      const m = new Map<string, SumCell>();
+      for (const [day, c] of Object.entries(r.days)) {
+        const k = bucketOf(day, step), t = m.get(k) ?? { pd: 0, lnw: 0, ovf: 0 };
+        t.pd += c.pd; t.lnw += c.lnw; t.ovf += c.ovf; m.set(k, t);
+      }
+      return { r, m };
+    });
+    return keys.map((k) => {
+      const o: Record<string, number | string | null> = { date: bucketLabel(k, step), 'Base Line 0.2%': BASE_LINE };
+      for (const { r, m } of sums) { const c = m.get(k); o[r.label] = c && c.pd ? +(((c.lnw + c.ovf) / c.pd) * 100).toFixed(3) : null; }
       return o;
     });
-  }, [sum]);
+  }, [sum, allDays, step]);
   const what = sum.by === 'line' ? 'ไลน์' : 'ลูกค้า';
+  const stepName: Record<Step, string> = { day: 'รายวัน', week: 'รายสัปดาห์', month: 'รายเดือน' };
   return (
     <section className="rounded-2xl border border-line bg-surface p-3">
-      <div className="mb-2 text-sm font-medium">{title} · เปรียบเทียบ %Defect rate รายวัน แยกตาม{what}</div>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="text-sm font-medium">{title} · เปรียบเทียบ %Defect rate {stepName[step]} แยกตาม{what}</div>
+        <Segmented value={step} onChange={(v) => setStep(v as Step)} options={(['day', 'week', 'month'] as Step[]).map((v) => ({ value: v, label: stepName[v] }))} />
+      </div>
       <div className="mb-2 flex flex-wrap items-center gap-1.5">
         <button type="button" onClick={() => setShown(null)} className="h-8 rounded-full border border-line px-3 text-xs font-medium hover:bg-primary/10">ทุก{what}ที่มีข้อมูล</button>
         <button type="button" onClick={() => setShown([])} className="h-8 rounded-full border border-line px-3 text-xs font-medium hover:bg-primary/10">ล้าง</button>
@@ -116,6 +151,7 @@ function CompareChart({ sum, choices, title }: { sum: Summary; choices: { key: s
           const active = on(c.key), data = has.has(c.key), col = colorOf(sum.by, c.key);
           return (
             <button key={c.key} type="button" onClick={() => toggle(c.key)} title={data ? '' : 'ไม่มีข้อมูลในช่วงนี้'}
+              onMouseEnter={() => active && setHover(c.key)} onMouseLeave={() => setHover(null)}
               className={cn('inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium', !data && 'opacity-40')}
               style={active ? { borderColor: col, background: `${col}1A`, color: col } : { borderColor: 'rgb(var(--line, 226 232 240))' }}>
               <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: active ? col : '#CBD5E1' }} />{c.label}
@@ -128,12 +164,18 @@ function CompareChart({ sum, choices, title }: { sum: Summary; choices: { key: s
           <ResponsiveContainer>
             <LineChart data={data} margin={{ top: 10, right: 16, bottom: 0, left: -6 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="date" tick={{ fontSize: 12 }} />
-              <YAxis tick={{ fontSize: 12 }} unit="%" />
-              <Tooltip formatter={(v: number) => (v === null ? '–' : `${v.toFixed(3)}%`)} />
-              <Legend />
-              {rows.map((r) => <Line key={r.key} dataKey={r.label} stroke={colorOf(sum.by, r.key)} strokeWidth={2} dot connectNulls />)}
-              <Line dataKey="Base Line 0.2%" stroke="#2563EB" strokeWidth={2} strokeDasharray="6 4" dot={false} activeDot={false} />
+              <XAxis dataKey="date" tick={{ fontSize: 12 }} minTickGap={16} />
+              <YAxis tick={{ fontSize: 12 }} unit="%" width={56} />
+              <Tooltip formatter={(v: number) => (v === null ? '–' : `${v.toFixed(3)}%`)} itemSorter={(x) => -(Number(x.value) || 0)} />
+              <Line dataKey="Base Line 0.2%" stroke="#2563EB" strokeWidth={1.5} strokeDasharray="6 4" dot={false} activeDot={false} isAnimationActive={false} />
+              {rows.map((r) => {
+                const dim = hover && hover !== r.key;
+                return (
+                  <Line key={r.key} type="monotone" dataKey={r.label} stroke={colorOf(sum.by, r.key)} strokeOpacity={dim ? 0.15 : 1}
+                    strokeWidth={hover === r.key ? 3 : 1.75} dot={{ r: 2.5, strokeWidth: 0, fill: colorOf(sum.by, r.key), fillOpacity: dim ? 0.15 : 1 }}
+                    activeDot={{ r: 4 }} connectNulls={false} isAnimationActive={false} />
+                );
+              })}
             </LineChart>
           </ResponsiveContainer>
         </div>
