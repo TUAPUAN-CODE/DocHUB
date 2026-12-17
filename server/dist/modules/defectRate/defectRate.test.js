@@ -161,4 +161,12 @@ for (const c of service_3.CUSTOMERS) {
     strict_1.default.deepEqual(byCustomer.total.months['2026-10'], { pd: 2300, lnw: 4, ovf: 1 });
     strict_1.default.deepEqual((0, service_3.summaryOf)([], null, 'line', '2025-12-15', '2026-01-10').months, ['2025-12', '2026-01']);
 });
+(0, node_test_1.test)('no period chosen: every date the rows cover, at most 366 days, not pushed past today by a mistyped future year', () => {
+    const sp = (first, last) => ({ first, last, rows: 1, future: 0 });
+    strict_1.default.deepEqual((0, service_3.defaultPeriod)(sp('2026-06-01', '2026-09-19'), '2026-12-17'), ['2026-06-01', '2026-09-19']);
+    strict_1.default.deepEqual((0, service_3.defaultPeriod)(sp('2026-06-01', '2027-09-18'), '2026-12-17'), ['2026-06-01', '2026-12-17']);
+    strict_1.default.deepEqual((0, service_3.defaultPeriod)(sp('2024-01-01', '2026-12-10'), '2026-12-17'), ['2025-12-10', '2026-12-10']);
+    strict_1.default.deepEqual((0, service_3.defaultPeriod)(null, '2026-12-17'), ['2026-11-01', '2026-12-17']);
+    strict_1.default.deepEqual((0, service_3.defaultPeriod)(null, '2026-01-20'), ['2025-12-01', '2026-01-20']);
+});
 //# sourceMappingURL=defectRate.test.js.map

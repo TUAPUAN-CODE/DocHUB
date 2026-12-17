@@ -6,7 +6,7 @@ import { normalizeValue, toColumnDef } from '../../shared/cellValue';
 import { mergeDefectGroups, splitPeriod } from '../netweight/service';
 import { compileFormula, evaluate, FValue, topoOrder } from '../formula';
 import { fromF } from '../formula/service';
-import { COLS, CUSTOMERS, FILE, LINES, lineOf, OLD_CUP, options, spanOf, sumByDay, summaryOf } from './service';
+import { COLS, CUSTOMERS, defaultPeriod, FILE, LINES, lineOf, OLD_CUP, options, spanOf, sumByDay, summaryOf } from './service';
 
 /** The columns of the customer files (zz_defect_rate_v5_customers.sql), read back out of the SQL; the older seeds are checked for history only */
 const seed = (f: string) => fs.readFileSync(path.resolve(__dirname, '../../../../database/seed', f), 'utf8');
@@ -157,4 +157,13 @@ test('summary under the chart: a customer → one row per line, a line → one r
   assert.deepEqual(byCustomer.rows.map((r) => [r.label, r.total]), [['Soup Cup', { pd: 3000, lnw: 6, ovf: 1 }], ['Trio', { pd: 300, lnw: 0, ovf: 1 }]]);
   assert.deepEqual(byCustomer.total.months['2026-10'], { pd: 2300, lnw: 4, ovf: 1 });
   assert.deepEqual(summaryOf([], null, 'line', '2025-12-15', '2026-01-10').months, ['2025-12', '2026-01']);
+});
+
+test('no period chosen: every date the rows cover, at most 366 days, not pushed past today by a mistyped future year', () => {
+  const sp = (first: string, last: string) => ({ first, last, rows: 1, future: 0 });
+  assert.deepEqual(defaultPeriod(sp('2026-06-01', '2026-09-19'), '2026-12-17'), ['2026-06-01', '2026-09-19']);
+  assert.deepEqual(defaultPeriod(sp('2026-06-01', '2027-09-18'), '2026-12-17'), ['2026-06-01', '2026-12-17']);
+  assert.deepEqual(defaultPeriod(sp('2024-01-01', '2026-12-10'), '2026-12-17'), ['2025-12-10', '2026-12-10']);
+  assert.deepEqual(defaultPeriod(null, '2026-12-17'), ['2026-11-01', '2026-12-17']);
+  assert.deepEqual(defaultPeriod(null, '2026-01-20'), ['2025-12-01', '2026-01-20']);
 });

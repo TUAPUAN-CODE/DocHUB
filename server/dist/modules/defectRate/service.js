@@ -3,10 +3,12 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.options = exports.OLD_CUP = exports.COLS = exports.FILE = exports.CUSTOMER_KEYS = exports.CUSTOMERS = exports.LINES = void 0;
 exports.lineOf = lineOf;
 exports.customerSheet = customerSheet;
-exports.sheetGroups = sheetGroups;
+exports.sheetInfo = sheetInfo;
+exports.groupsOf = groupsOf;
 exports.sumByDay = sumByDay;
 exports.spanOf = spanOf;
 exports.summaryOf = summaryOf;
+exports.defaultPeriod = defaultPeriod;
 exports.defectRate = defectRate;
 const db_1 = require("../../config/db");
 const http_1 = require("../../shared/http");
@@ -51,7 +53,8 @@ async function customerSheet(c) {
     return r ? { sheetId: String(r.sheet_id).toLowerCase(), fileId: String(r.file_id).toLowerCase() } : null;
 }
 const addDay = (s) => new Date(Date.parse(`${s}T00:00:00Z`) + 86_400_000);
-async function sheetGroups(c, from, to) {
+/** the sheet of the customer, its five columns and the dates its rows cover — null: the sheet or one of its five columns is not there */
+async function sheetInfo(c) {
     const sheet = await customerSheet(c);
     if (!sheet)
         return null;
@@ -64,6 +67,21 @@ async function sheetGroups(c, from, to) {
     const cd = id(exports.COLS.date), cp = id(exports.COLS.pd), cl = id(exports.COLS.lnw), co = id(exports.COLS.ovf), cn = id(exports.COLS.line);
     if (!cd || !cp || !cl || !co || !cn)
         return null;
+    // the dates of every row of the sheet (whatever the period), per text of Line; future = rows dated after today (a typed year such as 2027)
+    const spans = await (0, db_1.q)(`SELECT LTRIM(RTRIM(COALESCE(CAST(ln.value_text AS NVARCHAR(100)), CAST(ln.value_int AS NVARCHAR(30)), CAST(ln.value_float AS NVARCHAR(30))))) AS line,
+            CONVERT(varchar(10), MIN(d.value_date), 23) AS first, CONVERT(varchar(10), MAX(d.value_date), 23) AS last, COUNT(*) AS n,
+            SUM(CASE WHEN d.value_date >= @tomorrow THEN 1 ELSE 0 END) AS future
+     FROM Rows r
+     JOIN Cells d ON d.row_id = r.row_id AND d.column_id = @cd AND d.value_date IS NOT NULL
+     LEFT JOIN Cells ln ON ln.row_id = r.row_id AND ln.column_id = @cn
+     WHERE r.sheet_id = @s AND r.is_deleted = 0
+     GROUP BY LTRIM(RTRIM(COALESCE(CAST(ln.value_text AS NVARCHAR(100)), CAST(ln.value_int AS NVARCHAR(30)), CAST(ln.value_float AS NVARCHAR(30)))))`, { s: db_1.T.uuid(sheetId), cd, cn, tomorrow: db_1.T.dt(addDay(bangkokToday())) });
+    return { k: c, fileId, sheetId, ids: { cd, cp, cl, co, cn }, spans: spans.map((x) => ({ line: x.line == null ? null : String(x.line), first: String(x.first), last: String(x.last), n: Number(x.n), future: Number(x.future) })) };
+}
+/** the rows of a sheet in the period, per (day, text of Line) */
+async function groupsOf(info, from, to) {
+    const { sheetId } = info;
+    const { cd, cp, cl, co, cn } = info.ids;
     // Cells.value_int / value_float: a pasted "2,630.0" may be stored either way, so take whichever is filled; Line is text, but read a number too
     const rows = await (0, db_1.q)(`SELECT CONVERT(varchar(10), d.value_date, 23) AS day,
             LTRIM(RTRIM(COALESCE(CAST(ln.value_text AS NVARCHAR(100)), CAST(ln.value_int AS NVARCHAR(30)), CAST(ln.value_float AS NVARCHAR(30))))) AS line,
@@ -80,16 +98,7 @@ async function sheetGroups(c, from, to) {
      WHERE r.sheet_id = @s AND r.is_deleted = 0 AND d.value_date >= @from AND d.value_date < @to
      GROUP BY CONVERT(varchar(10), d.value_date, 23),
               LTRIM(RTRIM(COALESCE(CAST(ln.value_text AS NVARCHAR(100)), CAST(ln.value_int AS NVARCHAR(30)), CAST(ln.value_float AS NVARCHAR(30)))))`, { s: db_1.T.uuid(sheetId), cd, cp, cl, co, cn, from: db_1.T.dt(new Date(`${from}T00:00:00Z`)), to: db_1.T.dt(addDay(to)) });
-    // the dates of every row of the sheet (whatever the period), per text of Line; future = rows dated after today (a typed year such as 2027)
-    const spans = await (0, db_1.q)(`SELECT LTRIM(RTRIM(COALESCE(CAST(ln.value_text AS NVARCHAR(100)), CAST(ln.value_int AS NVARCHAR(30)), CAST(ln.value_float AS NVARCHAR(30))))) AS line,
-            CONVERT(varchar(10), MIN(d.value_date), 23) AS first, CONVERT(varchar(10), MAX(d.value_date), 23) AS last, COUNT(*) AS n,
-            SUM(CASE WHEN d.value_date >= @tomorrow THEN 1 ELSE 0 END) AS future
-     FROM Rows r
-     JOIN Cells d ON d.row_id = r.row_id AND d.column_id = @cd AND d.value_date IS NOT NULL
-     LEFT JOIN Cells ln ON ln.row_id = r.row_id AND ln.column_id = @cn
-     WHERE r.sheet_id = @s AND r.is_deleted = 0
-     GROUP BY LTRIM(RTRIM(COALESCE(CAST(ln.value_text AS NVARCHAR(100)), CAST(ln.value_int AS NVARCHAR(30)), CAST(ln.value_float AS NVARCHAR(30)))))`, { s: db_1.T.uuid(sheetId), cd, cn, tomorrow: db_1.T.dt(addDay(bangkokToday())) });
-    return { fileId, sheetId, spans: spans.map((x) => ({ line: x.line == null ? null : String(x.line), first: String(x.first), last: String(x.last), n: Number(x.n), future: Number(x.future) })), groups: rows.map((x) => ({ day: String(x.day), line: x.line == null ? null : String(x.line), pd: Number(x.pd), lnw: Number(x.lnw), ovf: Number(x.ovf), n: Number(x.n) })) };
+    return rows.map((x) => ({ day: String(x.day), line: x.line == null ? null : String(x.line), pd: Number(x.pd), lnw: Number(x.lnw), ovf: Number(x.ovf), n: Number(x.n) }));
 }
 /** per day, the groups of the line (all lines when line is null); noLine = rows whose Line is not Cup1 … Cup11 */
 function sumByDay(groups, line) {
@@ -155,19 +164,44 @@ function summaryOf(sheets, line, by, from, to) {
     const order = by === 'line' ? [...exports.LINES, '-'] : exports.CUSTOMER_KEYS;
     return { by, months, rows: [...rows.values()].sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key)), total };
 }
+/**
+ * the period to show when none was chosen: every date the rows cover, at most 366 days ending at the last one (a mistyped future year does
+ * not push it past today when there are dates up to today); no rows: from the 1st of last month to today
+ */
+function defaultPeriod(span, today) {
+    if (!span) {
+        const d = new Date(`${today}T00:00:00Z`);
+        d.setUTCDate(1);
+        d.setUTCMonth(d.getUTCMonth() - 1);
+        return [d.toISOString().slice(0, 10), today];
+    }
+    const last = span.last > today && span.first <= today ? today : span.last;
+    const min = new Date(Date.parse(`${last}T00:00:00Z`) - 365 * 86_400_000).toISOString().slice(0, 10);
+    return [span.first > min ? span.first : min, last];
+}
+/**
+ * Defect Rate per day of the rows of a customer (or every customer) on a line (or every line) — both can be chosen together.
+ * byLine = those customer's rows per line (every line, to compare the lines); byCustomer = the rows of the line per customer (every customer).
+ * No period given: defaultPeriod of the rows chosen.
+ */
 async function defectRate(customer, line, from, to) {
-    if (!customer && !line)
-        throw (0, http_1.badRequest)('เลือกลูกค้าหรือไลน์ผลิต');
-    const keys = customer ? [customer] : exports.CUSTOMER_KEYS;
-    const sheets = await Promise.all(keys.map(async (k) => ({ k, s: await sheetGroups(k, from, to) })));
-    const missing = sheets.filter((x) => !x.s).map((x) => exports.FILE.fileName(x.k));
-    if (customer && missing.length)
-        throw (0, http_1.badRequest)(`ไม่พบไฟล์ "${missing[0]}" หรือคอลัมน์ Date / Line / PD Quantity / LNW / OVF ถูกลบ — ตรวจในหน้าไฟล์ทั้งหมด`);
-    const { days, noLine } = sumByDay(sheets.flatMap((x) => x.s?.groups ?? []), line);
-    const one = customer ? sheets[0].s : null;
-    const span = spanOf(sheets.flatMap((x) => x.s?.spans ?? []), line);
-    const summary = summaryOf(sheets.map((x) => ({ k: x.k, groups: x.s?.groups ?? [] })), line, customer ? 'line' : 'customer', from, to);
-    return { customer, line, noLine, span, summary, missing, fileId: one?.fileId ?? null, sheetId: one?.sheetId ?? null, rows: days };
+    const infos = await Promise.all(exports.CUSTOMER_KEYS.map(async (k) => ({ k, s: await sheetInfo(k) })));
+    const missing = infos.filter((x) => !x.s).map((x) => exports.FILE.fileName(x.k));
+    if (customer && !infos.find((x) => x.k === customer).s)
+        throw (0, http_1.badRequest)(`ไม่พบไฟล์ "${exports.FILE.fileName(customer)}" หรือคอลัมน์ Date / Line / PD Quantity / LNW / OVF ถูกลบ — ตรวจในหน้าไฟล์ทั้งหมด`);
+    const mine = infos.filter((x) => x.s && (!customer || x.k === customer)).map((x) => x.s);
+    const span = spanOf(mine.flatMap((x) => x.spans), line);
+    const [f, t] = from && to ? [from, to] : defaultPeriod(span, bangkokToday());
+    const all = await Promise.all(infos.filter((x) => x.s).map(async (x) => ({ k: x.k, groups: await groupsOf(x.s, f, t) })));
+    const chosen = all.filter((x) => !customer || x.k === customer);
+    const { days, noLine } = sumByDay(chosen.flatMap((x) => x.groups), line);
+    const byLine = summaryOf(chosen, null, 'line', f, t);
+    const byCustomer = summaryOf(all, line, 'customer', f, t);
+    const one = customer ? infos.find((x) => x.k === customer).s : null;
+    return {
+        customer, line, from: f, to: t, noLine, span, summary: customer ? byLine : byCustomer, byLine, byCustomer,
+        missing: customer ? [] : missing, fileId: one?.fileId ?? null, sheetId: one?.sheetId ?? null, rows: days,
+    };
 }
 /** what the page shows: the customers (with their file names) and the lines */
 const options = () => ({
