@@ -151,6 +151,8 @@ test('summary under the chart: a customer → one row per line, a line → one r
   assert.deepEqual(byLine.rows.map((r) => r.label), ['Cup2', 'Cup3', 'ไม่ระบุไลน์']);
   assert.deepEqual(byLine.rows[0].months, { '2026-09': { pd: 1000, lnw: 2, ovf: 1 }, '2026-10': { pd: 2000, lnw: 4, ovf: 0 } });
   assert.deepEqual(byLine.total.total, { pd: 3600, lnw: 8, ovf: 1 });
+  // per day too (the chart with one line per row)
+  assert.deepEqual(byLine.rows[0].days, { '2026-09-01': { pd: 1000, lnw: 2, ovf: 1 }, '2026-10-02': { pd: 2000, lnw: 4, ovf: 0 } });
   const byCustomer = summaryOf([{ k: 'soup', groups: soup }, { k: 'trio', groups: trio }], '2', 'customer', '2026-09-01', '2026-10-31');
   assert.deepEqual(byCustomer.rows.map((r) => [r.label, r.total]), [['Soup Cup', { pd: 3000, lnw: 6, ovf: 1 }], ['Trio', { pd: 300, lnw: 0, ovf: 1 }]]);
   assert.deepEqual(byCustomer.total.months['2026-10'], { pd: 2300, lnw: 4, ovf: 1 });

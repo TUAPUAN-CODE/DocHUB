@@ -45,7 +45,7 @@ export interface DefectDay { day: string; pd: number; lnw: number; ovf: number; 
 export interface Span { first: string; last: string; rows: number; future: number }
 /** the summary table under the chart: one row per line (a customer chosen) or per customer (a line chosen), one column per month */
 export interface SummaryCell { pd: number; lnw: number; ovf: number }
-export interface Summary { by: 'line' | 'customer'; months: string[]; rows: { key: string; label: string; months: Record<string, SummaryCell>; total: SummaryCell }[]; total: { months: Record<string, SummaryCell>; total: SummaryCell } }
+export interface Summary { by: 'line' | 'customer'; months: string[]; rows: { key: string; label: string; months: Record<string, SummaryCell>; days: Record<string, SummaryCell>; total: SummaryCell }[]; total: { months: Record<string, SummaryCell>; total: SummaryCell } }
 export interface DefectResult { customer: Customer | null; line: Line | null; noLine: number; span: Span | null; summary: Summary; fileId: string | null; sheetId: string | null; missing: string[]; rows: DefectDay[] }
 
 export async function customerSheet(c: Customer): Promise<{ sheetId: string; fileId: string } | null> {
@@ -144,7 +144,7 @@ const emptyCell = (): SummaryCell => ({ pd: 0, lnw: 0, ovf: 0 });
 const addTo = (c: SummaryCell, g: { pd: number; lnw: number; ovf: number }) => { c.pd += g.pd; c.lnw += g.lnw; c.ovf += g.ovf; };
 
 /**
- * per month: a customer chosen → one row per line of its rows (rows without a line under "ไม่ระบุไลน์"), a line chosen → one row per customer
+ * per month (and per day, for the chart with one line per row): a customer chosen → one row per line of its rows (rows without a line under "ไม่ระบุไลน์"), a line chosen → one row per customer
  * (only that line's rows); rows that have nothing in the period are left out. Months = every month of the period, in order.
  */
 export function summaryOf(sheets: { k: Customer; groups: LineGroup[] }[], line: Line | null, by: 'line' | 'customer', from: string, to: string): Summary {
@@ -157,9 +157,9 @@ export function summaryOf(sheets: { k: Customer; groups: LineGroup[] }[], line: 
     if (line && l !== line) continue;
     const key = by === 'line' ? (l ?? '-') : sh.k;
     const label = by === 'line' ? (l ? `Cup${l}` : 'ไม่ระบุไลน์') : CUSTOMERS.find((c) => c.key === sh.k)!.label;
-    const row = rows.get(key) ?? { key, label, months: {}, total: emptyCell() };
+    const row = rows.get(key) ?? { key, label, months: {}, days: {}, total: emptyCell() };
     const m = g.day.slice(0, 7);
-    addTo((row.months[m] ??= emptyCell()), g); addTo(row.total, g);
+    addTo((row.months[m] ??= emptyCell()), g); addTo((row.days[g.day] ??= emptyCell()), g); addTo(row.total, g);
     addTo((total.months[m] ??= emptyCell()), g); addTo(total.total, g);
     rows.set(key, row);
   }

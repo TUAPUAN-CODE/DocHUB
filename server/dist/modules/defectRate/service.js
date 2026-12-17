@@ -126,7 +126,7 @@ function spanOf(spans, line) {
 const emptyCell = () => ({ pd: 0, lnw: 0, ovf: 0 });
 const addTo = (c, g) => { c.pd += g.pd; c.lnw += g.lnw; c.ovf += g.ovf; };
 /**
- * per month: a customer chosen → one row per line of its rows (rows without a line under "ไม่ระบุไลน์"), a line chosen → one row per customer
+ * per month (and per day, for the chart with one line per row): a customer chosen → one row per line of its rows (rows without a line under "ไม่ระบุไลน์"), a line chosen → one row per customer
  * (only that line's rows); rows that have nothing in the period are left out. Months = every month of the period, in order.
  */
 function summaryOf(sheets, line, by, from, to) {
@@ -142,9 +142,10 @@ function summaryOf(sheets, line, by, from, to) {
                 continue;
             const key = by === 'line' ? (l ?? '-') : sh.k;
             const label = by === 'line' ? (l ? `Cup${l}` : 'ไม่ระบุไลน์') : exports.CUSTOMERS.find((c) => c.key === sh.k).label;
-            const row = rows.get(key) ?? { key, label, months: {}, total: emptyCell() };
+            const row = rows.get(key) ?? { key, label, months: {}, days: {}, total: emptyCell() };
             const m = g.day.slice(0, 7);
             addTo((row.months[m] ??= emptyCell()), g);
+            addTo((row.days[g.day] ??= emptyCell()), g);
             addTo(row.total, g);
             addTo((total.months[m] ??= emptyCell()), g);
             addTo(total.total, g);

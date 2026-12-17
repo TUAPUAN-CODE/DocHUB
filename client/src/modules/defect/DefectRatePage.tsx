@@ -13,7 +13,7 @@ import { toast } from '@/store/ui';
 interface Day { day: string; pd: number; lnw: number; ovf: number }
 interface Span { first: string; last: string; rows: number; future: number }
 interface SumCell { pd: number; lnw: number; ovf: number }
-interface Summary { by: 'line' | 'customer'; months: string[]; rows: { key: string; label: string; months: Record<string, SumCell>; total: SumCell }[]; total: { months: Record<string, SumCell>; total: SumCell } }
+interface Summary { by: 'line' | 'customer'; months: string[]; rows: { key: string; label: string; months: Record<string, SumCell>; days: Record<string, SumCell>; total: SumCell }[]; total: { months: Record<string, SumCell>; total: SumCell } }
 interface Result { summary?: Summary; rows: Day[]; fileId: string | null; sheetId: string | null; noLine: number; missing: string[]; span: Span | null }
 interface CustomerOpt { key: string; label: string; note: string; fileName: string }
 interface LineOpt { line: string; label: string }
@@ -27,7 +27,7 @@ const longDate = (s: string) => `${+s.slice(8)} ${MONTHS[+s.slice(5, 7) - 1]} ${
 const shortDate = (s: string) => `${+s.slice(8)}/${+s.slice(5, 7)}`;
 const TH_MONTH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 /** a dot colour per row of the summary (lines / customers), the same one each time */
-const DOTS = ['#2563EB', '#0EA5E9', '#16A34A', '#7C3AED', '#0D9488', '#EA580C', '#DB2777', '#CA8A04', '#4F46E5', '#059669', '#9333EA', '#64748B'];
+const DOTS = ['#0EA5E9', '#16A34A', '#7C3AED', '#EA580C', '#0D9488', '#DB2777', '#CA8A04', '#4F46E5', '#059669', '#9333EA', '#64748B', '#B45309']; // no blue #2563EB: that is the Base Line
 
 /** %Defect rate of a month per line (a customer chosen) or per customer (a line chosen), like the monthly tables of the RFT report */
 function SummaryTable({ sum }: { sum: Summary }) {
@@ -74,6 +74,42 @@ function SummaryTable({ sum }: { sum: Summary }) {
             )}
           </tbody>
         </table>
+      </div>
+    </section>
+  );
+}
+
+/** %Defect rate per day, one line per row of the summary (lines of the customer, or customers of the line), colours as in the summary */
+function SplitChart({ sum, title }: { sum: Summary; title: string }) {
+  const [hidden, setHidden] = useState<string[]>([]);
+  const data = useMemo(() => {
+    const days = [...new Set(sum.rows.flatMap((r) => Object.keys(r.days)))].sort();
+    return days.map((day) => {
+      const o: Record<string, number | string | null> = { date: `${+day.slice(8, 10)}/${+day.slice(5, 7)}`, 'Base Line 0.2%': BASE_LINE };
+      for (const r of sum.rows) { const c = r.days[day]; o[r.label] = c && c.pd ? +(((c.lnw + c.ovf) / c.pd) * 100).toFixed(3) : null; }
+      return o;
+    });
+  }, [sum]);
+  if (sum.rows.length < 1 || !data.length) return null;
+  const toggle = (k: string) => setHidden((h) => (h.includes(k) ? h.filter((x) => x !== k) : [...h, k]));
+  return (
+    <section className="rounded-2xl border border-line bg-surface p-3">
+      <div className="mb-1 text-sm font-medium">{title} · %Defect rate รายวัน {sum.by === 'line' ? 'แยกตามไลน์' : 'แยกตามลูกค้า'} <span className="text-xs font-normal text-muted">(กดชื่อด้านล่างเพื่อซ่อน / แสดงเส้น)</span></div>
+      <div className="h-80 w-full">
+        <ResponsiveContainer>
+          <LineChart data={data} margin={{ top: 10, right: 16, bottom: 0, left: -6 }}>
+            <CartesianGrid strokeDasharray="3 3" vertical={false} />
+            <XAxis dataKey="date" tick={{ fontSize: 12 }} />
+            <YAxis tick={{ fontSize: 12 }} unit="%" />
+            <Tooltip formatter={(v: number) => (v === null ? '–' : `${v.toFixed(3)}%`)} />
+            <Legend onClick={(e) => toggle(String((e as { dataKey?: unknown }).dataKey ?? ''))} wrapperStyle={{ cursor: 'pointer' }}
+              formatter={(v: string) => <span style={{ opacity: hidden.includes(v) ? 0.35 : 1, textDecoration: hidden.includes(v) ? 'line-through' : undefined }}>{v}</span>} />
+            {sum.rows.map((r, i) => (
+              <Line key={r.key} dataKey={r.label} stroke={DOTS[i % DOTS.length]} strokeWidth={2} dot connectNulls hide={hidden.includes(r.label)} />
+            ))}
+            <Line dataKey="Base Line 0.2%" stroke="#2563EB" strokeWidth={2} strokeDasharray="6 4" dot={false} activeDot={false} hide={hidden.includes('Base Line 0.2%')} />
+          </LineChart>
+        </ResponsiveContainer>
       </div>
     </section>
   );
@@ -225,13 +261,13 @@ export default function DefectRatePage() {
       {/* two rows: what to look at (customer, and the file to type into) · then the line, the period and the button */}
       <section className="space-y-3 rounded-2xl border border-line bg-surface p-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="min-w-0 max-w-full text-xs font-medium text-muted">ลูกค้า (Customer)<div className="mt-1 max-w-full overflow-x-auto whitespace-nowrap">{opts ? <Segmented value={customer?.key ?? '-'} onChange={(v) => pick('customer', v)} options={[{ value: '-', label: '-' }, ...opts.customers.map((c) => ({ value: c.key, label: c.label }))]} /> : <span className="inline-block h-10" />}</div></div>
+          <div className="min-w-0 max-w-full text-xs font-medium text-muted">ลูกค้า (Customer)<div className="mt-1 max-w-full overflow-x-auto whitespace-nowrap">{opts ? <Segmented value={customer?.key ?? '-'} onChange={(v) => pick('customer', v)} options={[{ value: '-', label: 'All' }, ...opts.customers.map((c) => ({ value: c.key, label: c.label }))]} /> : <span className="inline-block h-10" />}</div></div>
           {fileLink && <Link to={fileLink} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-sm font-medium hover:bg-primary/10"><FileSpreadsheet className="h-4 w-4" />เปิดตารางกรอกข้อมูล {customer?.label}</Link>}
         </div>
         <div className="grid grid-cols-2 items-end gap-3 border-t border-line pt-3 sm:flex sm:flex-wrap">
           <label className="col-span-2 text-xs font-medium text-muted sm:col-span-1">ไลน์ผลิต
             <select value={line?.line ?? '-'} onChange={(e) => pick('line', e.target.value)} disabled={!opts} className="ds-input mt-1 block h-10 w-full pl-3 pr-3 text-base sm:w-40">
-              <option value="-">-</option>
+              <option value="-">All</option>
               {opts?.lines.map((l) => <option key={l.line} value={l.line}>{l.label}</option>)}
             </select>
           </label>
@@ -267,6 +303,7 @@ export default function DefectRatePage() {
         {noBase && <div className="mt-1 text-xs text-amber-700">บางวันไม่มี {baseName} จึงไม่มีจุดของวันนั้นในกราฟ{' — กรอก PD Quantity ของวันนั้นให้ครบ'}</div>}
       </section>
 
+      {!busy && res?.summary && <SplitChart key={`${customer?.key}|${line?.line}`} sum={res.summary} title={title} />}
       {!busy && res?.summary && <SummaryTable sum={res.summary} />}
 
       <div className="overflow-x-auto rounded-xl border border-line bg-surface">
