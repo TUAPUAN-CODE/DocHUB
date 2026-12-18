@@ -8,14 +8,16 @@ const service_2 = require("./service");
 const router = (0, express_1.Router)();
 const date = zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'วันที่ต้องเป็นรูปแบบ yyyy-MM-dd');
 const none = (v) => (v === '' || v === '-' || v === 'all' ? undefined : v);
+/** line=2 or line=1,3,5 (several = compare them); '' / all = every line */
+const lineList = (v) => (none(v) === undefined ? [] : String(v).split(',').map((x) => x.trim()).filter((x) => x && x !== 'all'));
 /** the customers and the lines (the page builds its buttons and dropdown from this) */
 router.get('/defect-rate/options', (0, service_1.requirePage)('defectRate'), (0, http_1.ah)(async (_req, res) => (0, http_1.ok)(res, (0, service_2.options)())));
-/** Defect Rate (LNW, OVF) per day of a customer and/or a line (none = all); without from/to: every date the chosen rows cover */
+/** Defect Rate (LNW, OVF) per day of a customer and/or one or several lines (none = all); without from/to: every date the chosen rows cover */
 router.get('/defect-rate', (0, service_1.requirePage)('defectRate'), (0, http_1.ah)(async (req, res) => {
     const q = (0, http_1.parse)(zod_1.z.object({
         from: zod_1.z.preprocess(none, date.optional()), to: zod_1.z.preprocess(none, date.optional()),
         customer: zod_1.z.preprocess(none, zod_1.z.enum(service_2.CUSTOMER_KEYS).optional()),
-        line: zod_1.z.preprocess(none, zod_1.z.enum(service_2.LINES).optional()),
+        line: zod_1.z.preprocess(lineList, zod_1.z.array(zod_1.z.enum(service_2.LINES)).max(service_2.LINES.length)),
     }), req.query);
     // no period: the server takes every date the chosen rows cover (defaultPeriod)
     if (q.from && q.to) {
@@ -25,7 +27,8 @@ router.get('/defect-rate', (0, service_1.requirePage)('defectRate'), (0, http_1.
         if (days + 1 > 366)
             throw (0, http_1.badRequest)('เลือกได้ไม่เกิน 366 วันต่อครั้ง');
     }
-    (0, http_1.ok)(res, await (0, service_2.defectRate)(q.customer ?? null, q.line ?? null, q.from && q.to ? q.from : null, q.from && q.to ? q.to : null));
+    const lines = service_2.LINES.filter((l) => q.line.includes(l)); // in order, each once
+    (0, http_1.ok)(res, await (0, service_2.defectRate)(q.customer ?? null, lines, q.from && q.to ? q.from : null, q.from && q.to ? q.to : null));
 }));
 exports.default = router;
 //# sourceMappingURL=routes.js.map
