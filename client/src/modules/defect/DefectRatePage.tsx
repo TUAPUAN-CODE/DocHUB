@@ -24,7 +24,6 @@ const BASE_LINE = 0.2;
 const MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const longDate = (s: string) => `${+s.slice(8)} ${MONTHS[+s.slice(5, 7) - 1]} ${s.slice(0, 4)}`;
-const shortDate = (s: string) => `${+s.slice(8)}/${+s.slice(5, 7)}`;
 const TH_MONTH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 /** a dot colour per row of the summary (lines / customers), the same one each time */
 /** the colour of a line (by its number) or a customer (by its place in the buttons): the same in the compare chart and the summary */
@@ -97,20 +96,21 @@ const bucketOf = (day: string, step: Step) => {
 };
 const bucketLabel = (k: string, step: Step) => (step === 'month' ? `${TH_MONTH[+k.slice(5, 7) - 1]} ${k.slice(2, 4)}` : `${+k.slice(8, 10)}/${+k.slice(5, 7)}`);
 
+interface Series { key: string; name: string; color: string; days: Record<string, SumCell>; part: (c: SumCell) => number }
+const STEP_NAME: Record<Step, string> = { day: 'รายวัน', week: 'รายสัปดาห์', month: 'รายเดือน' };
+const BASE_NAME = 'Base Line 0.2%';
+
 /**
- * Compare the lines ticked in the line picker: %Defect rate, one coloured line per line (the server sends only those in byLine).
- * Per day / week / month (a long period starts per week: the lines have gaps, and days jump a lot); a gap is not bridged by a straight line.
- * Pointing at a name in the legend brings its line forward; lines ticked that have no data in the period are named under the chart.
+ * The one chart style of the page: % of PD Quantity per day / week / month (a long period starts per week: there are gaps, and days jump
+ * a lot); every bucket of the period is on the axis, so a bucket without data is a gap, not bridged by a straight line. Smooth thin lines,
+ * small dots, the dashed Base Line; pointing at a name in the legend brings its line forward.
  */
-function CompareChart({ sum, picked, title }: { sum: Summary; picked: LineOpt[]; title: string }) {
+function RateChart({ title, series, empty }: { title: (step: string) => string; series: Series[]; empty?: string }) {
   const [hover, setHover] = useState<string | null>(null);
-  const rows = useMemo(() => sum.rows.filter((r) => r.total.pd > 0), [sum]);
-  const empty = picked.filter((l) => !rows.some((r) => r.key === l.line));
-  const allDays = useMemo(() => [...new Set(rows.flatMap((r) => Object.keys(r.days)))].sort(), [rows]);
+  const allDays = useMemo(() => [...new Set(series.flatMap((x) => Object.keys(x.days)))].sort(), [series]);
   const long = allDays.length > 1 && (Date.parse(allDays[allDays.length - 1]) - Date.parse(allDays[0])) / 86_400_000 > 45;
   const [step, setStep] = useState<Step>(long ? 'week' : 'day');
   const data = useMemo(() => {
-    // every bucket of the period (so a missing week shows as a gap), each row's cells added up per bucket
     const keys: string[] = [];
     if (allDays.length) {
       for (let d = new Date(`${allDays[0]}T00:00:00Z`); d.toISOString().slice(0, 10) <= allDays[allDays.length - 1]; d.setUTCDate(d.getUTCDate() + 1)) {
@@ -118,28 +118,28 @@ function CompareChart({ sum, picked, title }: { sum: Summary; picked: LineOpt[];
         if (keys[keys.length - 1] !== k) keys.push(k);
       }
     }
-    const sums = rows.map((r) => {
+    // each series' cells added up per bucket
+    const sums = series.map((x) => {
       const m = new Map<string, SumCell>();
-      for (const [day, c] of Object.entries(r.days)) {
+      for (const [day, c] of Object.entries(x.days)) {
         const k = bucketOf(day, step), t = m.get(k) ?? { pd: 0, lnw: 0, ovf: 0 };
         t.pd += c.pd; t.lnw += c.lnw; t.ovf += c.ovf; m.set(k, t);
       }
-      return { r, m };
+      return { x, m };
     });
     return keys.map((k) => {
-      const o: Record<string, number | string | null> = { date: bucketLabel(k, step), 'Base Line 0.2%': BASE_LINE };
-      for (const { r, m } of sums) { const c = m.get(k); o[r.label] = c && c.pd ? +(((c.lnw + c.ovf) / c.pd) * 100).toFixed(3) : null; }
+      const o: Record<string, number | string | null> = { date: bucketLabel(k, step), [BASE_NAME]: BASE_LINE };
+      for (const { x, m } of sums) { const c = m.get(k); o[x.name] = c && c.pd ? +((x.part(c) / c.pd) * 100).toFixed(3) : null; }
       return o;
     });
-  }, [rows, allDays, step]);
-  const stepName: Record<Step, string> = { day: 'รายวัน', week: 'รายสัปดาห์', month: 'รายเดือน' };
+  }, [series, allDays, step]);
   return (
     <>
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-        <div className="text-sm font-medium">{title} · เปรียบเทียบ %Defect rate {stepName[step]} แยกตามไลน์</div>
-        <Segmented value={step} onChange={(v) => setStep(v as Step)} options={(['day', 'week', 'month'] as Step[]).map((v) => ({ value: v, label: stepName[v] }))} />
+        <div className="text-sm font-medium">{title(STEP_NAME[step])}</div>
+        <Segmented value={step} onChange={(v) => setStep(v as Step)} options={(['day', 'week', 'month'] as Step[]).map((v) => ({ value: v, label: STEP_NAME[v] }))} />
       </div>
-      {rows.length ? (
+      {series.length && allDays.length ? (
         <div className="h-80 w-full">
           <ResponsiveContainer>
             <LineChart data={data} margin={{ top: 10, right: 16, bottom: 0, left: -6 }}>
@@ -148,20 +148,49 @@ function CompareChart({ sum, picked, title }: { sum: Summary; picked: LineOpt[];
               <YAxis tick={{ fontSize: 12 }} unit="%" width={56} />
               <Tooltip formatter={(v: number) => (v === null ? '–' : `${v.toFixed(3)}%`)} itemSorter={(x) => -(Number(x.value) || 0)} />
               <Legend onMouseEnter={(o) => setHover(String(o.dataKey ?? ''))} onMouseLeave={() => setHover(null)} />
-              {rows.map((r) => {
-                const dim = hover && hover !== r.label && hover !== 'Base Line 0.2%';
+              {series.map((x) => {
+                const dim = hover && hover !== x.name && hover !== BASE_NAME;
                 return (
-                  <Line key={r.key} type="monotone" dataKey={r.label} stroke={colorOf('line', r.key)} strokeOpacity={dim ? 0.15 : 1}
-                    strokeWidth={hover === r.label ? 3 : 1.75} dot={{ r: 2.5, strokeWidth: 0, fill: colorOf('line', r.key), fillOpacity: dim ? 0.15 : 1 }}
+                  <Line key={x.key} type="monotone" dataKey={x.name} stroke={x.color} strokeOpacity={dim ? 0.15 : 1}
+                    strokeWidth={hover === x.name ? 3 : 1.75} dot={{ r: 2.5, strokeWidth: 0, fill: x.color, fillOpacity: dim ? 0.15 : 1 }}
                     activeDot={{ r: 4 }} connectNulls={false} isAnimationActive={false} />
                 );
               })}
-              <Line dataKey="Base Line 0.2%" stroke="#2563EB" strokeWidth={1.5} strokeDasharray="6 4" dot={false} activeDot={false} isAnimationActive={false} />
+              <Line dataKey={BASE_NAME} stroke="#2563EB" strokeWidth={1.5} strokeDasharray="6 4" dot={false} activeDot={false} isAnimationActive={false} />
             </LineChart>
           </ResponsiveContainer>
         </div>
-      ) : <div className="grid h-40 place-items-center text-sm text-muted">ไม่มีข้อมูลของไลน์ที่เลือกในช่วงนี้</div>}
-      {!!rows.length && !!empty.length && <div className="mt-1 text-xs text-muted">ไม่มีข้อมูลในช่วงนี้: {empty.map((l) => l.label).join(', ')}</div>}
+      ) : <div className="grid h-40 place-items-center text-sm text-muted">{empty ?? 'ไม่มีข้อมูลในช่วงนี้'}</div>}
+    </>
+  );
+}
+
+/** All / one line: LNW, Over NW and Total Defect (% of PD Quantity) of the rows chosen */
+function DefectChart({ rows, title }: { rows: Day[]; title: string }) {
+  const series = useMemo<Series[]>(() => {
+    const days: Record<string, SumCell> = {};
+    for (const r of rows) days[r.day] = { pd: r.pd, lnw: r.lnw, ovf: r.ovf };
+    return [
+      { key: 'lnw', name: 'LNW', color: '#16A34A', days, part: (c) => c.lnw },
+      { key: 'ovf', name: 'Over NW', color: '#F59E0B', days, part: (c) => c.ovf },
+      { key: 'total', name: 'Total Defect', color: '#DC2626', days, part: (c) => c.lnw + c.ovf },
+    ];
+  }, [rows]);
+  return <RateChart series={series} title={(step) => `${title} · Defect Rate ${step} (% ของ PD Quantity)`} />;
+}
+
+/**
+ * Compare the lines ticked in the line picker: %Defect rate, one coloured line per line (the server sends only those in byLine).
+ * Lines ticked that have no data in the period are named under the chart.
+ */
+function CompareChart({ sum, picked, title }: { sum: Summary; picked: LineOpt[]; title: string }) {
+  const series = useMemo<Series[]>(() => sum.rows.filter((r) => r.total.pd > 0)
+    .map((r) => ({ key: r.key, name: r.label, color: colorOf('line', r.key), days: r.days, part: (c: SumCell) => c.lnw + c.ovf })), [sum]);
+  const empty = picked.filter((l) => !series.some((x) => x.key === l.line));
+  return (
+    <>
+      <RateChart series={series} title={(step) => `${title} · เปรียบเทียบ %Defect rate ${step} แยกตามไลน์`} empty="ไม่มีข้อมูลของไลน์ที่เลือกในช่วงนี้" />
+      {!!series.length && !!empty.length && <div className="mt-1 text-xs text-muted">ไม่มีข้อมูลในช่วงนี้: {empty.map((l) => l.label).join(', ')}</div>}
     </>
   );
 }
@@ -349,13 +378,6 @@ export default function DefectRatePage() {
     return { ...r, base, total, pLnw: rate(r.lnw), pOvf: rate(r.ovf), pTotal: rate(total), ppm: base > 0 ? (total / base) * 1_000_000 : null };
   }), [rows]);
 
-  const chart = data.map((d) => ({
-    date: shortDate(d.day),
-    'LNW': d.pLnw === null ? null : +(d.pLnw * 100).toFixed(3),
-    'Over NW': d.pOvf === null ? null : +(d.pOvf * 100).toFixed(3),
-    'Total Defect': d.pTotal === null ? null : +(d.pTotal * 100).toFixed(3),
-    'Base Line 0.2%': BASE_LINE,
-  }));
   const baseName = 'PD Quantity';
   const noBase = data.some((d) => d.base === 0);
   const th = 'border border-line p-2 text-center font-semibold text-ink';
@@ -385,26 +407,11 @@ export default function DefectRatePage() {
       </section>
 
       <section className="rounded-2xl border border-line bg-surface p-3">
-        {/* two lines or more ticked: one coloured line each; else LNW / Over NW / Total Defect of the rows chosen */}
+        {/* two lines or more ticked: one coloured line each; else LNW / Over NW / Total Defect of the rows chosen — the same chart style */}
         {several ? (res?.byLine && (res.lines?.join(',') ?? '') === pickedKey
-          ? <CompareChart key={`${customer?.key}|${pickedKey}`} sum={res.byLine} picked={picked} title={customer?.label ?? 'ทุกลูกค้า'} />
-          : <div className="grid h-80 place-items-center text-sm text-muted">{busy ? 'กำลังโหลด…' : ''}</div>) : (<>
-        <div className="mb-1 text-sm font-medium">{title} · Defect Rate รายวัน (% ของ {baseName})</div>
-        <div className="h-80 w-full">
-          <ResponsiveContainer>
-            <LineChart data={chart} margin={{ top: 10, right: 16, bottom: 0, left: -6 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="date" tick={{ fontSize: 12 }} />
-              <YAxis tick={{ fontSize: 12 }} unit="%" />
-              <Tooltip formatter={(v: number) => (v === null ? '–' : `${v.toFixed(3)}%`)} />
-              <Legend />
-              <Line dataKey="LNW" stroke="#16A34A" strokeWidth={2} dot connectNulls />
-              <Line dataKey="Over NW" stroke="#F59E0B" strokeWidth={2} dot connectNulls />
-              <Line dataKey="Total Defect" stroke="#DC2626" strokeWidth={2.5} dot connectNulls />
-              <Line dataKey="Base Line 0.2%" stroke="#2563EB" strokeWidth={2} strokeDasharray="6 4" dot={false} activeDot={false} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div></>)}
+          ? <CompareChart key={`${customer?.key}|${pickedKey}|${res.from}|${res.to}`} sum={res.byLine} picked={picked} title={customer?.label ?? 'ทุกลูกค้า'} />
+          : <div className="grid h-80 place-items-center text-sm text-muted">{busy ? 'กำลังโหลด…' : ''}</div>)
+          : <DefectChart key={`${customer?.key}|${pickedKey}|${res?.from}|${res?.to}`} rows={rows} title={title} />}
         {!!picked.length && !!res?.noLine && <div className="mt-1 text-xs text-amber-700">มี {res.noLine.toLocaleString()} แถวในช่วงนี้ที่ช่อง Line ว่างหรือไม่ใช่ Cup1–Cup11 — ไม่ได้นับในไลน์ใด (ยังนับในกราฟของลูกค้านั้น) · แก้ช่อง Line ในไฟล์ลูกค้าให้เป็นเลขไลน์</div>}
         {!busy && !!res?.span && (rows.length
           ? <div className="mt-2 text-xs text-muted">ข้อมูลที่กรอกไว้ทั้งหมด{picked.length ? ` ของ ${linesLabel}` : ''}: <b>{dmy(res.span.first)} – {dmy(res.span.last)}</b> ({res.span.rows.toLocaleString()} แถว)</div>
