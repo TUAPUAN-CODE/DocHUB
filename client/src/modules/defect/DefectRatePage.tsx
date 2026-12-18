@@ -86,77 +86,37 @@ function SummaryTable({ sum }: { sum: Summary }) {
   );
 }
 
-type Step = 'day' | 'week' | 'month';
-/** the bucket of a day: itself, the Monday of its week, or its month */
-const bucketOf = (day: string, step: Step) => {
-  if (step === 'day') return day;
-  if (step === 'month') return day.slice(0, 7);
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
-  return d.toISOString().slice(0, 10);
-};
-const bucketLabel = (k: string, step: Step) => (step === 'month' ? `${TH_MONTH[+k.slice(5, 7) - 1]} ${k.slice(2, 4)}` : `${+k.slice(8, 10)}/${+k.slice(5, 7)}`);
 
 /**
  * Compare the lines ticked in the line picker: %Defect rate, one coloured line per line (the server sends only those in byLine).
- * Per day / week / month (a long period starts per week: the lines have gaps, and days jump a lot); a gap is not bridged by a straight line.
- * Pointing at a name in the legend brings its line forward; lines ticked that have no data in the period are named under the chart.
+ * Drawn exactly like the All chart (owner's request 2026-12-18): one point per day that has data, straight thick lines joined across
+ * the days a line has no data, the dashed Base Line 0.2% and the plain legend. Lines ticked that have no data are named under the chart.
  */
 function CompareChart({ sum, picked, title }: { sum: Summary; picked: LineOpt[]; title: string }) {
-  const [hover, setHover] = useState<string | null>(null);
   const rows = useMemo(() => sum.rows.filter((r) => r.total.pd > 0), [sum]);
   const empty = picked.filter((l) => !rows.some((r) => r.key === l.line));
-  const allDays = useMemo(() => [...new Set(rows.flatMap((r) => Object.keys(r.days)))].sort(), [rows]);
-  const long = allDays.length > 1 && (Date.parse(allDays[allDays.length - 1]) - Date.parse(allDays[0])) / 86_400_000 > 45;
-  const [step, setStep] = useState<Step>(long ? 'week' : 'day');
   const data = useMemo(() => {
-    // every bucket of the period (so a missing week shows as a gap), each row's cells added up per bucket
-    const keys: string[] = [];
-    if (allDays.length) {
-      for (let d = new Date(`${allDays[0]}T00:00:00Z`); d.toISOString().slice(0, 10) <= allDays[allDays.length - 1]; d.setUTCDate(d.getUTCDate() + 1)) {
-        const k = bucketOf(d.toISOString().slice(0, 10), step);
-        if (keys[keys.length - 1] !== k) keys.push(k);
-      }
-    }
-    const sums = rows.map((r) => {
-      const m = new Map<string, SumCell>();
-      for (const [day, c] of Object.entries(r.days)) {
-        const k = bucketOf(day, step), t = m.get(k) ?? { pd: 0, lnw: 0, ovf: 0 };
-        t.pd += c.pd; t.lnw += c.lnw; t.ovf += c.ovf; m.set(k, t);
-      }
-      return { r, m };
-    });
-    return keys.map((k) => {
-      const o: Record<string, number | string | null> = { date: bucketLabel(k, step), 'Base Line 0.2%': BASE_LINE };
-      for (const { r, m } of sums) { const c = m.get(k); o[r.label] = c && c.pd ? +(((c.lnw + c.ovf) / c.pd) * 100).toFixed(3) : null; }
+    const days = [...new Set(rows.flatMap((r) => Object.keys(r.days)))].sort();
+    return days.map((day) => {
+      const o: Record<string, number | string | null> = { date: shortDate(day), 'Base Line 0.2%': BASE_LINE };
+      for (const r of rows) { const c = r.days[day]; o[r.label] = c && c.pd ? +(((c.lnw + c.ovf) / c.pd) * 100).toFixed(3) : null; }
       return o;
     });
-  }, [rows, allDays, step]);
-  const stepName: Record<Step, string> = { day: 'รายวัน', week: 'รายสัปดาห์', month: 'รายเดือน' };
+  }, [rows]);
   return (
     <>
-      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-        <div className="text-sm font-medium">{title} · เปรียบเทียบ %Defect rate {stepName[step]} แยกตามไลน์</div>
-        <Segmented value={step} onChange={(v) => setStep(v as Step)} options={(['day', 'week', 'month'] as Step[]).map((v) => ({ value: v, label: stepName[v] }))} />
-      </div>
+      <div className="mb-1 text-sm font-medium">{title} · %Defect rate รายวัน แยกตามไลน์ (% ของ PD Quantity)</div>
       {rows.length ? (
         <div className="h-80 w-full">
           <ResponsiveContainer>
             <LineChart data={data} margin={{ top: 10, right: 16, bottom: 0, left: -6 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="date" tick={{ fontSize: 12 }} minTickGap={16} />
-              <YAxis tick={{ fontSize: 12 }} unit="%" width={56} />
-              <Tooltip formatter={(v: number) => (v === null ? '–' : `${v.toFixed(3)}%`)} itemSorter={(x) => -(Number(x.value) || 0)} />
-              <Legend onMouseEnter={(o) => setHover(String(o.dataKey ?? ''))} onMouseLeave={() => setHover(null)} />
-              {rows.map((r) => {
-                const dim = hover && hover !== r.label && hover !== 'Base Line 0.2%';
-                return (
-                  <Line key={r.key} type="monotone" dataKey={r.label} stroke={colorOf('line', r.key)} strokeOpacity={dim ? 0.15 : 1}
-                    strokeWidth={hover === r.label ? 3 : 1.75} dot={{ r: 2.5, strokeWidth: 0, fill: colorOf('line', r.key), fillOpacity: dim ? 0.15 : 1 }}
-                    activeDot={{ r: 4 }} connectNulls={false} isAnimationActive={false} />
-                );
-              })}
-              <Line dataKey="Base Line 0.2%" stroke="#2563EB" strokeWidth={1.5} strokeDasharray="6 4" dot={false} activeDot={false} isAnimationActive={false} />
+              <XAxis dataKey="date" tick={{ fontSize: 12 }} />
+              <YAxis tick={{ fontSize: 12 }} unit="%" />
+              <Tooltip formatter={(v: number) => (v === null ? '–' : `${v.toFixed(3)}%`)} />
+              <Legend />
+              {rows.map((r) => <Line key={r.key} dataKey={r.label} stroke={colorOf('line', r.key)} strokeWidth={2.5} dot connectNulls />)}
+              <Line dataKey="Base Line 0.2%" stroke="#2563EB" strokeWidth={2} strokeDasharray="6 4" dot={false} activeDot={false} />
             </LineChart>
           </ResponsiveContainer>
         </div>
@@ -387,7 +347,7 @@ export default function DefectRatePage() {
       <section className="rounded-2xl border border-line bg-surface p-3">
         {/* two lines or more ticked: one coloured line each; else LNW / Over NW / Total Defect of the rows chosen */}
         {several ? (res?.byLine && (res.lines?.join(',') ?? '') === pickedKey
-          ? <CompareChart key={`${customer?.key}|${pickedKey}`} sum={res.byLine} picked={picked} title={customer?.label ?? 'ทุกลูกค้า'} />
+          ? <CompareChart key={`${customer?.key}|${pickedKey}`} sum={res.byLine} picked={picked} title={title} />
           : <div className="grid h-80 place-items-center text-sm text-muted">{busy ? 'กำลังโหลด…' : ''}</div>) : (<>
         <div className="mb-1 text-sm font-medium">{title} · Defect Rate รายวัน (% ของ {baseName})</div>
         <div className="h-80 w-full">
@@ -462,7 +422,7 @@ export default function DefectRatePage() {
       <p className="text-xs text-muted">
         Total Defect = LNW + OVF · %LNW = LNW ÷ {baseName} · %Over NW = OVF ÷ {baseName} · %Defect rate = Total Defect ÷ {baseName} · PPM = Total Defect ÷ {baseName} × 1,000,000 · เส้นประสีน้ำเงิน = Base Line 0.2% (%Defect rate ที่เกินเส้นแสดงเป็นสีแดง) · แถวสีเหลือง = วันล่าสุด · ลูกศร = เทียบ %Defect rate กับวันก่อนหน้า
         {customer && picked.length ? ` · แถวในไฟล์ ${customer.label} ที่ช่อง Line เป็น ${linesLabel}${several ? ' (ตารางรายวันรวมไลน์ที่เลือก)' : ''}` : customer ? ` · ทุกแถวในไฟล์ ${customer.label} (ทุกไลน์ ทุก Code/กะ) รวมรายวัน` : picked.length ? ` · แถวที่ช่อง Line เป็น ${linesLabel} จากไฟล์ของทุกลูกค้า รวมรายวัน` : ''}
-        {several ? ' · ติกไลน์ผลิต 2 ไลน์ขึ้นไป = กราฟเปรียบเทียบ %Defect rate ไลน์ละสี (ชี้ที่ชื่อไลน์ใต้กราฟเพื่อดูเส้นนั้นชัดขึ้น)' : ''}
+        {several ? ' · ติกไลน์ผลิต 2 ไลน์ขึ้นไป = กราฟเปรียบเทียบ %Defect rate รายวัน ไลน์ละสี' : ''}
       </p>
     </div>
   );
