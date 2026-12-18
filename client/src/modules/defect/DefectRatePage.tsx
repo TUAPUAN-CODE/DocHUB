@@ -1,6 +1,6 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, ChartLine, FileSpreadsheet, TrendingDown } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, FileSpreadsheet, TrendingDown } from 'lucide-react';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiError, get } from '@/api/client';
 import { Button } from '@/components/ui/Button';
@@ -14,7 +14,7 @@ interface Day { day: string; pd: number; lnw: number; ovf: number }
 interface Span { first: string; last: string; rows: number; future: number }
 interface SumCell { pd: number; lnw: number; ovf: number }
 interface Summary { by: 'line' | 'customer'; months: string[]; rows: { key: string; label: string; months: Record<string, SumCell>; days: Record<string, SumCell>; total: SumCell }[]; total: { months: Record<string, SumCell>; total: SumCell } }
-interface Result { from?: string; to?: string; summary?: Summary; byLine?: Summary; byCustomer?: Summary; rows: Day[]; fileId: string | null; sheetId: string | null; noLine: number; missing: string[]; span: Span | null }
+interface Result { lines?: string[]; from?: string; to?: string; summary?: Summary; byLine?: Summary; byCustomer?: Summary; rows: Day[]; fileId: string | null; sheetId: string | null; noLine: number; missing: string[]; span: Span | null }
 interface CustomerOpt { key: string; label: string; note: string; fileName: string }
 interface LineOpt { line: string; label: string }
 interface Options { customers: CustomerOpt[]; lines: LineOpt[]; oldCup: Record<string, string> }
@@ -98,20 +98,17 @@ const bucketOf = (day: string, step: Step) => {
 const bucketLabel = (k: string, step: Step) => (step === 'month' ? `${TH_MONTH[+k.slice(5, 7) - 1]} ${k.slice(2, 4)}` : `${+k.slice(8, 10)}/${+k.slice(5, 7)}`);
 
 /**
- * Compare: %Defect rate, one coloured line per production line (of the customer chosen) or per customer (on the line chosen).
- * Chips choose which ones are drawn: all of them, a few, or one; pointing at a chip brings its line forward. Ones with no data are greyed.
+ * Compare the lines ticked in the line picker: %Defect rate, one coloured line per line (the server sends only those in byLine).
  * Per day / week / month (a long period starts per week: the lines have gaps, and days jump a lot); a gap is not bridged by a straight line.
+ * Pointing at a name in the legend brings its line forward; lines ticked that have no data in the period are named under the chart.
  */
-function CompareChart({ sum, choices, title }: { sum: Summary; choices: { key: string; label: string }[]; title: string }) {
-  const has = useMemo(() => new Set(sum.rows.filter((r) => r.total.pd > 0).map((r) => r.key)), [sum]);
-  const [shown, setShown] = useState<string[] | null>(null); // null = every one that has data
+function CompareChart({ sum, picked, title }: { sum: Summary; picked: LineOpt[]; title: string }) {
   const [hover, setHover] = useState<string | null>(null);
-  const allDays = useMemo(() => [...new Set(sum.rows.flatMap((r) => Object.keys(r.days)))].sort(), [sum]);
+  const rows = useMemo(() => sum.rows.filter((r) => r.total.pd > 0), [sum]);
+  const empty = picked.filter((l) => !rows.some((r) => r.key === l.line));
+  const allDays = useMemo(() => [...new Set(rows.flatMap((r) => Object.keys(r.days)))].sort(), [rows]);
   const long = allDays.length > 1 && (Date.parse(allDays[allDays.length - 1]) - Date.parse(allDays[0])) / 86_400_000 > 45;
   const [step, setStep] = useState<Step>(long ? 'week' : 'day');
-  const on = (k: string) => (shown ? shown.includes(k) : has.has(k));
-  const toggle = (k: string) => setShown((cur) => { const base = cur ?? [...has]; return base.includes(k) ? base.filter((x) => x !== k) : [...base, k]; });
-  const rows = sum.rows.filter((r) => on(r.key));
   const data = useMemo(() => {
     // every bucket of the period (so a missing week shows as a gap), each row's cells added up per bucket
     const keys: string[] = [];
@@ -121,7 +118,7 @@ function CompareChart({ sum, choices, title }: { sum: Summary; choices: { key: s
         if (keys[keys.length - 1] !== k) keys.push(k);
       }
     }
-    const sums = sum.rows.map((r) => {
+    const sums = rows.map((r) => {
       const m = new Map<string, SumCell>();
       for (const [day, c] of Object.entries(r.days)) {
         const k = bucketOf(day, step), t = m.get(k) ?? { pd: 0, lnw: 0, ovf: 0 };
@@ -134,30 +131,13 @@ function CompareChart({ sum, choices, title }: { sum: Summary; choices: { key: s
       for (const { r, m } of sums) { const c = m.get(k); o[r.label] = c && c.pd ? +(((c.lnw + c.ovf) / c.pd) * 100).toFixed(3) : null; }
       return o;
     });
-  }, [sum, allDays, step]);
-  const what = sum.by === 'line' ? 'ไลน์' : 'ลูกค้า';
+  }, [rows, allDays, step]);
   const stepName: Record<Step, string> = { day: 'รายวัน', week: 'รายสัปดาห์', month: 'รายเดือน' };
   return (
-    <section className="rounded-2xl border border-line bg-surface p-3">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="text-sm font-medium">{title} · เปรียบเทียบ %Defect rate {stepName[step]} แยกตาม{what}</div>
+    <>
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <div className="text-sm font-medium">{title} · เปรียบเทียบ %Defect rate {stepName[step]} แยกตามไลน์</div>
         <Segmented value={step} onChange={(v) => setStep(v as Step)} options={(['day', 'week', 'month'] as Step[]).map((v) => ({ value: v, label: stepName[v] }))} />
-      </div>
-      <div className="mb-2 flex flex-wrap items-center gap-1.5">
-        <button type="button" onClick={() => setShown(null)} className="h-8 rounded-full border border-line px-3 text-xs font-medium hover:bg-primary/10">ทุก{what}ที่มีข้อมูล</button>
-        <button type="button" onClick={() => setShown([])} className="h-8 rounded-full border border-line px-3 text-xs font-medium hover:bg-primary/10">ล้าง</button>
-        <span className="mx-1 h-5 w-px bg-line" />
-        {choices.map((c) => {
-          const active = on(c.key), data = has.has(c.key), col = colorOf(sum.by, c.key);
-          return (
-            <button key={c.key} type="button" onClick={() => toggle(c.key)} title={data ? '' : 'ไม่มีข้อมูลในช่วงนี้'}
-              onMouseEnter={() => active && setHover(c.key)} onMouseLeave={() => setHover(null)}
-              className={cn('inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium', !data && 'opacity-40')}
-              style={active ? { borderColor: col, background: `${col}1A`, color: col } : { borderColor: 'rgb(var(--line, 226 232 240))' }}>
-              <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: active ? col : '#CBD5E1' }} />{c.label}
-            </button>
-          );
-        })}
       </div>
       {rows.length ? (
         <div className="h-80 w-full">
@@ -167,20 +147,64 @@ function CompareChart({ sum, choices, title }: { sum: Summary; choices: { key: s
               <XAxis dataKey="date" tick={{ fontSize: 12 }} minTickGap={16} />
               <YAxis tick={{ fontSize: 12 }} unit="%" width={56} />
               <Tooltip formatter={(v: number) => (v === null ? '–' : `${v.toFixed(3)}%`)} itemSorter={(x) => -(Number(x.value) || 0)} />
-              <Line dataKey="Base Line 0.2%" stroke="#2563EB" strokeWidth={1.5} strokeDasharray="6 4" dot={false} activeDot={false} isAnimationActive={false} />
+              <Legend onMouseEnter={(o) => setHover(String(o.dataKey ?? ''))} onMouseLeave={() => setHover(null)} />
               {rows.map((r) => {
-                const dim = hover && hover !== r.key;
+                const dim = hover && hover !== r.label && hover !== 'Base Line 0.2%';
                 return (
-                  <Line key={r.key} type="monotone" dataKey={r.label} stroke={colorOf(sum.by, r.key)} strokeOpacity={dim ? 0.15 : 1}
-                    strokeWidth={hover === r.key ? 3 : 1.75} dot={{ r: 2.5, strokeWidth: 0, fill: colorOf(sum.by, r.key), fillOpacity: dim ? 0.15 : 1 }}
+                  <Line key={r.key} type="monotone" dataKey={r.label} stroke={colorOf('line', r.key)} strokeOpacity={dim ? 0.15 : 1}
+                    strokeWidth={hover === r.label ? 3 : 1.75} dot={{ r: 2.5, strokeWidth: 0, fill: colorOf('line', r.key), fillOpacity: dim ? 0.15 : 1 }}
                     activeDot={{ r: 4 }} connectNulls={false} isAnimationActive={false} />
                 );
               })}
+              <Line dataKey="Base Line 0.2%" stroke="#2563EB" strokeWidth={1.5} strokeDasharray="6 4" dot={false} activeDot={false} isAnimationActive={false} />
             </LineChart>
           </ResponsiveContainer>
         </div>
-      ) : <div className="grid h-40 place-items-center text-sm text-muted">เลือก{what}ที่จะเปรียบเทียบด้านบน</div>}
-    </section>
+      ) : <div className="grid h-40 place-items-center text-sm text-muted">ไม่มีข้อมูลของไลน์ที่เลือกในช่วงนี้</div>}
+      {!!rows.length && !!empty.length && <div className="mt-1 text-xs text-muted">ไม่มีข้อมูลในช่วงนี้: {empty.map((l) => l.label).join(', ')}</div>}
+    </>
+  );
+}
+
+/**
+ * The production line: a dropdown of small checkboxes. Nothing ticked (or "All") = every line added up; one line = that line;
+ * two or more = the chart compares them (one coloured line each). Each tick applies at once.
+ */
+function LinePicker({ lines, picked, onChange, disabled }: { lines: LineOpt[]; picked: string[]; onChange: (v: string[]) => void; disabled?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [open]);
+  const set = new Set(picked);
+  const toggle = (k: string) => onChange(lines.map((l) => l.line).filter((x) => (x === k ? !set.has(x) : set.has(x))));
+  const label = !picked.length ? 'All' : picked.length <= 2 ? lines.filter((l) => set.has(l.line)).map((l) => l.label).join(', ') : `${picked.length} ไลน์`;
+  const item = 'flex h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm text-ink hover:bg-primary/10';
+  return (
+    <div ref={box} className="relative mt-1">
+      <button type="button" disabled={disabled} onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open}
+        className="ds-input flex h-10 w-full items-center justify-between gap-2 pl-3 pr-2 text-left text-base sm:w-40">
+        <span className="truncate">{label}</span><ChevronDown className="h-4 w-4 shrink-0 text-muted" />
+      </button>
+      {open && (
+        <div className="absolute left-0 z-30 mt-1 max-h-80 w-full min-w-[11rem] overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-lg sm:w-48" role="listbox" aria-multiselectable="true">
+          <label className={item}>
+            <input type="checkbox" className="h-4 w-4 accent-primary" checked={!picked.length} onChange={() => onChange([])} />All (ทุกไลน์รวมกัน)
+          </label>
+          <div className="my-1 h-px bg-line" />
+          {lines.map((l) => (
+            <label key={l.line} className={item}>
+              <input type="checkbox" className="h-4 w-4 accent-primary" checked={set.has(l.line)} onChange={() => toggle(l.line)} />
+              <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: colorOf('line', l.line) }} />{l.label}
+            </label>
+          ))}
+          <div className="px-2 pb-1 pt-1.5 text-[11px] leading-snug text-muted">ติก 2 ไลน์ขึ้นไป = กราฟเปรียบเทียบไลน์</div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -226,6 +250,7 @@ const save = (v: Saved) => { try { sessionStorage.setItem(savedKey(), JSON.strin
  * ("Defect Rate (LNW, OVF) <customer>"), each row with its production line in the column Line. Two separate views:
  *  - pick a customer → line "-": every line of that customer;
  *  - pick a line → customer "-": that line, every customer.
+ *  - tick two lines or more (LinePicker) → the chart compares them, one coloured line each; the day table adds them up.
  * The lists come from the server (GET /defect-rate/options).
  */
 const dmy = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
@@ -244,7 +269,6 @@ export default function DefectRatePage() {
   // '' = not chosen: the server shows every date the chosen rows cover and says which (res.from / res.to)
   const [from, setFrom] = useState(isDate(saved.from) && isDate(saved.to) ? saved.from : '');
   const [to, setTo] = useState(isDate(saved.from) && isDate(saved.to) ? saved.to : '');
-  const [compare, setCompare] = useState<'line' | 'customer' | null>(null);
   const [res, setRes] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -264,12 +288,18 @@ export default function DefectRatePage() {
     setSp(n, { replace: true });
   }, [opts]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // customer and line are chosen separately and together: ?customer=soup&line=1 · 'all' (or missing) = every one
+  // customer and lines are chosen separately and together: ?customer=soup&line=1 or &line=1,3,5 (several = compare them) · 'all' (or missing) = every one
   const chosen = !!(sp.get('customer') || sp.get('line') || sp.get('cup'));
   const pCust = sp.get('customer'), pLine = sp.get('line') ?? (sp.get('cup') ? opts?.oldCup[sp.get('cup')!] : null);
-  const line = opts?.lines.find((l) => l.line === pLine) ?? null;
+  const pLines = new Set((pLine ?? '').split(','));
+  const picked = opts?.lines.filter((l) => pLines.has(l.line)) ?? [];
+  const pickedKey = picked.map((l) => l.line).join(',');
+  /** one line ticked (null: none = every line, or several) */
+  const line = picked.length === 1 ? picked[0] : null;
+  const several = picked.length > 1;
   const customer = opts?.customers.find((c) => c.key === pCust) ?? null;
-  const title = `${customer ? customer.label : 'ทุกลูกค้า'} · ${line ? line.label : 'ทุกไลน์'}`;
+  const linesLabel = picked.length ? picked.map((l) => l.label).join(', ') : 'ทุกไลน์';
+  const title = `${customer ? customer.label : 'ทุกลูกค้า'} · ${linesLabel}`;
   const pick = (k: 'customer' | 'line', v: string) => setSp((p) => {
     const n = new URLSearchParams();
     n.set('customer', k === 'customer' ? (v === '-' ? 'all' : v) : (p.get('customer') ?? 'all'));
@@ -282,15 +312,18 @@ export default function DefectRatePage() {
   useEffect(() => {
     // only a choice that is in the address: while leaving the page the address is already the next page's, which must not be kept
     if (!opts || !chosen) return;
-    save({ customer: customer?.key, line: line?.line, from: from || undefined, to: to || undefined });
-  }, [opts, customer?.key, line?.line, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
+    save({ customer: customer?.key, line: pickedKey || undefined, from: from || undefined, to: to || undefined });
+  }, [opts, customer?.key, pickedKey, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ticking several lines quickly sends several requests: only the newest one's answer is shown
+  const seq = useRef(0);
   const load = useCallback(async () => {
     if (!opts || !chosen) return;
+    const mine = ++seq.current;
     setBusy(true);
     setErr(null);
     // 502 / 503 / 504 = the tunnel could not reach the server for a moment (restart, busy start-up): try again twice before showing an error
-    const params = { customer: customer?.key ?? '', line: line?.line ?? '', from, to };
+    const params = { customer: customer?.key ?? '', line: pickedKey, from, to };
     const fetchOnce = () => get<Result>('/defect-rate', params);
     try {
       let out: Result | null = null;
@@ -301,10 +334,10 @@ export default function DefectRatePage() {
           await new Promise((ok) => setTimeout(ok, 1500 * (i + 1)));
         }
       }
-      setRes(out);
+      if (mine === seq.current) setRes(out);
     }
-    catch (e) { const m = apiError(e).message; setRes(null); setErr(m); toast.error(m, 'ดึงข้อมูลไม่สำเร็จ'); } finally { setBusy(false); }
-  }, [opts, chosen, customer?.key, line?.line, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
+    catch (e) { if (mine !== seq.current) return; const m = apiError(e).message; setRes(null); setErr(m); toast.error(m, 'ดึงข้อมูลไม่สำเร็จ'); } finally { if (mine === seq.current) setBusy(false); }
+  }, [opts, chosen, customer?.key, pickedKey, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
   const shownFrom = from || res?.from || '', shownTo = to || res?.to || '';
 
@@ -343,28 +376,19 @@ export default function DefectRatePage() {
         </div>
         <div className="grid grid-cols-2 items-end gap-3 border-t border-line pt-3 sm:flex sm:flex-wrap">
           <label className="col-span-2 text-xs font-medium text-muted sm:col-span-1">ไลน์ผลิต
-            <select value={line?.line ?? '-'} onChange={(e) => pick('line', e.target.value)} disabled={!opts} className="ds-input mt-1 block h-10 w-full pl-3 pr-3 text-base sm:w-40">
-              <option value="-">All</option>
-              {opts?.lines.map((l) => <option key={l.line} value={l.line}>{l.label}</option>)}
-            </select>
+            <LinePicker lines={opts?.lines ?? []} picked={picked.map((l) => l.line)} onChange={(v) => pick('line', v.length ? v.join(',') : '-')} disabled={!opts} />
           </label>
           <label className="text-xs font-medium text-muted">ตั้งแต่<TextInput type="date" value={shownFrom} onChange={(e) => setPeriod(e.target.value, to || shownTo)} className="mt-1 block h-10 w-full text-base sm:w-44" /></label>
           <label className="text-xs font-medium text-muted">ถึง<TextInput type="date" value={shownTo} onChange={(e) => setPeriod(from || shownFrom, e.target.value)} className="mt-1 block h-10 w-full text-base sm:w-44" /></label>
           <Button loading={busy} onClick={() => void load()} className="col-span-2 h-10 sm:col-span-1">ดึงข้อมูล</Button>
-          {/* compare: the lines of the customer chosen (all customers when All), or the customers on the line chosen */}
-          <div className="col-span-2 flex gap-2 sm:col-span-1 sm:ml-auto">
-            {(['line', 'customer'] as const).map((k) => (
-              <button key={k} type="button" onClick={() => setCompare((c) => (c === k ? null : k))}
-                className={cn('inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-medium sm:flex-none',
-                  compare === k ? 'border-primary bg-primary text-white' : 'border-line bg-surface hover:bg-primary/10')}>
-                <ChartLine className="h-4 w-4" />{k === 'line' ? `เปรียบเทียบไลน์${customer ? ` (${customer.label})` : ''}` : `เปรียบเทียบลูกค้า${line ? ` (${line.label})` : ''}`}
-              </button>
-            ))}
-          </div>
         </div>
       </section>
 
       <section className="rounded-2xl border border-line bg-surface p-3">
+        {/* two lines or more ticked: one coloured line each; else LNW / Over NW / Total Defect of the rows chosen */}
+        {several ? (res?.byLine && (res.lines?.join(',') ?? '') === pickedKey
+          ? <CompareChart key={`${customer?.key}|${pickedKey}`} sum={res.byLine} picked={picked} title={customer?.label ?? 'ทุกลูกค้า'} />
+          : <div className="grid h-80 place-items-center text-sm text-muted">{busy ? 'กำลังโหลด…' : ''}</div>) : (<>
         <div className="mb-1 text-sm font-medium">{title} · Defect Rate รายวัน (% ของ {baseName})</div>
         <div className="h-80 w-full">
           <ResponsiveContainer>
@@ -380,22 +404,17 @@ export default function DefectRatePage() {
               <Line dataKey="Base Line 0.2%" stroke="#2563EB" strokeWidth={2} strokeDasharray="6 4" dot={false} activeDot={false} />
             </LineChart>
           </ResponsiveContainer>
-        </div>
-        {!!line && !!res?.noLine && <div className="mt-1 text-xs text-amber-700">มี {res.noLine.toLocaleString()} แถวในช่วงนี้ที่ช่อง Line ว่างหรือไม่ใช่ Cup1–Cup11 — ไม่ได้นับในไลน์ใด (ยังนับในกราฟของลูกค้านั้น) · แก้ช่อง Line ในไฟล์ลูกค้าให้เป็นเลขไลน์</div>}
+        </div></>)}
+        {!!picked.length && !!res?.noLine && <div className="mt-1 text-xs text-amber-700">มี {res.noLine.toLocaleString()} แถวในช่วงนี้ที่ช่อง Line ว่างหรือไม่ใช่ Cup1–Cup11 — ไม่ได้นับในไลน์ใด (ยังนับในกราฟของลูกค้านั้น) · แก้ช่อง Line ในไฟล์ลูกค้าให้เป็นเลขไลน์</div>}
         {!busy && !!res?.span && (rows.length
-          ? <div className="mt-2 text-xs text-muted">ข้อมูลที่กรอกไว้ทั้งหมด{line ? ` ของ ${line.label}` : ''}: <b>{dmy(res.span.first)} – {dmy(res.span.last)}</b> ({res.span.rows.toLocaleString()} แถว)</div>
+          ? <div className="mt-2 text-xs text-muted">ข้อมูลที่กรอกไว้ทั้งหมด{picked.length ? ` ของ ${linesLabel}` : ''}: <b>{dmy(res.span.first)} – {dmy(res.span.last)}</b> ({res.span.rows.toLocaleString()} แถว)</div>
           : <div className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">ไม่มีข้อมูลในช่วง {dmy(shownFrom)} – {dmy(shownTo)} · ข้อมูลที่กรอกไว้อยู่ช่วง <b>{dmy(res.span.first)} – {dmy(res.span.last)}</b> ({res.span.rows.toLocaleString()} แถว) <button type="button" className="ml-1 font-medium text-primary underline" onClick={() => { const [x, y] = spanPeriod(res.span!); setFrom(x); setTo(y); }}>ดูช่วงนี้</button></div>)}
         {!!res?.span?.future && <div className="mt-1 text-xs text-red-700">มี {res.span.future.toLocaleString()} แถวที่ช่อง Date เป็นวันในอนาคต (ล่าสุด {dmy(res.span.last)}) — น่าจะพิมพ์ปีผิด ตรวจช่อง Date ในไฟล์</div>}
         {!!res?.missing?.length && <div className="mt-1 text-xs text-amber-700">ไม่พบไฟล์ {res.missing.join(', ')} — ข้อมูลของลูกค้าเหล่านี้ไม่ได้นับ</div>}
         {noBase && <div className="mt-1 text-xs text-amber-700">บางวันไม่มี {baseName} จึงไม่มีจุดของวันนั้นในกราฟ{' — กรอก PD Quantity ของวันนั้นให้ครบ'}</div>}
       </section>
 
-      {!busy && compare && opts && res?.[compare === 'line' ? 'byLine' : 'byCustomer'] && (
-        <CompareChart key={`${compare}|${customer?.key}|${line?.line}`} sum={res[compare === 'line' ? 'byLine' : 'byCustomer']!}
-          title={compare === 'line' ? (customer?.label ?? 'ทุกลูกค้า') : (line?.label ?? 'ทุกไลน์')}
-          choices={compare === 'line' ? opts.lines.map((l) => ({ key: l.line, label: l.label })) : opts.customers.map((c) => ({ key: c.key, label: c.label }))} />
-      )}
-      {!busy && res?.summary && <SummaryTable sum={(compare === 'line' ? res.byLine : compare === 'customer' ? res.byCustomer : null) ?? res.summary} />}
+      {!busy && res?.summary && <SummaryTable sum={res.summary} />}
 
       <div className="overflow-x-auto rounded-xl border border-line bg-surface">
         <table className="w-full border-collapse text-sm">
@@ -436,13 +455,14 @@ export default function DefectRatePage() {
                 </tr>
               );
             })}
-            {!data.length && <tr><td colSpan={10} className="p-4 text-center text-muted">{busy || !opts ? 'กำลังโหลด…' : err ? <span className="font-medium text-red-700">ดึงข้อมูลไม่สำเร็จ — {/50[234]/.test(err) ? 'เชื่อมต่อ server ไม่ได้ชั่วคราว (server อาจกำลังเริ่มใหม่) ลองกด "ดึงข้อมูล" อีกครั้ง' : err}</span> : res?.span ? 'ไม่มีข้อมูลในช่วงที่เลือก — ดูช่วงที่มีข้อมูลใต้กราฟ' : customer ? `ไม่พบข้อมูลในช่วงนี้ — กรอกข้อมูลในไฟล์ ${customer.fileName}` : `ไม่พบข้อมูลของ ${line?.label ?? ''} ในช่วงนี้ — ช่อง Line ในไฟล์ลูกค้าต้องเป็น ${line?.line ?? ''} หรือ ${line?.label ?? ''}`}</td></tr>}
+            {!data.length && <tr><td colSpan={10} className="p-4 text-center text-muted">{busy || !opts ? 'กำลังโหลด…' : err ? <span className="font-medium text-red-700">ดึงข้อมูลไม่สำเร็จ — {/50[234]/.test(err) ? 'เชื่อมต่อ server ไม่ได้ชั่วคราว (server อาจกำลังเริ่มใหม่) ลองกด "ดึงข้อมูล" อีกครั้ง' : err}</span> : res?.span ? 'ไม่มีข้อมูลในช่วงที่เลือก — ดูช่วงที่มีข้อมูลใต้กราฟ' : customer ? `ไม่พบข้อมูลในช่วงนี้ — กรอกข้อมูลในไฟล์ ${customer.fileName}` : `ไม่พบข้อมูลของ ${linesLabel} ในช่วงนี้ — ช่อง Line ในไฟล์ลูกค้าต้องเป็นเลขไลน์ เช่น ${picked[0]?.line ?? '1'} หรือ ${picked[0]?.label ?? 'Cup1'}`}</td></tr>}
           </tbody>
         </table>
       </div>
       <p className="text-xs text-muted">
         Total Defect = LNW + OVF · %LNW = LNW ÷ {baseName} · %Over NW = OVF ÷ {baseName} · %Defect rate = Total Defect ÷ {baseName} · PPM = Total Defect ÷ {baseName} × 1,000,000 · เส้นประสีน้ำเงิน = Base Line 0.2% (%Defect rate ที่เกินเส้นแสดงเป็นสีแดง) · แถวสีเหลือง = วันล่าสุด · ลูกศร = เทียบ %Defect rate กับวันก่อนหน้า
-        {customer && line ? ` · แถวในไฟล์ ${customer.label} ที่ช่อง Line เป็น ${line.label}` : customer ? ` · ทุกแถวในไฟล์ ${customer.label} (ทุกไลน์ ทุก Code/กะ) รวมรายวัน` : line ? ` · แถวที่ช่อง Line เป็น ${line.label} จากไฟล์ของทุกลูกค้า รวมรายวัน` : ''}
+        {customer && picked.length ? ` · แถวในไฟล์ ${customer.label} ที่ช่อง Line เป็น ${linesLabel}${several ? ' (ตารางรายวันรวมไลน์ที่เลือก)' : ''}` : customer ? ` · ทุกแถวในไฟล์ ${customer.label} (ทุกไลน์ ทุก Code/กะ) รวมรายวัน` : picked.length ? ` · แถวที่ช่อง Line เป็น ${linesLabel} จากไฟล์ของทุกลูกค้า รวมรายวัน` : ''}
+        {several ? ' · ติกไลน์ผลิต 2 ไลน์ขึ้นไป = กราฟเปรียบเทียบ %Defect rate ไลน์ละสี (ชี้ที่ชื่อไลน์ใต้กราฟเพื่อดูเส้นนั้นชัดขึ้น)' : ''}
       </p>
     </div>
   );

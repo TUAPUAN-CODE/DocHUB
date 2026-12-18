@@ -35,6 +35,11 @@ export const COLS = { date: 'Date', pd: 'PD Quantity', lnw: 'LNW', ovf: 'OVF', l
 export const OLD_CUP: Record<string, Line> = { '2': '2', '3': '3', '3wh': '3', '9': '9', '10': '10', '11': '11' };
 
 /** the production line typed in the column Line: "2", "Cup2", "cup 2", "CUP-02", 2.0 → '2'; anything else → null */
+/** the lines chosen: one, several (to compare them) or none / empty = every line */
+export type Lines = Line | readonly Line[] | null;
+const lineSet = (l: Lines): Set<Line> | null => (!l ? null : typeof l === 'string' ? new Set([l]) : l.length ? new Set(l) : null);
+const outOf = (want: Set<Line> | null, l: Line | null) => !!want && (!l || !want.has(l));
+
 export function lineOf(v: string | number | null | undefined): Line | null {
   const m = String(v ?? '').trim().match(/^(?:cup)?[\s\-_.]*0*(\d{1,2})(?:\.0+)?$/i);
   return m && (LINES as readonly string[]).includes(m[1]) ? (m[1] as Line) : null;
@@ -46,7 +51,7 @@ export interface Span { first: string; last: string; rows: number; future: numbe
 /** the summary table under the chart: one row per line (a customer chosen) or per customer (a line chosen), one column per month */
 export interface SummaryCell { pd: number; lnw: number; ovf: number }
 export interface Summary { by: 'line' | 'customer'; months: string[]; rows: { key: string; label: string; months: Record<string, SummaryCell>; days: Record<string, SummaryCell>; total: SummaryCell }[]; total: { months: Record<string, SummaryCell>; total: SummaryCell } }
-export interface DefectResult { customer: Customer | null; line: Line | null; from: string; to: string; noLine: number; span: Span | null; summary: Summary; byLine: Summary; byCustomer: Summary; fileId: string | null; sheetId: string | null; missing: string[]; rows: DefectDay[] }
+export interface DefectResult { customer: Customer | null; line: Line | null; lines: Line[]; from: string; to: string; noLine: number; span: Span | null; summary: Summary; byLine: Summary; byCustomer: Summary; fileId: string | null; sheetId: string | null; missing: string[]; rows: DefectDay[] }
 
 export async function customerSheet(c: Customer): Promise<{ sheetId: string; fileId: string } | null> {
   const x = byKey(c);
@@ -121,14 +126,15 @@ export async function groupsOf(info: SheetInfo, from: string, to: string): Promi
   return rows.map((x: any) => ({ day: String(x.day), line: x.line == null ? null : String(x.line), pd: Number(x.pd), lnw: Number(x.lnw), ovf: Number(x.ovf), n: Number(x.n) }));
 }
 
-/** per day, the groups of the line (all lines when line is null); noLine = rows whose Line is not Cup1 … Cup11 */
-export function sumByDay(groups: LineGroup[], line: Line | null) {
+/** per day, the groups of the line(s) added up (all lines when none); noLine = rows whose Line is not Cup1 … Cup11 */
+export function sumByDay(groups: LineGroup[], line: Lines) {
   const byDay = new Map<string, DefectDay>();
+  const want = lineSet(line);
   let noLine = 0;
   for (const g of groups) {
     const l = lineOf(g.line);
     if (!l) noLine += g.n;
-    if (line && l !== line) continue;
+    if (outOf(want, l)) continue;
     const d = byDay.get(g.day) ?? { day: g.day, pd: 0, lnw: 0, ovf: 0, readings: 0, src: 'entered' as const };
     d.pd += g.pd; d.lnw += g.lnw; d.ovf += g.ovf; d.readings = d.pd;
     byDay.set(g.day, d);
@@ -138,11 +144,12 @@ export function sumByDay(groups: LineGroup[], line: Line | null) {
 
 const bangkokToday = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
 
-/** the dates covered by the rows of the line (all lines when null) */
-export function spanOf(spans: SpanGroup[], line: Line | null): Span | null {
+/** the dates covered by the rows of the line(s) (all lines when none) */
+export function spanOf(spans: SpanGroup[], line: Lines): Span | null {
+  const want = lineSet(line);
   let out = null as Span | null;
   for (const g of spans) {
-    if (line && lineOf(g.line) !== line) continue;
+    if (outOf(want, lineOf(g.line))) continue;
     out = out
       ? { first: g.first < out.first ? g.first : out.first, last: g.last > out.last ? g.last : out.last, rows: out.rows + g.n, future: out.future + g.future }
       : { first: g.first, last: g.last, rows: g.n, future: g.future };
@@ -155,16 +162,17 @@ const addTo = (c: SummaryCell, g: { pd: number; lnw: number; ovf: number }) => {
 
 /**
  * per month (and per day, for the chart with one line per row): a customer chosen → one row per line of its rows (rows without a line under "ไม่ระบุไลน์"), a line chosen → one row per customer
- * (only that line's rows); rows that have nothing in the period are left out. Months = every month of the period, in order.
+ * (only that line's rows); line(s) given with by = 'line' → only those lines. Rows that have nothing in the period are left out. Months = every month of the period, in order.
  */
-export function summaryOf(sheets: { k: Customer; groups: LineGroup[] }[], line: Line | null, by: 'line' | 'customer', from: string, to: string): Summary {
+export function summaryOf(sheets: { k: Customer; groups: LineGroup[] }[], line: Lines, by: 'line' | 'customer', from: string, to: string): Summary {
+  const want = lineSet(line);
   const months: string[] = [];
   for (let d = new Date(`${from.slice(0, 7)}-01T00:00:00Z`); d.toISOString().slice(0, 7) <= to.slice(0, 7); d.setUTCMonth(d.getUTCMonth() + 1)) months.push(d.toISOString().slice(0, 7));
   const rows = new Map<string, Summary['rows'][number]>();
   const total = { months: {} as Record<string, SummaryCell>, total: emptyCell() };
   for (const sh of sheets) for (const g of sh.groups) {
     const l = lineOf(g.line);
-    if (line && l !== line) continue;
+    if (outOf(want, l)) continue;
     const key = by === 'line' ? (l ?? '-') : sh.k;
     const label = by === 'line' ? (l ? `Cup${l}` : 'ไม่ระบุไลน์') : CUSTOMERS.find((c) => c.key === sh.k)!.label;
     const row = rows.get(key) ?? { key, label, months: {}, days: {}, total: emptyCell() };
@@ -193,11 +201,15 @@ export function defaultPeriod(span: Span | null, today: string): [string, string
 }
 
 /**
- * Defect Rate per day of the rows of a customer (or every customer) on a line (or every line) — both can be chosen together.
- * byLine = those customer's rows per line (every line, to compare the lines); byCustomer = the rows of the line per customer (every customer).
+ * Defect Rate per day of the rows of a customer (or every customer) on the lines chosen (none = every line) — both can be chosen together.
+ * Several lines = compare them: byLine = those customer's rows per line, only the lines chosen (one or none chosen: every line);
+ * byCustomer = the rows of the lines chosen per customer (every customer). rows = the lines chosen added up per day.
+ * The summary table: several lines → per line; else a customer chosen → per line, no customer → per customer.
  * No period given: defaultPeriod of the rows chosen.
  */
-export async function defectRate(customer: Customer | null, line: Line | null, from: string | null, to: string | null): Promise<DefectResult> {
+export async function defectRate(customer: Customer | null, lines: readonly Line[], from: string | null, to: string | null): Promise<DefectResult> {
+  const line = lines.length ? lines : null;
+  const several = lines.length > 1;
   const infos = await Promise.all(CUSTOMER_KEYS.map(async (k) => ({ k, s: await sheetInfo(k) })));
   const missing = infos.filter((x) => !x.s).map((x) => FILE.fileName(x.k));
   if (customer && !infos.find((x) => x.k === customer)!.s) throw badRequest(`ไม่พบไฟล์ "${FILE.fileName(customer)}" หรือคอลัมน์ Date / Line / PD Quantity / LNW / OVF ถูกลบ — ตรวจในหน้าไฟล์ทั้งหมด`);
@@ -207,11 +219,11 @@ export async function defectRate(customer: Customer | null, line: Line | null, f
   const all = await Promise.all(infos.filter((x) => x.s).map(async (x) => ({ k: x.k, groups: await groupsOf(x.s!, f, t) })));
   const chosen = all.filter((x) => !customer || x.k === customer);
   const { days, noLine } = sumByDay(chosen.flatMap((x) => x.groups), line);
-  const byLine = summaryOf(chosen, null, 'line', f, t);
+  const byLine = summaryOf(chosen, several ? line : null, 'line', f, t);
   const byCustomer = summaryOf(all, line, 'customer', f, t);
   const one = customer ? infos.find((x) => x.k === customer)!.s : null;
   return {
-    customer, line, from: f, to: t, noLine, span, summary: customer ? byLine : byCustomer, byLine, byCustomer,
+    customer, line: lines.length === 1 ? lines[0] : null, lines: [...lines], from: f, to: t, noLine, span, summary: customer || several ? byLine : byCustomer, byLine, byCustomer,
     missing: customer ? [] : missing, fileId: one?.fileId ?? null, sheetId: one?.sheetId ?? null, rows: days,
   };
 }
