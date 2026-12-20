@@ -1,7 +1,7 @@
 import type { DelayLine } from './lines';
 
 /**
- * Plant of each production line (given by the factory). The Delay report F3PFPF67 / F3PFPV04 made by the AI needs no questions:
+ * Plant of each production line (given by the factory). The Delay report F3PFPF67 (PDF / Excel) made by the AI needs no questions:
  * Plant comes from the line, Shift from the time packing was done. Lines are compared without spaces / capitals ("Cup 14" = "Cup14").
  */
 const TABLE = `Cup1 PF1|Cup2 PF1|Cup3 PF1|Cup4 PF1|Cup5 PF1|Cup6 PF2|Cup7 PF2|Cup9 PF1|Can F PF1|Can K PF1|Can P PF2|Can R PF2|Can T PF2|Can U PF2|Can Y PF2|Can Z PF2|Pouch PF2 PF2|Pouch Sachet PF1|Pouch Spout 1 PF1|Cup10 PF1|Cup11 PF1|Cup12 PF1|Cup13 PF1|Can B PF1|Can C PF1|Can D PF1|Can E PF1|Can H PF1|Can J PF1|Cup8 PF1|Pouch PF1 PF1|Auto C PF1|Auto D PF1|Auto A PF2|Auto B PF1|Auto E PF2|Pouch VS PF1|Auto F PF2|FD FD|Cup 14 PF1|Pouch Spout 2 PF1|Pouch Spout 3 PF1|Big Spout PF1|Auto B+C PF1|Auto C+D PF1|Pouch Jerky Jerky`;

@@ -1,8 +1,8 @@
-// Excel รายงานควบคุมเวลาการผลิต ตามแบบฟอร์ม F3PFPV04 (ไฟล์ต้นฉบับ src/assets/templates/F3PFPV04.xlsx)
+// Excel รายงานควบคุมเวลาการผลิต ตามแบบฟอร์ม F3PFPF67 (ไฟล์ต้นฉบับของ DelayHUB; ชื่อชีตข้างในไฟล์ยังเป็น "F3PFPV04 (2)" — ตอนส่งออกเปลี่ยนเป็น "F3PFPF67 (หน้า 1)")
 // เปิดไฟล์ต้นฉบับแล้วเติมค่าลงเซลล์โดยตรง (แก้ XML ในไฟล์) — รูปแบบ เส้น โลโก้ ขนาดหน้ากระดาษคงเดิมทุกอย่าง
-// 1 หน้า = 17 แถว (แถว 11–27) · เกิน 17 แถว = เพิ่มชีต "F3PFPV04 (หน้า n)" ทีละหน้า
+// 1 หน้า = 17 แถว (แถว 11–27) · เกิน 17 แถว = เพิ่มชีต "F3PFPF67 (หน้า n)" ทีละหน้า
 // @ts-nocheck — ported from DelayHUB (frontend/src/component/Pack/ReportRawmatNotEditTIME/Asset/delayReportExcel.js) so the file is the same.
-// The blank form F3PFPV04.xlsx is DelayHUB's: the DocHUB server fetches it from DelayHUB (GET /api/delay-report/template.xlsx); the values of
+// The blank form F3PFPF67 (template file) is DelayHUB's: the DocHUB server fetches it from DelayHUB (GET /api/delay-report/template.xlsx); the values of
 // every line were computed by DelayHUB and come from the sheet (./lines.ts → DelayLine).
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 import { http } from '@/api/client';
@@ -123,7 +123,7 @@ export const exportDelayReportExcelGroups = async (groups: { rows: DelayLine[]; 
     files[`xl/drawings/_rels/${drawingFile}.rels`] = baseDrawingRels;
     wbRels = wbRels.replace('</Relationships>', `<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/${sheetFile}"/></Relationships>`);
     types = types.replace('</Types>', `<Override PartName="/xl/worksheets/${sheetFile}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/drawings/${drawingFile}" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>`);
-    extraSheets.push(`<sheet name="F3PFPV04 (หน้า ${p})" sheetId="${nextSheetId}" r:id="${rid}"/>`);
+    extraSheets.push(`<sheet name="F3PFPF67 (หน้า ${p})" sheetId="${nextSheetId}" r:id="${rid}"/>`);
     nextSheetId += 1;
   }
   if (extraSheets.length) {
@@ -131,7 +131,7 @@ export const exportDelayReportExcelGroups = async (groups: { rows: DelayLine[]; 
     workbook = workbook.replace(/(<sheet name="F3PFPV04 \(2\)"[^>]*\/>)/, `$1${extraSheets.join('')}`);
     workbook = workbook.replace(/localSheetId="(\d+)"/g, (all, n) => (Number(n) > 0 ? `localSheetId="${Number(n) + extraSheets.length}"` : all));
   }
-  workbook = workbook.replace(/<sheet name="F3PFPV04 \(2\)"/, '<sheet name="F3PFPV04 (หน้า 1)"').replace(/'F3PFPV04 \(2\)'!/g, "'F3PFPV04 (หน้า 1)'!");
+  workbook = workbook.replace(/<sheet name="F3PFPV04 \(2\)"/, '<sheet name="F3PFPF67 (หน้า 1)"').replace(/'F3PFPV04 \(2\)'!/g, "'F3PFPF67 (หน้า 1)'!");
   write('xl/workbook.xml', workbook);
   write('xl/_rels/workbook.xml.rels', wbRels);
   write('[Content_Types].xml', types);
@@ -145,7 +145,7 @@ export const exportDelayReportExcelGroups = async (groups: { rows: DelayLine[]; 
   const blob = new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `F3PFPV04_${meta.exportDate || new Date().toISOString().slice(0, 10)}.xlsx`;
+  a.download = `F3PFPF67_${meta.exportDate || new Date().toISOString().slice(0, 10)}.xlsx`;
   document.body.appendChild(a);
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);

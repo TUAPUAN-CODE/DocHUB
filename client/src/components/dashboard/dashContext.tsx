@@ -13,16 +13,33 @@ export interface DashCtxValue {
 export const DashCtx = createContext<DashCtxValue>({ slicers: {}, setSlicer: () => undefined, widgets: [] });
 export const useDash = () => useContext(DashCtx);
 
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+/** latest day chosen in the date slicers that target this widget (same sheet): "ถึง" of a range, today for "ตั้งแต่" only; undefined = none chosen */
+function slicerEnd(ctx: DashCtxValue, widgetId: string, sheetId: string): string | undefined {
+  let end: string | undefined;
+  for (const s of ctx.widgets) {
+    if (s.type !== 'slicer' || s.id === widgetId || s.style?.hidden || s.config?.mode !== 'date' || s.dataSource?.sheetId !== sheetId) continue;
+    const targets: string[] = s.config.targets ?? [];
+    if (targets.length && !targets.includes(widgetId)) continue;
+    const f = ctx.slicers[s.id];
+    if (!f) continue;
+    const day = String(f.op === 'between' ? f.value2 : f.op === 'lte' ? f.value : f.op === 'gte' ? todayTh() : '').slice(0, 10);
+    if (YMD.test(day) && (!end || day > end)) end = day;
+  }
+  return end;
+}
+
 /** Adds the filters of every active slicer that targets this widget (same sheet) */
 export function withSlicers(ctx: DashCtxValue, widgetId: string, ds: DataSource | null): DataSource | null {
   if (!ds) return ds;
   const extra: ColumnFilter[] = [];
-  // config.lastDays (+ optional lastDaysEnd = days before today the period ends, default 0): a period of its own that does not follow the
-  // date slicers, e.g. a trend line that always shows the 7 days before yesterday while the cards show the day chosen in the slicer
+  // config.lastDays (+ optional lastDaysEnd = days before today the period ends, default 0): a period of its own, e.g. a trend line of the
+  // 7 days up to the last day chosen in the date slicer while the cards show only the day(s) chosen. With no end chosen in a date slicer the
+  // period ends lastDaysEnd days before today (the Delay Cold Storage line: yesterday); choosing today moves it to today.
   const self = ctx.widgets.find((x) => x.id === widgetId);
   const lastDays = Number(self?.config?.lastDays) || 0;
   if (lastDays > 0 && ds.xColumnId) {
-    const end = daysBefore(todayTh(), Number(self?.config?.lastDaysEnd) || 0);
+    const end = slicerEnd(ctx, widgetId, ds.sheetId) ?? daysBefore(todayTh(), Number(self?.config?.lastDaysEnd) || 0);
     extra.push({ columnId: ds.xColumnId, op: 'between', value: daysBefore(end, lastDays - 1), value2: end } as ColumnFilter);
   }
   for (const s of ctx.widgets) {

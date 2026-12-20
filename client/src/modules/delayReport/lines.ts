@@ -2,7 +2,7 @@ import type { Column, Row } from '@/types';
 
 /**
  * "รายงาน Delay F3PFPF67" (DelayHUB's Delay report, copied every day by the connector set up in server/src/modules/delayReport): a sheet is one
- * when it has these columns. Its rows become the lines of the PDF F3PFPF67 / Excel F3PFPV04 exactly as DelayHUB prints them.
+ * when it has these columns. Its rows become the lines of the F3PFPF67 PDF / Excel exactly as DelayHUB prints them.
  * Column names = server/src/modules/delayReport/columns.ts (keep in step).
  */
 const FIELDS: Record<string, string> = {

@@ -52,7 +52,7 @@ export async function runAiExport(a: ExportAction, user: string, onStatus?: (m: 
     if (a.format === 'delay_xlsx') {
       const { exportDelayReportExcelGroups } = await import('@/modules/delayReport/excel');
       await exportDelayReportExcelGroups(groups.map((g) => ({ rows: g.rows, meta: { ...metaOf(g), ...sig } })));
-      return `Excel F3PFPV04 · ${about}`;
+      return `Excel F3PFPF67 · ${about}`;
     }
     const [{ buildDelayReportPdf }, regular, bold] = await Promise.all([import('@/modules/delayReport/pdf'), loadFontB64('Sarabun-Regular.ttf'), loadFontB64('Sarabun-Bold.ttf')]);
     let doc: Awaited<ReturnType<typeof buildDelayReportPdf>> | null = null;
