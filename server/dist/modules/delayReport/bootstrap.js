@@ -69,7 +69,8 @@ async function ensureDelayConnector() {
     logger_1.logger.info(`DelayHUB: ตั้ง connector "${columns_1.DELAY_CONNECTOR_NAME}" ดึงทุกวัน ${runAt} น. (${days} วันล่าสุด)`);
     return String(r.connector_id);
 }
-/** The Excel form F3PFPV04 (blank template) is DelayHUB's: fetched from it and kept in UPLOAD_DIR/delayhub (refreshed once a day) */
+/** The Excel form F3PFPF67 (blank template) is DelayHUB's: fetched from it and kept in UPLOAD_DIR/delayhub (refreshed once a day).
+ *  The cached copy keeps its old file name F3PFPV04.xlsx: a server that cannot reach DelayHUB still has it. */
 const TEMPLATE = () => path_1.default.resolve(env_1.env.uploadDir, 'delayhub', 'F3PFPV04.xlsx');
 async function delayTemplate() {
     const file = TEMPLATE();

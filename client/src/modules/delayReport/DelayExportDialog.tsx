@@ -12,7 +12,7 @@ const p2 = (n: number) => String(n).padStart(2, '0');
 const thaiDate = (ymd: string) => { if (!ymd) return ''; const [y, m, d] = ymd.split('-'); return `${d}/${m}/${Number(y) + 543}`; };
 
 /**
- * Export of the Delay report like DelayHUB's "ดำเนินการเสร็จสิ้น" page: PDF F3PFPF67 or Excel F3PFPV04 of the rows the sheet shows now
+ * Export of the Delay report like DelayHUB's "ดำเนินการเสร็จสิ้น" page: F3PFPF67 (PDF or Excel) of the rows the sheet shows now
  * (its filters / search; the selected rows only when some are selected). `loadLines` reads them when the dialog is confirmed.
  */
 export function DelayExportDialog({ open, kind, user, loadLines, onClose }: {
@@ -66,7 +66,7 @@ export function DelayExportDialog({ open, kind, user, loadLines, onClose }: {
   const excel = kind === 'excel';
   return (
     <Modal open={open} onClose={onClose} size="md" icon={excel ? <FileSpreadsheet className="h-5 w-5" /> : <FileDown className="h-5 w-5" />}
-      title={excel ? 'Export รายงาน Delay (Excel F3PFPV04)' : 'Export รายงาน Delay (PDF F3PFPF67)'}
+      title={excel ? 'Export รายงาน Delay (Excel F3PFPF67)' : 'Export รายงาน Delay (PDF F3PFPF67)'}
       description="แบบเดียวกับหน้าดำเนินการเสร็จสิ้นของ DelayHUB — ใช้แถวที่ตารางแสดงอยู่ (ตามตัวกรอง / แถวที่เลือก)"
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>ปิด</Button>
         <Button icon={excel ? <FileSpreadsheet className="h-4 w-4" /> : <FileDown className="h-4 w-4" />} onClick={() => void run()} loading={busy} disabled={!lines}>{excel ? 'ดาวน์โหลด Excel' : 'ดาวน์โหลด PDF'}</Button></>}>
