@@ -111,8 +111,51 @@ function KpiBody({ w, data, onOpen }: { w: Widget; data: WidgetData; onOpen?: ()
     : <div className="flex h-full flex-col justify-center">{body}</div>;
 }
 
+/**
+ * config.transpose: one row per series (e.g. one cold room = one line of a chart), one column per category (e.g. a day), and a last row with the sum of each
+ * column (label config.totalLabel, default "Sum") — the values of a chart written out so every point can be checked. Only counts / sums can be added up.
+ */
+export function TransposedTable({ w, data }: { w: Widget; data: WidgetData }) {
+  const dec = w.config.decimals ?? 0;
+  const additive = (w.dataSource?.series ?? []).every((x) => x.aggregation === 'count' || x.aggregation === 'sum');
+  const sums = data.categories.map((_, i) => data.series.reduce((t, s) => t + (s.values[i] ?? 0), 0));
+  const rowTotal = (s: WidgetData['series'][number]) => s.values.reduce<number>((t, v) => t + (v ?? 0), 0);
+  const showRowTotal = w.config.rowTotal !== false && additive;
+  const edge = { borderColor: 'rgb(var(--c-border))' };
+  return (
+    <div className="h-full overflow-auto">
+      <table className="w-full text-[13px]" style={{ borderCollapse: 'collapse' }}>
+        <thead className="sticky top-0 bg-inherit"><tr className="text-xs opacity-70">
+          <th className="py-1.5 pl-1 pr-3 text-left font-medium">{w.config.categoryLabel ?? ''}</th>
+          {data.categories.map((c) => <th key={c} className="whitespace-nowrap px-2 py-1.5 text-right font-medium">{c}</th>)}
+          {showRowTotal && <th className="whitespace-nowrap px-2 py-1.5 text-right font-medium" style={{ borderLeft: '1px solid rgb(var(--c-border))' }}>{w.config.rowTotalLabel ?? 'รวม'}</th>}
+        </tr></thead>
+        <tbody>
+          {data.series.map((s) => (
+            <tr key={s.key} className="border-t" style={edge}>
+              <td className="whitespace-nowrap py-1.5 pl-1 pr-3 font-medium">{s.name}</td>
+              {data.categories.map((c, i) => <td key={c} className="px-2 py-1.5 text-right tabular-nums">{fmtNumber(s.values[i] ?? 0, dec)}</td>)}
+              {showRowTotal && <td className="px-2 py-1.5 text-right font-medium tabular-nums" style={{ borderLeft: '1px solid rgb(var(--c-border))' }}>{fmtNumber(rowTotal(s), dec)}</td>}
+            </tr>
+          ))}
+          {additive && (
+            <tr className="border-t-2 font-semibold" style={edge}>
+              <td className="py-1.5 pl-1 pr-3">{w.config.totalLabel ?? 'Sum'}</td>
+              {sums.map((v, i) => <td key={data.categories[i]} className="px-2 py-1.5 text-right tabular-nums">{fmtNumber(v, dec)}</td>)}
+              {showRowTotal && <td className="px-2 py-1.5 text-right tabular-nums" style={{ borderLeft: '1px solid rgb(var(--c-border))' }}>{fmtNumber(sums.reduce((t, v) => t + v, 0), dec)}</td>}
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** summary table: click a heading to sort by it (again = reverse, third time = original order); total row at the bottom */
 function TableBody({ w, data }: { w: Widget; data: WidgetData }) {
+  return w.config.transpose ? <TransposedTable w={w} data={data} /> : <PlainTable w={w} data={data} />;
+}
+function PlainTable({ w, data }: { w: Widget; data: WidgetData }) {
   const primary = useTheme((s) => s.draft.colors.primary);
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
   const idx = data.categories.map((_, i) => i);
