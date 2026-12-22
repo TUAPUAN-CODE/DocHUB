@@ -120,18 +120,19 @@ FROM @targets t JOIN sys.columns c ON c.object_id = OBJECT_ID(N'dbo.' + t.tbl)
 WHERE TYPE_NAME(c.user_type_id) IN (N'nvarchar', N'varchar') AND (c.max_length = -1 OR c.max_length >= 1000)
   AND c.name NOT IN (N'description');
 
-DECLARE @o UNIQUEIDENTIFIER, @nw UNIQUEIDENTIFIER, @k INT, @kmax INT = (SELECT MAX(n) FROM @setlist), @col SYSNAME, @pk SYSNAME, @nm SYSNAME, @t SYSNAME;
+DECLARE @o UNIQUEIDENTIFIER, @nw UNIQUEIDENTIFIER, @k INT, @kmax INT = (SELECT MAX(n) FROM @setlist), @col SYSNAME, @pk SYSNAME, @nm SYSNAME, @t SYSNAME, @oldTxt NVARCHAR(36), @newTxt NVARCHAR(36);
 DECLARE idcur CURSOR LOCAL FAST_FORWARD FOR SELECT old_id, new_id FROM @ids;
 OPEN idcur; FETCH NEXT FROM idcur INTO @o, @nw;
 WHILE @@FETCH_STATUS = 0
 BEGIN
+    SET @oldTxt = CONVERT(NVARCHAR(36), @o); SET @newTxt = CONVERT(NVARCHAR(36), @nw);
     SET @k = 1;
     WHILE @k <= @kmax
     BEGIN
         SELECT @t = tbl, @pk = pk, @nm = newmap, @col = col FROM @setlist WHERE n = @k;
         SET @sql = N'UPDATE x SET ' + QUOTENAME(@col) + N' = REPLACE(x.' + QUOTENAME(@col) + N', @oldTxt, @newTxt) FROM dbo.' + QUOTENAME(@t)
                  + N' x JOIN ' + @nm + N' nm ON nm.new_id = x.' + QUOTENAME(@pk) + N' WHERE x.' + QUOTENAME(@col) + N' LIKE N''%'' + @oldTxt + N''%''';
-        EXEC sp_executesql @sql, N'@oldTxt NVARCHAR(36), @newTxt NVARCHAR(36)', CONVERT(NVARCHAR(36), @o), CONVERT(NVARCHAR(36), @nw);
+        EXEC sp_executesql @sql, N'@oldTxt NVARCHAR(36), @newTxt NVARCHAR(36)', @oldTxt, @newTxt;
         SET @k += 1;
     END;
     FETCH NEXT FROM idcur INTO @o, @nw;
