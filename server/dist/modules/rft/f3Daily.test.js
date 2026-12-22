@@ -1,4 +1,37 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -57,5 +90,17 @@ const report_1 = require("./report");
     const total = JSON.stringify((0, report_1.buildReport)(inp, lines, { source: 'daily', year: 2026, month: 12 }));
     strict_1.default.ok(total.includes('1500'));
     strict_1.default.ok(!total.includes('99999'));
+});
+(0, node_test_1.default)('daily summary: production and NRFT grouped per day / line / shift', async () => {
+    const { summarize } = await Promise.resolve().then(() => __importStar(require('./summary')));
+    const lines = (0, lines_1.mergeRegistry)([]);
+    const base = { row: 0, docCode: null, market: null, irNo: null, reportDate: null, reportShift: null, checkpoint: null, productCode: null, shotCode: null, holdQty: null, problem: null, detail: null, cause: null, status: null };
+    const inp = {
+        sap: [], daily: [], targets: {}, label: [], load: [],
+        f3: [{ date: '2026-12-01', shift: 'DS', line: 'Cup1', pkg: 'Cup', plant: 'PF1', qty: 1000 }, { date: '2026-12-01', shift: 'DS', line: 'Cup1', pkg: 'Cup', plant: 'PF1', qty: 500 }],
+        pd: [{ ...base, nrft: 'Y', plant: 'PF1', prodDate: '2026-12-01', prodShift: 'DS', nrftQty: 30, line: 'Cup1', pkg: 'Cup' }, { ...base, nrft: 'N', plant: 'PF1', prodDate: '2026-12-01', prodShift: 'DS', nrftQty: 99, line: 'Cup1', pkg: 'Cup' }],
+    };
+    const rows = summarize(inp, lines);
+    strict_1.default.deepEqual(rows.map((r) => [r.kind, r.day, r.line, r.shift, r.qty, r.n]), [['f3', '2026-12-01', 'Cup1', 'DS', 1500, 2], ['pd', '2026-12-01', 'Cup1', 'DS', 30, 1]]);
 });
 //# sourceMappingURL=f3Daily.test.js.map

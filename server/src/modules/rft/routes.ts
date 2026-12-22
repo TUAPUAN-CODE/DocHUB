@@ -16,6 +16,7 @@ import { deriveFromBatch, fillPlants, fillPlantsByLine, fillPlantsByMaterial, wi
 import { checkDailyFile, planFile, PlanItem, saveReport, unknownKind } from './importPlan';
 import { parseDaily } from './daily';
 import { F3_DEF, parseF3 } from './f3Read';
+import { readSummary, writeSummary } from './summary';
 import { checkFile, checkSheets, coverage, FileReport, SourceKind } from './diagnose';
 import { LINE_TYPES, PLANT_OF_ID } from './lines';
 import { dailyVals, irLineVals, irWhVals, sapVals, signature, Vals } from './mapRows';
@@ -124,10 +125,32 @@ router.post('/rft/import-plan', checkPage, upload.array('files', 10), ah(async (
  *  - the current year is loaded in the background after the start-up seeds, and kept fresh every 10 minutes while the pages are in use.
  */
 const NOLOCK = { nolock: true } as const;
-type Entry = { done: number | null; p: Promise<Inputs>; ready: Promise<Inputs> | null };
+type Entry = { done: number | null; p: Promise<Inputs>; ready: Promise<Inputs> | null; sig?: string | null };
 const inputCache = new Map<number, Entry>();
+/**
+ * A cheap fingerprint of everything loadInputs reads (row count + last change of every source sheet and of the settings): when it has not
+ * changed since the last load, the 240,000+ rows are not read again (they were re-read every 5 minutes before).
+ */
+async function inputsSignature(year: number): Promise<string> {
+  const ids = new Set<string>();
+  for (const d of [...DATA_SHEETS, SAP_RAW_DEF, F3_DEF]) for (const f of await findSheets(d, year, NOLOCK)) ids.add(f.sheetId);
+  for (const r of await q(`SELECT s.sheet_id FROM Sheets s WITH (NOLOCK) JOIN Files f WITH (NOLOCK) ON f.file_id = s.file_id WHERE f.is_deleted = 0 AND s.is_deleted = 0 AND f.file_name IN (@a, @b)`,
+    { a: T.text(RFT_NAMES.settingsFile), b: T.text('Line / PKG') })) ids.add(String(r.sheet_id).toLowerCase());
+  const r = await q(`SELECT COUNT_BIG(*) AS n, ISNULL(CONVERT(varchar(30), MAX(updated_at), 126), '') AS t, COUNT_BIG(DISTINCT sheet_id) AS s FROM Rows WITH (NOLOCK)
+                     WHERE is_deleted = 0 AND sheet_id IN (SELECT CAST(value AS uniqueidentifier) FROM STRING_SPLIT(@ids, ','))`, { ids: T.text([...ids].join(',')) });
+  const d = await q(`SELECT COUNT_BIG(*) AS n FROM Rows WITH (NOLOCK) WHERE is_deleted = 1 AND sheet_id IN (SELECT CAST(value AS uniqueidentifier) FROM STRING_SPLIT(@ids, ','))`, { ids: T.text([...ids].join(',')) });
+  return [ids.size, r[0]?.n, r[0]?.t, r[0]?.s, d[0]?.n].join('|');
+}
 function startLoad(year: number, prev: Entry | undefined): Entry {
-  const entry: Entry = { done: null, p: loadInputs(year), ready: prev?.done ? prev.p : null };
+  const entry: Entry = { done: null, p: Promise.resolve(null as unknown as Inputs), ready: prev?.done ? prev.p : null };
+  entry.p = (async () => {
+    const sig = await inputsSignature(year).catch(() => null);
+    if (sig && prev?.done && prev.sig === sig) return prev.p;           // nothing changed since the last load
+    const inp = await loadInputs(year);
+    entry.sig = sig;
+    void (async () => { try { await writeSummary(year, inp, await registry()); } catch (e) { logger.warn(`RFT ${year}: เขียนตารางสรุปรายวันไม่สำเร็จ — ${(e as Error).message}`); } })();
+    return inp;
+  })();
   inputCache.set(year, entry);
   entry.p.then(() => { entry.done = Date.now(); entry.ready = null; }, (e) => {
     logger.error(`RFT ${year}: อ่านข้อมูลไม่สำเร็จ — ${(e as Error)?.message}`);
@@ -219,6 +242,13 @@ router.get('/rft/report', reportPage, ah(async (req, res) => {
   const lines = await registry();
   const inputs = await cachedInputs(o.year);
   ok(res, { ...buildReport(inputs, lines, { source: o.source as ProdSource, year: o.year, month: o.month ?? null, day: o.day ?? null }), latestMonth: latestMonth(inputs, o.year) });
+}));
+
+/** the daily summary table of a year (kind: sap · f3 · pd · label · load) — a few thousand rows, for pages that only need totals */
+router.get('/rft/summary', reportPage, ah(async (req, res) => {
+  const o = parse(z.object({ year: z.coerce.number().int().min(2000).max(2100) }), req.query);
+  await cachedInputs(o.year);                                          // the table is written when the year is loaded
+  ok(res, { year: o.year, rows: await readSummary(o.year) });
 }));
 
 /** every row that has no plant / container type (so it counts only in the overall numbers), one by one with all its columns */

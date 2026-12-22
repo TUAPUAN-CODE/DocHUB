@@ -51,3 +51,16 @@ test('report: the daily production is the F3 rows only (old daily files are not 
   assert.ok(total.includes('1500'));
   assert.ok(!total.includes('99999'));
 });
+
+test('daily summary: production and NRFT grouped per day / line / shift', async () => {
+  const { summarize } = await import('./summary');
+  const lines = mergeRegistry([]);
+  const base: any = { row: 0, docCode: null, market: null, irNo: null, reportDate: null, reportShift: null, checkpoint: null, productCode: null, shotCode: null, holdQty: null, problem: null, detail: null, cause: null, status: null };
+  const inp: any = {
+    sap: [], daily: [], targets: {}, label: [], load: [],
+    f3: [{ date: '2026-12-01', shift: 'DS', line: 'Cup1', pkg: 'Cup', plant: 'PF1', qty: 1000 }, { date: '2026-12-01', shift: 'DS', line: 'Cup1', pkg: 'Cup', plant: 'PF1', qty: 500 }],
+    pd: [{ ...base, nrft: 'Y', plant: 'PF1', prodDate: '2026-12-01', prodShift: 'DS', nrftQty: 30, line: 'Cup1', pkg: 'Cup' }, { ...base, nrft: 'N', plant: 'PF1', prodDate: '2026-12-01', prodShift: 'DS', nrftQty: 99, line: 'Cup1', pkg: 'Cup' }],
+  };
+  const rows = summarize(inp, lines);
+  assert.deepEqual(rows.map((r) => [r.kind, r.day, r.line, r.shift, r.qty, r.n]), [['f3', '2026-12-01', 'Cup1', 'DS', 1500, 2], ['pd', '2026-12-01', 'Cup1', 'DS', 30, 1]]);
+});

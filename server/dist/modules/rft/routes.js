@@ -21,6 +21,7 @@ const data_1 = require("./data");
 const sapRawPlan_1 = require("./sapRawPlan");
 const importPlan_1 = require("./importPlan");
 const f3Read_1 = require("./f3Read");
+const summary_1 = require("./summary");
 const diagnose_1 = require("./diagnose");
 const lines_1 = require("./lines");
 const model_1 = require("./model");
@@ -134,8 +135,38 @@ router.post('/rft/import-plan', checkPage, upload.array('files', 10), (0, http_1
  */
 const NOLOCK = { nolock: true };
 const inputCache = new Map();
+/**
+ * A cheap fingerprint of everything loadInputs reads (row count + last change of every source sheet and of the settings): when it has not
+ * changed since the last load, the 240,000+ rows are not read again (they were re-read every 5 minutes before).
+ */
+async function inputsSignature(year) {
+    const ids = new Set();
+    for (const d of [...data_1.DATA_SHEETS, data_1.SAP_RAW_DEF, f3Read_1.F3_DEF])
+        for (const f of await (0, data_1.findSheets)(d, year, NOLOCK))
+            ids.add(f.sheetId);
+    for (const r of await (0, db_1.q)(`SELECT s.sheet_id FROM Sheets s WITH (NOLOCK) JOIN Files f WITH (NOLOCK) ON f.file_id = s.file_id WHERE f.is_deleted = 0 AND s.is_deleted = 0 AND f.file_name IN (@a, @b)`, { a: db_1.T.text(model_1.RFT_NAMES.settingsFile), b: db_1.T.text('Line / PKG') }))
+        ids.add(String(r.sheet_id).toLowerCase());
+    const r = await (0, db_1.q)(`SELECT COUNT_BIG(*) AS n, ISNULL(CONVERT(varchar(30), MAX(updated_at), 126), '') AS t, COUNT_BIG(DISTINCT sheet_id) AS s FROM Rows WITH (NOLOCK)
+                     WHERE is_deleted = 0 AND sheet_id IN (SELECT CAST(value AS uniqueidentifier) FROM STRING_SPLIT(@ids, ','))`, { ids: db_1.T.text([...ids].join(',')) });
+    const d = await (0, db_1.q)(`SELECT COUNT_BIG(*) AS n FROM Rows WITH (NOLOCK) WHERE is_deleted = 1 AND sheet_id IN (SELECT CAST(value AS uniqueidentifier) FROM STRING_SPLIT(@ids, ','))`, { ids: db_1.T.text([...ids].join(',')) });
+    return [ids.size, r[0]?.n, r[0]?.t, r[0]?.s, d[0]?.n].join('|');
+}
 function startLoad(year, prev) {
-    const entry = { done: null, p: loadInputs(year), ready: prev?.done ? prev.p : null };
+    const entry = { done: null, p: Promise.resolve(null), ready: prev?.done ? prev.p : null };
+    entry.p = (async () => {
+        const sig = await inputsSignature(year).catch(() => null);
+        if (sig && prev?.done && prev.sig === sig)
+            return prev.p; // nothing changed since the last load
+        const inp = await loadInputs(year);
+        entry.sig = sig;
+        void (async () => { try {
+            await (0, summary_1.writeSummary)(year, inp, await registry());
+        }
+        catch (e) {
+            logger_1.logger.warn(`RFT ${year}: เขียนตารางสรุปรายวันไม่สำเร็จ — ${e.message}`);
+        } })();
+        return inp;
+    })();
     inputCache.set(year, entry);
     entry.p.then(() => { entry.done = Date.now(); entry.ready = null; }, (e) => {
         logger_1.logger.error(`RFT ${year}: อ่านข้อมูลไม่สำเร็จ — ${e?.message}`);
@@ -240,6 +271,12 @@ router.get('/rft/report', reportPage, (0, http_1.ah)(async (req, res) => {
     const lines = await registry();
     const inputs = await cachedInputs(o.year);
     (0, http_1.ok)(res, { ...(0, report_1.buildReport)(inputs, lines, { source: o.source, year: o.year, month: o.month ?? null, day: o.day ?? null }), latestMonth: latestMonth(inputs, o.year) });
+}));
+/** the daily summary table of a year (kind: sap · f3 · pd · label · load) — a few thousand rows, for pages that only need totals */
+router.get('/rft/summary', reportPage, (0, http_1.ah)(async (req, res) => {
+    const o = (0, http_1.parse)(zod_1.z.object({ year: zod_1.z.coerce.number().int().min(2000).max(2100) }), req.query);
+    await cachedInputs(o.year); // the table is written when the year is loaded
+    (0, http_1.ok)(res, { year: o.year, rows: await (0, summary_1.readSummary)(o.year) });
 }));
 /** every row that has no plant / container type (so it counts only in the overall numbers), one by one with all its columns */
 router.get('/rft/unmapped-rows', reportPage, (0, http_1.ah)(async (req, res) => {
