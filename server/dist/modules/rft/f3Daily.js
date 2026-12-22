@@ -30,7 +30,11 @@ async function ensureF3Daily(last = Math.max(years_1.RFT_LAST_YEAR, new Date().g
         all.push({ id: top, parent: null, name: f3DailyPlan_1.F3_FOLDER });
         (0, permissions_1.invalidateFolders)();
     }
-    const names = new Set((await (0, db_1.q)(`SELECT file_name FROM Files WHERE is_deleted = 0 AND file_name LIKE N'F3QCPF02 %'`)).map((r) => String(r.file_name)));
+    const inTree = `WITH t AS (SELECT folder_id FROM Folders WHERE folder_id = @r UNION ALL SELECT c.folder_id FROM Folders c JOIN t ON c.parent_id = t.folder_id WHERE c.is_deleted = 0)`;
+    // files made by the first version were named "F3QCPF02 2026-12": renamed to MM-YYYY (only inside this folder, only the name)
+    await (0, db_1.q)(`${inTree} UPDATE Files SET file_name = SUBSTRING(file_name, 21, 2) + N'-' + SUBSTRING(file_name, 16, 4) WHERE is_deleted = 0 AND folder_id IN (SELECT folder_id FROM t)
+           AND file_name LIKE N'F3QCPF02 [0-9][0-9][0-9][0-9]-[0-9][0-9]' OPTION (MAXRECURSION 50)`, { r: db_1.T.uuid(top) });
+    const names = new Set((await (0, db_1.q)(`${inTree} SELECT f.file_name FROM Files f WHERE f.is_deleted = 0 AND f.folder_id IN (SELECT folder_id FROM t) OPTION (MAXRECURSION 50)`, { r: db_1.T.uuid(top) })).map((r) => String(r.file_name)));
     let created = 0;
     for (let y = first; y <= last; y++) {
         const yf = await (0, years_1.ensureFolder)(top, String(y), by, all);

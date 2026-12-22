@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { F3_COLS, parseF3, qtyOf } from './f3DailyPlan';
+import { F3_COLS, f3File, parseF3, qtyOf } from './f3DailyPlan';
 import { defaultLinePkgRows, pkgOfLineName } from './linePkgPlan';
 import { mergeRegistry, normPkg } from './lines';
 import { buildReport } from './report';
@@ -38,17 +38,16 @@ test('parseF3 sums nothing by itself, keeps shift / line, skips empty rows', () 
   assert.equal(rows[2].pkg, 'Pouch');
 });
 
-test('report: F3 rows are the daily production, the old daily rows count only for dates the F3 folder does not have', () => {
+test('file name is MM-YYYY', () => { assert.equal(f3File('2026-12'), '12-2026'); });
+
+test('report: the daily production is the F3 rows only (old daily files are not counted)', () => {
   const lines = mergeRegistry([]);
   const inp: any = {
     pd: [], label: [], load: [], sap: [], targets: {},
     f3: [{ date: '2026-12-01', shift: 'DS', line: 'Cup1', pkg: 'Cup', plant: 'PF1', qty: 1000 }, { date: '2026-12-01', shift: 'NS', line: 'Cup1', pkg: 'Cup', plant: 'PF1', qty: 500 }],
-    daily: [{ row: 1, date: '2026-12-01', shift: 'DS', sheet: 'CUP4', lineRaw: 'Cup1', received: 99999, code: null, description: null, order: null, toWarehouse: null },
-      { row: 2, date: '2026-12-02', shift: 'DS', sheet: 'CUP4', lineRaw: 'Cup1', received: 700, code: null, description: null, order: null, toWarehouse: null }],
+    daily: [{ row: 1, date: '2026-12-01', shift: 'DS', sheet: 'CUP4', lineRaw: 'Cup1', received: 99999, code: null, description: null, order: null, toWarehouse: null }],
   };
-  const rep: any = buildReport(inp, lines, { source: 'daily', year: 2026, month: 12 });
-  const total = JSON.stringify(rep);
-  assert.ok(total.includes('1500'), 'day 1 = 1000 + 500 from F3');
-  assert.ok(!total.includes('99999'), 'the old row of a date F3 has is not counted');
-  assert.ok(total.includes('700'), 'day 2 has no F3 rows: the old file counts');
+  const total = JSON.stringify(buildReport(inp, lines, { source: 'daily', year: 2026, month: 12 }));
+  assert.ok(total.includes('1500'));
+  assert.ok(!total.includes('99999'));
 });

@@ -46,18 +46,16 @@ const report_1 = require("./report");
     strict_1.default.deepEqual(rows.map((r) => r.qty), [1000, 0, 500]);
     strict_1.default.equal(rows[2].pkg, 'Pouch');
 });
-(0, node_test_1.default)('report: F3 rows are the daily production, the old daily rows count only for dates the F3 folder does not have', () => {
+(0, node_test_1.default)('file name is MM-YYYY', () => { strict_1.default.equal((0, f3DailyPlan_1.f3File)('2026-12'), '12-2026'); });
+(0, node_test_1.default)('report: the daily production is the F3 rows only (old daily files are not counted)', () => {
     const lines = (0, lines_1.mergeRegistry)([]);
     const inp = {
         pd: [], label: [], load: [], sap: [], targets: {},
         f3: [{ date: '2026-12-01', shift: 'DS', line: 'Cup1', pkg: 'Cup', plant: 'PF1', qty: 1000 }, { date: '2026-12-01', shift: 'NS', line: 'Cup1', pkg: 'Cup', plant: 'PF1', qty: 500 }],
-        daily: [{ row: 1, date: '2026-12-01', shift: 'DS', sheet: 'CUP4', lineRaw: 'Cup1', received: 99999, code: null, description: null, order: null, toWarehouse: null },
-            { row: 2, date: '2026-12-02', shift: 'DS', sheet: 'CUP4', lineRaw: 'Cup1', received: 700, code: null, description: null, order: null, toWarehouse: null }],
+        daily: [{ row: 1, date: '2026-12-01', shift: 'DS', sheet: 'CUP4', lineRaw: 'Cup1', received: 99999, code: null, description: null, order: null, toWarehouse: null }],
     };
-    const rep = (0, report_1.buildReport)(inp, lines, { source: 'daily', year: 2026, month: 12 });
-    const total = JSON.stringify(rep);
-    strict_1.default.ok(total.includes('1500'), 'day 1 = 1000 + 500 from F3');
-    strict_1.default.ok(!total.includes('99999'), 'the old row of a date F3 has is not counted');
-    strict_1.default.ok(total.includes('700'), 'day 2 has no F3 rows: the old file counts');
+    const total = JSON.stringify((0, report_1.buildReport)(inp, lines, { source: 'daily', year: 2026, month: 12 }));
+    strict_1.default.ok(total.includes('1500'));
+    strict_1.default.ok(!total.includes('99999'));
 });
 //# sourceMappingURL=f3Daily.test.js.map

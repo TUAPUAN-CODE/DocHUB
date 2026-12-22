@@ -26,17 +26,12 @@ function enrich(inp, lines) {
     const load = inp.load.map(fixWh);
     const sapProd = inp.sap.filter((r) => r.postingDate && r.quantity !== null)
         .map((r) => ({ date: r.postingDate, plant: plantOfText(r.plant), pkg: r.pkg, qty: r.quantity }));
-    // the daily folder F3QCPF02 is the main source; a date that has no row there still comes from the older daily files (never both: no double count)
+    // the daily folder F3QCPF02 is the daily production (the older "ยอดผลิตรายวัน %" files are no longer used — owner's decision 2026-12-22)
     const f3Prod = (inp.f3 ?? []).filter((r) => r.date).map((r) => {
         const lr = r.line ? lines.resolve(r.line, ['Pouch']) : null;
         return { date: r.date, plant: r.plant ?? plantOfText(lr?.plant ?? null), pkg: r.pkg ?? lr?.pkg ?? null, qty: r.qty, shift: r.shift, line: lr?.line?.name ?? (r.line || null) };
     });
-    const f3Dates = new Set(f3Prod.map((r) => r.date));
-    const legacyProd = inp.daily.filter((r) => r.date && r.received !== null && !f3Dates.has(r.date)).map((r) => {
-        const lr = lines.resolve(r.lineRaw, (0, daily_1.sheetLineHint)(r.sheet));
-        return { date: r.date, plant: plantOfText(lr.plant), pkg: lr.pkg, qty: r.received, shift: r.shift, line: lr.line?.name ?? null };
-    });
-    const dailyProd = [...f3Prod, ...legacyProd];
+    const dailyProd = f3Prod;
     return { pd, label, load, sapProd, dailyProd };
 }
 exports.SCOPES = [
