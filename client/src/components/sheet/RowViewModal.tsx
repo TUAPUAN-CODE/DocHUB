@@ -44,7 +44,7 @@ export function RowViewModal({ row, rows, columns, users, onClose, onNavigate, o
   const prev = idx > 0 ? rows[idx - 1] : null;
   const next = idx >= 0 && idx < rows.length - 1 ? rows[idx + 1] : null;
   return (
-    <Modal open={!!row} onClose={onClose} size="xl" icon={<Eye className="h-5 w-5" />} title={live ? `ข้อมูลแถว #${live.order}` : ''}
+    <Modal open={!!row} onClose={onClose} size="xl" icon={<Eye className="h-5 w-5" />} title={live ? `ข้อมูลแถว #${live.no ?? live.order}` : ''}
       description={live ? `สร้างโดย ${users[live.createdBy]?.name ?? 'ผู้ใช้'} · ${fmtDateTime(live.createdAt)}${live.updatedBy ? ` · แก้ไขล่าสุดโดย ${users[live.updatedBy]?.name ?? 'ผู้ใช้'} ${relTime(live.updatedAt)}` : ''}${formRev?.(live) ? ` · ลงด้วยแบบฟอร์ม ${formRev(live)}` : ''}` : ''}
       footer={<>
         <Button variant="secondary" icon={<ChevronLeft className="h-4 w-4" />} disabled={!prev} onClick={() => prev && onNavigate(prev)}>แถวก่อนหน้า</Button>

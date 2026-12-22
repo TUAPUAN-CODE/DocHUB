@@ -141,4 +141,53 @@ for (const c of service_3.CUSTOMERS) {
     strict_1.default.deepEqual((0, service_3.spanOf)(sp, '2'), { first: '2026-09-16', last: '2026-09-18', rows: 8, future: 0 });
     strict_1.default.equal((0, service_3.spanOf)(sp, '5'), null);
 });
+(0, node_test_1.test)('summary under the chart: a customer → one row per line, a line → one row per customer; one column per month of the period', () => {
+    const soup = [
+        { day: '2026-09-01', line: '2', pd: 1000, lnw: 2, ovf: 1, n: 1 },
+        { day: '2026-09-15', line: 'Cup3', pd: 500, lnw: 1, ovf: 0, n: 1 },
+        { day: '2026-10-02', line: '2', pd: 2000, lnw: 4, ovf: 0, n: 1 },
+        { day: '2026-10-03', line: null, pd: 100, lnw: 1, ovf: 0, n: 1 },
+    ];
+    const trio = [{ day: '2026-10-05', line: '2', pd: 300, lnw: 0, ovf: 1, n: 1 }];
+    const byLine = (0, service_3.summaryOf)([{ k: 'soup', groups: soup }], null, 'line', '2026-08-20', '2026-10-31');
+    strict_1.default.deepEqual(byLine.months, ['2026-08', '2026-09', '2026-10']);
+    strict_1.default.deepEqual(byLine.rows.map((r) => r.label), ['Cup2', 'Cup3', 'ไม่ระบุไลน์']);
+    strict_1.default.deepEqual(byLine.rows[0].months, { '2026-09': { pd: 1000, lnw: 2, ovf: 1 }, '2026-10': { pd: 2000, lnw: 4, ovf: 0 } });
+    strict_1.default.deepEqual(byLine.total.total, { pd: 3600, lnw: 8, ovf: 1 });
+    // per day too (the chart with one line per row)
+    strict_1.default.deepEqual(byLine.rows[0].days, { '2026-09-01': { pd: 1000, lnw: 2, ovf: 1 }, '2026-10-02': { pd: 2000, lnw: 4, ovf: 0 } });
+    const byCustomer = (0, service_3.summaryOf)([{ k: 'soup', groups: soup }, { k: 'trio', groups: trio }], '2', 'customer', '2026-09-01', '2026-10-31');
+    strict_1.default.deepEqual(byCustomer.rows.map((r) => [r.label, r.total]), [['Soup Cup', { pd: 3000, lnw: 6, ovf: 1 }], ['Trio', { pd: 300, lnw: 0, ovf: 1 }]]);
+    strict_1.default.deepEqual(byCustomer.total.months['2026-10'], { pd: 2300, lnw: 4, ovf: 1 });
+    strict_1.default.deepEqual((0, service_3.summaryOf)([], null, 'line', '2025-12-15', '2026-01-10').months, ['2025-12', '2026-01']);
+});
+(0, node_test_1.test)('several lines ticked (to compare them): the day rows add up only those lines, the summary per line keeps only those, the dates cover only those', () => {
+    const g = [
+        { day: '2026-09-01', line: '1', pd: 1000, lnw: 2, ovf: 1, n: 1 },
+        { day: '2026-09-01', line: 'Cup3', pd: 500, lnw: 1, ovf: 0, n: 2 },
+        { day: '2026-09-01', line: '5', pd: 700, lnw: 7, ovf: 0, n: 1 },
+        { day: '2026-09-02', line: null, pd: 100, lnw: 1, ovf: 0, n: 1 },
+    ];
+    const picked = ['1', '3'];
+    strict_1.default.deepEqual((0, service_3.sumByDay)(g, picked).days.map(({ day, pd, lnw, ovf }) => ({ day, pd, lnw, ovf })), [{ day: '2026-09-01', pd: 1500, lnw: 3, ovf: 1 }]);
+    strict_1.default.equal((0, service_3.sumByDay)(g, picked).noLine, 1);
+    strict_1.default.deepEqual((0, service_3.sumByDay)(g, []).days.length, 2); // none ticked = every line
+    const byLine = (0, service_3.summaryOf)([{ k: 'soup', groups: g }], picked, 'line', '2026-09-01', '2026-09-30');
+    strict_1.default.deepEqual(byLine.rows.map((r) => r.label), ['Cup1', 'Cup3']);
+    strict_1.default.deepEqual(byLine.total.total, { pd: 1500, lnw: 3, ovf: 1 });
+    const sp = [
+        { line: '1', first: '2026-09-01', last: '2026-09-05', n: 4, future: 0 },
+        { line: '3', first: '2026-08-20', last: '2026-09-02', n: 2, future: 0 },
+        { line: '5', first: '2026-01-01', last: '2026-12-01', n: 9, future: 0 },
+    ];
+    strict_1.default.deepEqual((0, service_3.spanOf)(sp, picked), { first: '2026-08-20', last: '2026-09-05', rows: 6, future: 0 });
+});
+(0, node_test_1.test)('no period chosen: every date the rows cover, at most 366 days, not pushed past today by a mistyped future year', () => {
+    const sp = (first, last) => ({ first, last, rows: 1, future: 0 });
+    strict_1.default.deepEqual((0, service_3.defaultPeriod)(sp('2026-06-01', '2026-09-19'), '2026-12-17'), ['2026-06-01', '2026-09-19']);
+    strict_1.default.deepEqual((0, service_3.defaultPeriod)(sp('2026-06-01', '2027-09-18'), '2026-12-17'), ['2026-06-01', '2026-12-17']);
+    strict_1.default.deepEqual((0, service_3.defaultPeriod)(sp('2024-01-01', '2026-12-10'), '2026-12-17'), ['2025-12-10', '2026-12-10']);
+    strict_1.default.deepEqual((0, service_3.defaultPeriod)(null, '2026-12-17'), ['2026-11-01', '2026-12-17']);
+    strict_1.default.deepEqual((0, service_3.defaultPeriod)(null, '2026-01-20'), ['2025-12-01', '2026-01-20']);
+});
 //# sourceMappingURL=defectRate.test.js.map

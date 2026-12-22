@@ -1,7 +1,7 @@
 # รายงาน Delay F3PFPF67 (ข้อมูลจาก DelayHUB)
 
 ไฟล์ **Delay HUB / รายงาน Delay F3PFPF67** เก็บแถวที่ "บรรจุเสร็จ" ของ DelayHUB (หน้าดำเนินการเสร็จสิ้น) ทุกวันอัตโนมัติ —
-ดูข้อมูล / กรอง / แดชบอร์ด / ออก PDF F3PFPF67 และ Excel F3PFPV04 ได้จาก DocHUB โดยไม่ต้อง query หนักบน DelayHUB
+ดูข้อมูล / กรอง / แดชบอร์ด / ออกรายงาน F3PFPF67 (PDF / Excel) ได้จาก DocHUB โดยไม่ต้อง query หนักบน DelayHUB
 
 ## ตั้งค่า (ครั้งเดียว)
 
@@ -48,14 +48,14 @@
 ## ออกรายงาน
 
 ปุ่มส่งออก (ไอคอนดาวน์โหลด) ของชีตที่มีคอลัมน์ชุดนี้มีเมนูเพิ่ม:
-- **PDF — F3PFPF67 รายงาน Delay (แบบ DelayHUB)** · **Excel — F3PFPV04 รายงาน Delay (แบบ DelayHUB)**
+- **PDF — F3PFPF67 รายงาน Delay (แบบ DelayHUB)** · **Excel — F3PFPF67 รายงาน Delay (แบบ DelayHUB)**
 - ใช้แถวที่ตารางแสดงอยู่ (ตัวกรอง / ค้นหา) หรือเฉพาะแถวที่เลือก · หน้าต่างถาม Date / Shift / Line / Plant / เรียงตาม / ผู้ลงชื่อ เหมือน DelayHUB
 - วาดด้วยโค้ดเดียวกับ DelayHUB (`client/src/modules/delayReport/pdf.ts`, `excel.ts` — แก้ที่ DelayHUB แล้วต้องตามมาแก้ที่นี่)
-- แบบฟอร์ม Excel ต้นฉบับ F3PFPV04 ดึงจาก DelayHUB (`/api/delay-report/template.xlsx` เก็บสำเนาใน `UPLOAD_DIR/delayhub` วันละครั้ง)
+- แบบฟอร์ม Excel ต้นฉบับ F3PFPF67 ดึงจาก DelayHUB (`/api/delay-report/template.xlsx` เก็บสำเนาใน `UPLOAD_DIR/delayhub` วันละครั้ง)
 
 ### ให้ AI ส่งออกฟอร์ม (ไม่ต้องกรอกอะไรก่อน)
 
-พิมพ์ / พูดว่า "ส่งออก PDF F3PFPF67 ของเมื่อวาน" หรือ "ขอ Excel F3PFPV04 …" — ระบบใส่หัวฟอร์มให้เอง:
+พิมพ์ / พูดว่า "ส่งออก PDF F3PFPF67 ของเมื่อวาน" หรือ "ขอ Excel F3PFPF67 …" — ระบบใส่หัวฟอร์มให้เอง:
 - **Plant** จากไลน์ (ตาราง 46 ไลน์ใน `client/src/modules/delayReport/plants.ts` เช่น Cup6 → PF2, Pouch Jerky → Jerky, FD → FD; เทียบชื่อโดยไม่สนช่องว่าง/ตัวพิมพ์ — ไลน์ที่ไม่อยู่ในตารางจะเว้น Plant ว่าง เพิ่มไลน์ใหม่ในตารางนั้น)
 - **Shift** จากเวลาบรรจุเสร็จ: 06:00–17:30 = DS · 17:31–05:59 = NS (00:00–05:59 นับเป็นวันก่อนหน้า)
 - ฟอร์มแยกเป็นชุด **วัน × กะ × โรงงาน** (ชุดละหน้าของตัวเอง หัวฟอร์ม Date / Shift / Line / Plant ถูกต้องทุกชุด) เรียงวันเก่าไปใหม่ DS ก่อน NS · สั่ง "แยกตามไลน์" ได้ ชุดจะแยกตามไลน์ด้วย

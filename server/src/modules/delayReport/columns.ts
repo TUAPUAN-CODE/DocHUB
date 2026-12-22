@@ -2,7 +2,7 @@
  * The sheet of "รายงาน Delay F3PFPF67" (DocHUB copy of DelayHUB's Delay report): one column per field of the form, filled every day by a
  * connector from DelayHUB (GET /api/export/f3pfpf67, see DelayHUB docs/EXPORT_DOCHUB.md). `field` = the name in DelayHUB's JSON.
  * The build script (scripts/buildDelayReport.ts) creates the columns from this list; the connector maps them by name; the web page's
- * PDF F3PFPF67 / Excel F3PFPV04 export reads them by name (client/src/modules/delayReport).
+ * F3PFPF67 PDF / Excel export reads them by name (client/src/modules/delayReport).
  */
 export interface DelayCol { name: string; field: string; dataType: 'varchar' | 'text' | 'int' | 'float' | 'date' | 'datetime' | 'boolean' | 'select'; width: number; options?: string[]; description?: string }
 

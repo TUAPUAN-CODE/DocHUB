@@ -55,7 +55,8 @@ export async function ensureDelayConnector(): Promise<string | null> {
   return String(r!.connector_id);
 }
 
-/** The Excel form F3PFPV04 (blank template) is DelayHUB's: fetched from it and kept in UPLOAD_DIR/delayhub (refreshed once a day) */
+/** The Excel form F3PFPF67 (blank template) is DelayHUB's: fetched from it and kept in UPLOAD_DIR/delayhub (refreshed once a day).
+ *  The cached copy keeps its old file name F3PFPV04.xlsx: a server that cannot reach DelayHUB still has it. */
 const TEMPLATE = () => path.resolve(env.uploadDir, 'delayhub', 'F3PFPV04.xlsx');
 export async function delayTemplate(): Promise<Buffer> {
   const file = TEMPLATE();

@@ -641,7 +641,7 @@ export function SpreadsheetGrid({ view, canWrite, canManage, onOpenRow, onCellHi
                     <span className={rowLink ? 'flex w-full items-center' : 'contents'}>
                     <span className={rowLink ? 'shrink-0' : 'contents'} style={rowLink ? { width: 64 * z } : undefined}>
                     <span className="flex w-full items-center justify-center gap-1 group-hover/rn:hidden">
-                      <span>{row.order}</span>
+                      <span>{row.no ?? row.order}</span>
                       {onViewRow && <button onClick={(e) => { e.stopPropagation(); onViewRow(row); }} className="text-muted" title="ดูข้อมูลทั้งแถว" aria-label="ดูข้อมูลทั้งแถว"><Eye className="h-[1.05em] w-[1.05em]" /></button>}
                     </span>
                     <span className="hidden w-full items-center justify-center gap-1.5 group-hover/rn:flex">
@@ -738,7 +738,7 @@ export function SpreadsheetGrid({ view, canWrite, canManage, onOpenRow, onCellHi
           </>
         ) : status ? (
           <>
-            <span className="whitespace-nowrap font-medium text-ink/80">{status.fcol?.name} · แถว #{status.focus?.order}</span>
+            <span className="whitespace-nowrap font-medium text-ink/80">{status.fcol?.name} · แถว #{status.focus?.no ?? status.focus?.order}</span>
             {status.meta && <span className="whitespace-nowrap">แก้ไขโดย {users[status.meta.by]?.name ?? 'ผู้ใช้'} · {relTime(status.meta.at)}</span>}
             {status.focus && status.fcol && (
               <button className="whitespace-nowrap text-primary hover:underline" onClick={() => onCellHistory(status.focus!, status.fcol!)}>ดูประวัติเซลล์</button>

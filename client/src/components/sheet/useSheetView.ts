@@ -261,7 +261,8 @@ export function useSheetView(sheetId: string | null) {
 
   const sheetHidden = detail?.settings?.hiddenColumnIds;
   const columns: Column[] = useMemo(() => (detail?.columns ?? []).filter((c) => !prefs.hiddenCols.includes(c.id) && !sheetHidden?.includes(c.id)), [detail, prefs.hiddenCols, sheetHidden]);
-  const rows: Row[] = page?.rows ?? [];
+  // number the rows 1, 2, 3 … as shown (row.order keeps counting deleted rows, so after a delete new rows would start at 54)
+  const rows: Row[] = useMemo(() => (page ? page.rows.map((r, i) => ({ ...r, no: (page.page - 1) * page.pageSize + i + 1 })) : []), [page]);
 
   return {
     sheetId, detail, detailError, columns, allColumns: detail?.columns ?? [], rows, total: page?.total ?? 0, users: page?.users ?? {},

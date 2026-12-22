@@ -124,7 +124,7 @@ export function RowFormModal({ open, onClose, columns, row, users, canWrite, onC
   };
 
   return (
-    <Modal open={open} onClose={onClose} size={perRow >= 3 ? 'xl' : 'lg'} icon={<Rows3 className="h-5 w-5" />} title={title ?? (row ? `แถว #${row.order}` : 'เพิ่มแถวใหม่')}
+    <Modal open={open} onClose={onClose} size={perRow >= 3 ? 'xl' : 'lg'} icon={<Rows3 className="h-5 w-5" />} title={title ?? (row ? `แถว #${row.no ?? row.order}` : 'เพิ่มแถวใหม่')}
       description={row ? `สร้างโดย ${users[row.createdBy]?.name ?? 'ผู้ใช้'} · ${fmtDateTime(row.createdAt)}` : 'ช่องที่มี * จำเป็นต้องกรอก'}
       footer={designing ? undefined : <>
         {!row && <Checkbox checked={again} onChange={setAgain} label="เพิ่มต่ออีกแถว" className="mr-auto" />}
@@ -193,7 +193,7 @@ export function CellHistoryModal({ target, onClose, onChanged }: { target: { row
   };
   return (
     <Modal open={!!target} onClose={onClose} icon={<History className="h-5 w-5" />} size="md"
-      title={target ? `ประวัติเซลล์ · ${target.col.name}` : ''} description={target ? `แถว #${target.row.order}` : ''}>
+      title={target ? `ประวัติเซลล์ · ${target.col.name}` : ''} description={target ? `แถว #${target.row.no ?? target.row.order}` : ''}>
       <div className="max-h-[60vh] overflow-y-auto">
         {loading ? <div className="space-y-3">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-16" />)}</div>
           : !data?.versions.length ? <EmptyState icon={<History />} title="ยังไม่มีประวัติ" description="เซลล์นี้ยังไม่เคยถูกแก้ไข" />
@@ -235,7 +235,7 @@ export function RowHistoryModal({ row, columns, canRollback, onClose, onChanged 
     try { const r = await rowsApi.rollback(row.id, { at: ts }); toast.success('ย้อนข้อมูลแถวแล้ว', `เปลี่ยน ${r.cellsChanged} เซลล์`); onChanged(); onClose(); } catch (e) { toast.error(e); }
   };
   return (
-    <Modal open={!!row} onClose={onClose} size="lg" icon={<History className="h-5 w-5" />} title={row ? `ประวัติแถว #${row.order}` : ''} description="ทุกการเปลี่ยนแปลงของแถวนี้ เรียงจากล่าสุด">
+    <Modal open={!!row} onClose={onClose} size="lg" icon={<History className="h-5 w-5" />} title={row ? `ประวัติแถว #${row.no ?? row.order}` : ''} description="ทุกการเปลี่ยนแปลงของแถวนี้ เรียงจากล่าสุด">
       <div className="max-h-[62vh] overflow-y-auto">
         {loading ? <div className="space-y-2">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-12" />)}</div>
           : !data?.history.length ? <EmptyState icon={<History />} title="ยังไม่มีประวัติ" />

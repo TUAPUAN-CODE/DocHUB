@@ -269,7 +269,7 @@ export default function FilePage() {
     } catch (e) { toast.error(e); }
   };
   const exportCsv = () => exportRows('csv');
-  /** "รายงาน Delay F3PFPF67" (from DelayHUB): PDF F3PFPF67 / Excel F3PFPV04 like DelayHUB's Done page, of the rows shown (or the selected ones) */
+  /** "รายงาน Delay F3PFPF67" (from DelayHUB): F3PFPF67 PDF / Excel like DelayHUB's Done page, of the rows shown (or the selected ones) */
   const [delayKind, setDelayKind] = useState<'pdf' | 'excel' | null>(null);
   const delaySheet = isDelaySheet(view.columns);
   const loadDelayLines = async () => {
@@ -455,7 +455,7 @@ export default function FilePage() {
                   <MenuList onClose={() => setExportMenu(false)} items={[
                     { label: 'Excel (.xlsx)', icon: <Download />, onClick: () => void exportRows('xlsx') },
                     { label: 'CSV (.csv)', icon: <Download />, onClick: () => void exportRows('csv') },
-                    ...(delaySheet ? [{ divider: true }, { label: 'PDF — F3PFPF67 รายงาน Delay (แบบ DelayHUB)', icon: <Download />, onClick: () => setDelayKind('pdf') }, { label: 'Excel — F3PFPV04 รายงาน Delay (แบบ DelayHUB)', icon: <Download />, onClick: () => setDelayKind('excel') }] : []),
+                    ...(delaySheet ? [{ divider: true }, { label: 'PDF — F3PFPF67 รายงาน Delay (แบบ DelayHUB)', icon: <Download />, onClick: () => setDelayKind('pdf') }, { label: 'Excel — F3PFPF67 รายงาน Delay (แบบ DelayHUB)', icon: <Download />, onClick: () => setDelayKind('excel') }] : []),
                     { divider: true },
                     ...(pdfTpls === null ? [{ label: 'กำลังโหลดรูปแบบ PDF…', disabled: true }] : [
                       { label: 'PDF — รายงานมาตรฐาน', icon: <Download />, disabled: pdfBusy, onClick: () => startPdf(null) },

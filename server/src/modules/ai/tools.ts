@@ -15,7 +15,7 @@ import type { ToolDef } from './providers';
 /** `actions` are things the browser must do (open a page, start a presentation): they travel back with the reply */
 /** what the user wants to see in a presentation: a date range and/or values of the dashboard's slicers (e.g. shift DS) */
 export interface PresentFilters { from?: string; to?: string; label?: string; slicers?: { name: string; values: string[] }[] }
-/** a file the browser makes for the user: PDF / Excel of a sheet (the rows the AI described), or the Delay report forms F3PFPF67 / F3PFPV04 */
+/** a file the browser makes for the user: PDF / Excel of a sheet (the rows the AI described), or the Delay report forms F3PFPF67 (PDF / Excel) */
 export interface ExportAction {
   type: 'export'; format: 'pdf' | 'xlsx' | 'delay_pdf' | 'delay_xlsx'; fileId: string; fileName: string; sheetId: string; sheetName: string; label: string;
   template?: string; title?: string; columns?: string[]; split?: 'plant' | 'line'; filters: unknown[]; search?: string; sorts?: { columnId: string; dir: 'asc' | 'desc' }[]; total: number;
@@ -53,7 +53,7 @@ export const TOOLS: ToolDef[] = [
   { name: 'show_chart', description: 'Draw a chart (or a small summary table) INSIDE THE CHAT for the user — use it when the user asks to see / summarise numbers as a chart, graph or table ("สรุปเป็นกราฟ", "ขอดูกราฟ", "สรุปเป็นตาราง"). It is NOT a dashboard widget. Same data parameters as aggregate. The result lists the numbers so you can comment on them in one or two sentences.', parameters: { type: 'object', properties: { ...dsParams.properties, chartType: { type: 'string', enum: ['bar', 'line', 'area', 'pie', 'doughnut', 'pareto', 'table'], description: 'bar for comparing categories, line / area for trends over time, pie / doughnut for shares, pareto for "what causes most", table for a small summary table' }, title: { type: 'string', description: 'Thai title above the chart' } }, required: ['sheetId', 'series', 'chartType', 'title'] } },
   { name: 'export_data', description: 'Make a file for the user to download: a PDF or Excel of the rows of a sheet (optionally filtered / sorted / only some columns), or the Delay report forms of the Delay sheet. The browser creates and downloads it. Use when the user says "ส่งออก", "export", "ขอ PDF", "ขอ Excel", "พิมพ์เป็น PDF". Filters use the same shorthand as aggregate (a date range: op between + value + value2, yyyy-mm-dd). Never claim the file is ready before this tool answered ok.', parameters: { type: 'object', properties: {
     sheetId: { type: 'string' },
-    format: { type: 'string', enum: ['pdf', 'xlsx', 'delay_pdf', 'delay_xlsx'], description: 'pdf / xlsx = table of the rows; delay_pdf / delay_xlsx = form F3PFPF67 (PDF) / F3PFPV04 (Excel) — only for the sheet "Delay" of รายงาน Delay F3PFPF67' },
+    format: { type: 'string', enum: ['pdf', 'xlsx', 'delay_pdf', 'delay_xlsx'], description: 'pdf / xlsx = table of the rows; delay_pdf / delay_xlsx = form F3PFPF67 as PDF / as Excel — only for the sheet "Delay" of รายงาน Delay F3PFPF67' },
     template: { type: 'string', description: 'name (or part of the name) of a saved PDF layout of the file; omit for the standard report' },
     title: { type: 'string', description: 'heading of the standard PDF report' },
     split: { type: 'string', enum: ['plant', 'line'], description: 'delay_pdf / delay_xlsx only: the form is made per day x shift x plant (default; Plant and Shift are filled in automatically, never ask the user for them); use line when the user asks for one form per line ("แยกตามไลน์")' },
@@ -273,7 +273,7 @@ export async function runTool(name: string, a: Record<string, any>, ctx: Ctx): P
       }
       const r = await queryRows(sheetId, cols, { page: 1, pageSize: 1, filters, sorts, search });
       if (!r.total) return out({ ok: false, error: 'no rows match these filters — nothing to export' });
-      const label = format === 'delay_pdf' ? 'PDF F3PFPF67' : format === 'delay_xlsx' ? 'Excel F3PFPV04' : format === 'pdf' ? 'PDF' : 'Excel';
+      const label = format === 'delay_pdf' ? 'PDF F3PFPF67' : format === 'delay_xlsx' ? 'Excel F3PFPF67' : format === 'pdf' ? 'PDF' : 'Excel';
       (ctx.actions ??= []).push({ type: 'export', format, fileId: sheet.file_id, fileName: sheet.file_name, sheetId, sheetName: sheet.sheet_name, label, template: a.template ? String(a.template).slice(0, 200) : undefined, title: a.title ? String(a.title).slice(0, 200) : undefined, columns: picked, split: a.split === 'line' ? 'line' as const : undefined, filters, search, sorts, total: r.total });
       return out({ ok: true, exporting: label, file: sheet.file_name, rows: r.total, note: 'the browser now builds the file and downloads it; tell the user the file is on its way (name, how many rows, which filter)' });
     }
