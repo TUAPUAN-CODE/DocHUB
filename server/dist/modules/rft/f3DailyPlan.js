@@ -11,9 +11,10 @@ exports.parseF3 = parseF3;
 const lines_1 = require("./lines");
 exports.F3_FOLDER = 'ยอดผลิตรายวัน F3QCPF02';
 exports.F3_SHEET = 'ยอดผลิตรายวัน F3QCPF02';
-const f3File = (ym) => `F3QCPF02 ${ym}`;
+/** file name = MM-YYYY (owner's request 2026-12-22); the folder name already says F3QCPF02. ym = "2026-12" */
+const f3File = (ym) => `${ym.slice(5, 7)}-${ym.slice(0, 4)}`;
 exports.f3File = f3File;
-exports.F3_FILE_LIKE = 'F3QCPF02 %';
+exports.F3_FILE_LIKE = '__-____';
 /** the 37 columns of the form F3QCPF02 (sheet "Sheet1", header row 6), in the same order and with the same names */
 exports.F3_COLS = [
     { name: 'DATE', type: 'date', width: 120, required: true },

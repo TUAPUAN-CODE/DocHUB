@@ -98,7 +98,7 @@ test('buildReport: production from SAP or daily, NRFT by plant/pkg, WH, targets'
   const inp: Inputs = {
     pd: [pd], label: [label], load: [load],
     sap: [{ postingDate: '2026-11-03', plant: 'PF2', pkg: 'Can', quantity: 10000 } as any],
-    daily: [{ row: 1, date: '2026-11-03', shift: 'DS', sheet: 'CAN', lineRaw: 'Can P', code: null, description: null, order: null, received: 5000, toWarehouse: null }],
+    daily: [], f3: [{ date: '2026-11-03', shift: 'DS', line: 'Can P', pkg: 'Can', plant: 'PF2', qty: 5000 }],
     targets: { 2026: 0.98 },
   };
   const lines = new LineRegistry(DEFAULT_LINES);

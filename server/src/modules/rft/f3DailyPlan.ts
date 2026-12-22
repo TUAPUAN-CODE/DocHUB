@@ -7,8 +7,9 @@ import { normPkg } from './lines';
 
 export const F3_FOLDER = 'ยอดผลิตรายวัน F3QCPF02';
 export const F3_SHEET = 'ยอดผลิตรายวัน F3QCPF02';
-export const f3File = (ym: string) => `F3QCPF02 ${ym}`;
-export const F3_FILE_LIKE = 'F3QCPF02 %';
+/** file name = MM-YYYY (owner's request 2026-12-22); the folder name already says F3QCPF02. ym = "2026-12" */
+export const f3File = (ym: string) => `${ym.slice(5, 7)}-${ym.slice(0, 4)}`;
+export const F3_FILE_LIKE = '__-____';
 
 export type F3Type = 'date' | 'select' | 'varchar' | 'float';
 /** the 37 columns of the form F3QCPF02 (sheet "Sheet1", header row 6), in the same order and with the same names */

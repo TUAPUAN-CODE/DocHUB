@@ -311,7 +311,7 @@ export default function RftReportPage() {
     try { setBase(await lineApi.saveBaselines({ default: raw === '' ? null : n / 100, lines: base.lines })); toast.success(raw === '' ? 'ใช้ Baseline ของปีจากชีต Target' : 'บันทึก Baseline แล้ว'); } catch (e) { toast.error(apiError(e).message); }
   };
   const years = [year - 2, year - 1, year, year + 1].filter((y) => y >= 2024);
-  const sourceNote = source === 'sap' ? 'ยอดผลิตจาก Quantity SAP (Posting Date)' : 'ยอดผลิตจากโฟลเดอร์ ยอดผลิตรายวัน F3QCPF02 (QUANTITY · วันไหนยังไม่มีข้อมูลใช้ไฟล์ยอดผลิตรายวันเดิม)';
+  const sourceNote = source === 'sap' ? 'ยอดผลิตจาก Quantity SAP (Posting Date)' : 'ยอดผลิตจากโฟลเดอร์ ยอดผลิตรายวัน F3QCPF02 (QUANTITY)';
   const have = srcs?.counts[source === 'sap' ? 'sap' : 'daily'];
   const period = periodText(view, year, month, day);
   const hint = VIEWS.find((x) => x.key === view)?.hint;

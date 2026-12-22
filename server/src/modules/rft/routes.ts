@@ -185,10 +185,7 @@ async function loadInputs(year: number): Promise<Inputs> {
   sheets += rawFound.length;
   const rawRows = (await inBatches(rawFound, 4, (f) => sheetAsRows(f.sheetId, NOLOCK))).flatMap((r) => (r.length > 1 ? parseSapRows(r).map(deriveFromBatch) : []));
   const sap = rawRows.length ? [...sapMain, ...withoutKnown(fillPlantsByMaterial(fillPlants(fillPlantsByLine(rawRows, sapMain), await sapLineMap()), sapMain), sapMain)] : sapMain;
-  const daily = (await read('daily')).flatMap((r) => objs(r).map((o, i) => ({
-    row: i + 1, date: o['วันที่'] ? String(o['วันที่']).slice(0, 10) : null, shift: o['กะ'] ? String(o['กะ']) : null, sheet: String(o['ชีตต้นทาง'] ?? ''), lineRaw: String(o['ไลน์'] ?? ''),
-    code: null, description: null, order: null, received: typeof o['รับเข้าสโตร์'] === 'number' ? (o['รับเข้าสโตร์'] as number) : null, toWarehouse: null,
-  })));
+  const daily: Inputs['daily'] = [];   // legacy daily files: not used any more
   const f3Found = await findSheets(F3_DEF, year, NOLOCK);
   sheets += f3Found.length;
   const f3 = (await inBatches(f3Found, 4, (f) => sheetAsRows(f.sheetId, NOLOCK))).flatMap((r) => (r.length > 1 ? parseF3(objs(r) as Record<string, unknown>[]) : []));
