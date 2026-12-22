@@ -29,8 +29,6 @@ const PAGES: PageDef[] = [
   { key: 'can', title: 'Can', kind: 'pkg', scope: 'Can' },
   { key: 'cup', title: 'Cup', kind: 'pkg', scope: 'Cup' },
   { key: 'pouch', title: 'Pouch', kind: 'pkg', scope: 'Pouch' },
-  { key: 'spout', title: 'Spout', kind: 'pkg', scope: 'Spout' },
-  { key: 'sachet', title: 'Sachet', kind: 'pkg', scope: 'Sachet' },
   { key: 'whLoad', title: 'WH Load', kind: 'wh' },
   { key: 'whLabel', title: 'ปิดฉลาก', kind: 'whLabel' },
   { key: 'whRate', title: '%RFT WH', kind: 'whRate' },
@@ -229,7 +227,7 @@ export default function RftReportPage() {
   const month = view === 'd' ? (monthParam && monthParam !== '0' ? Number(monthParam) : now.getMonth() + 1) : null;
   const ddParam = Number(sp.get('dd')) || null;
   const day = view === 'd' && month && ddParam && ddParam <= new Date(year, month, 0).getDate() ? ddParam : null;
-  const source = (sp.get('src') === 'daily' ? 'daily' : 'sap') as ProdSource;
+  const source = (sp.get('src') === 'sap' ? 'sap' : 'daily') as ProdSource;
   const present = sp.get('present') === '1';
   const metric: Metric = sp.get('mt') === 'pd' ? 'pd' : 'total';
   const [exportOpen, setExportOpen] = useState(false);
@@ -313,7 +311,7 @@ export default function RftReportPage() {
     try { setBase(await lineApi.saveBaselines({ default: raw === '' ? null : n / 100, lines: base.lines })); toast.success(raw === '' ? 'ใช้ Baseline ของปีจากชีต Target' : 'บันทึก Baseline แล้ว'); } catch (e) { toast.error(apiError(e).message); }
   };
   const years = [year - 2, year - 1, year, year + 1].filter((y) => y >= 2024);
-  const sourceNote = source === 'sap' ? 'ยอดผลิตจาก Quantity SAP (Posting Date)' : 'ยอดผลิตจากไฟล์ยอดผลิตรายวัน PF1/PF2 (รับเข้าสโตร์)';
+  const sourceNote = source === 'sap' ? 'ยอดผลิตจาก Quantity SAP (Posting Date)' : 'ยอดผลิตจากโฟลเดอร์ ยอดผลิตรายวัน F3QCPF02 (QUANTITY · วันไหนยังไม่มีข้อมูลใช้ไฟล์ยอดผลิตรายวันเดิม)';
   const have = srcs?.counts[source === 'sap' ? 'sap' : 'daily'];
   const period = periodText(view, year, month, day);
   const hint = VIEWS.find((x) => x.key === view)?.hint;
@@ -325,7 +323,7 @@ export default function RftReportPage() {
     <div className="flex flex-wrap items-end gap-2">
       <PeriodSelect years={years} year={year} month={month} day={day} view={view}
         onChange={(n) => { setMovedFrom(null); setMany({ v: n.view, y: String(n.year), m: n.month ? String(n.month) : null, dd: n.day ? String(n.day) : null }); }} />
-      <label className="text-xs text-muted">ยอดผลิตจาก<Select value={source} onChange={(e) => set('src', e.target.value)} className="mt-0.5 block text-base"><option value="sap">SAP Quantity</option><option value="daily">ไฟล์ยอดผลิตรายวัน</option></Select></label>
+      <label className="text-xs text-muted">ยอดผลิตจาก<Select value={source} onChange={(e) => set('src', e.target.value)} className="mt-0.5 block text-base"><option value="daily">ยอดผลิตรายวัน F3QCPF02</option><option value="sap">SAP Quantity</option></Select></label>
       <label className="text-xs text-muted">%RFT วัดจาก<Select value={metric} onChange={(e) => set('mt', e.target.value)} title={METRICS.find((x) => x.key === metric)?.hint} className="mt-0.5 block text-base">{METRICS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select></label>
       <label className="text-xs text-muted" title="เส้นอ้างอิงของทุกกราฟ · เว้นว่างแล้วกด Enter = ใช้ค่าของปีจากชีต Target">Baseline (%)
         <TextInput inputMode="decimal" className="mt-0.5 block w-24 text-base" value={baseText ?? (baseline * 100).toFixed(2)} onFocus={(e) => e.target.select()} onChange={(e) => setBaseText(e.target.value)} onBlur={() => void saveBaseline()} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />

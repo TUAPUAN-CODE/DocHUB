@@ -17,6 +17,8 @@ export interface ExtraWrite {
 
 export interface CellsWrittenCtx {
   tx: Tx; user: AuthUser; sheetId: string; rowIds: string[]; source: string;
+  /** the cells whose value really changed (only the cell editor knows it; a new row / import leaves it out) */
+  changed?: { rowId: string; columnId: string }[];
 }
 
 type ColumnGuard = (col: ColumnLike, source: string) => string | null;

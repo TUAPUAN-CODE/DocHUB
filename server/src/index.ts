@@ -38,6 +38,7 @@ import pdfRoutes from './routes/pdf';
 import unionRoutes from './routes/union';
 import { shareManageRouter, sharePublicRouter } from './routes/share';
 import './modules/autostamp/module'; // before formulas: they may read the stamped date / name
+import './modules/fillFrom/module'; // before formulas: a formula may read the filled value
 import formulaModule from './modules/formula/module';
 import revisionsModule, { ensureTypedBaselines } from './modules/revisions/module';
 import tagsModule from './modules/tags/module';

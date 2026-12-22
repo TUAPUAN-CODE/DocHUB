@@ -34,6 +34,7 @@ exports.validationSchema = zod_1.z
     /** a text column typed with the browser's time picker (stored as HH.mm, e.g. 19.50) */
     inputAs: zod_1.z.enum(['time']).nullish(),
     formGroup: zod_1.z.string().trim().max(60).nullish(),
+    fillFrom: zod_1.z.object({ localColumnId: http_1.zId, sheetId: http_1.zId, keyColumnId: http_1.zId, resultColumnId: http_1.zId }).nullish(),
     formula: zod_1.z.object({ expr: zod_1.z.string().trim().min(1).max(2000), sources: zod_1.z.array(zod_1.z.object({ alias: zod_1.z.string().trim().min(1).max(40), sheetId: zod_1.z.string().max(60) })).max(10).optional() }).nullish(),
     alert: zod_1.z
         .object({

@@ -1,20 +1,15 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.LineRegistry = exports.lineKey = exports.DEFAULT_LINES = exports.PLANT_OF_ID = exports.rftPkgOf = exports.RFT_PKG_OF_TYPE = exports.LINE_TYPES = void 0;
+exports.LineRegistry = exports.lineKey = exports.DEFAULT_LINES = exports.PLANT_OF_ID = exports.rftPkgOf = exports.normPkg = exports.RFT_PKG_OF_TYPE = exports.LINE_TYPES = void 0;
 exports.mergeRegistry = mergeRegistry;
 exports.LINE_TYPES = { 1: 'Cup', 2: 'Can', 3: 'Pouch', 12: 'Freeze Dry', 13: 'ไม่ทราบ Line', 14: 'Dollop' };
 /** FD (12) and Dollop (14) are counted as Pouch in %RFT (owner's decision) */
 exports.RFT_PKG_OF_TYPE = { 1: 'Cup', 2: 'Can', 3: 'Pouch', 12: 'Pouch', 14: 'Pouch' };
-/** container type of the %RFT pages: Can · Cup · Pouch · Spout · Sachet (the Spout and Sachet lines are pouches that have their own page) */
-const rftPkgOf = (l) => {
-    if (l.pkg)
-        return l.pkg;
-    if (/spout/i.test(l.name))
-        return 'Spout';
-    if (/sachet/i.test(l.name))
-        return 'Sachet';
-    return l.typeId ? exports.RFT_PKG_OF_TYPE[l.typeId] ?? null : null;
-};
+/** Spout / Sachet are Pouch (owner's decision 2026-12-22): older sheets / SAP digits may still say them */
+const normPkg = (p) => (!p ? null : /^(spout|sachet)$/i.test(p.trim()) ? 'Pouch' : p);
+exports.normPkg = normPkg;
+/** container type of the %RFT pages: Can · Cup · Pouch (Spout / Sachet / Auto / Freeze Dry / Dollop lines are Pouch) */
+const rftPkgOf = (l) => (0, exports.normPkg)(l.pkg) ?? (l.typeId ? exports.RFT_PKG_OF_TYPE[l.typeId] ?? null : null);
 exports.rftPkgOf = rftPkgOf;
 exports.PLANT_OF_ID = { 1: 'PF1', 2: 'PF2', 3: 'FD' };
 const RAW = `Cup1,2,1,1|Cup2,3,1,1|Cup3,4,1,1|Cup4,5,1,1|Cup5,6,1,1|Cup6,7,1,2|Cup7,8,1,2|Cup9,9,1,1|Can F,16,2,1|Can K,17,2,1|Can P,18,2,2|Can R,19,2,2|Can T,20,2,2|Can U,21,2,2|Can Y,23,2,2|Can Z,24,2,2|Pouch PF2,33,3,2|Pouch Sachet,34,3,1|Pouch Spout 1,35,3,1|Cup10,43,1,1|Cup11,44,1,1|Cup12,45,1,1|Cup13,46,1,1|Can B,49,2,1|Can C,50,2,1|Can D,51,2,1|Can E,52,2,1|Can H,53,2,1|Can J,54,2,1|Cup8,55,1,1|Pouch PF1,69,3,1|Auto C,79,3,1|Auto D,80,3,1|Auto A,82,3,2|Auto B,83,3,1|Auto E,84,3,2|Pouch VS,85,3,1|Auto F,96,3,2|FD,97,12,2|Cup 14,98,1,1|Pouch Spout 2,99,3,1|Pouch Spout 3,100,3,1|Big Spout,103,3,2|Auto B+C,106,3,1|Auto C+D,108,3,1|Pouch Jerky,109,3,2|Dollop,111,3,2`;
@@ -41,7 +36,7 @@ const typoOf = (a, b) => {
 /** "Pouch PF3" / "PF3" = the upper-floor pouch area of PF2 (the plant column of those rows says PF2, as does the ink-code module) */
 const ALIASES = { freezedry: 'FD', pouchpf3: 'Pouch PF2', pf3: 'Pouch PF2' };
 /** family names without a number */
-const GROUPS = { spout: 'Spout', pouchspout: 'Spout' };
+const GROUPS = { spout: 'Pouch', pouchspout: 'Pouch' };
 class LineRegistry {
     constructor(lines = exports.DEFAULT_LINES) {
         this.lines = lines;

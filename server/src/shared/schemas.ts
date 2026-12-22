@@ -32,6 +32,7 @@ export const validationSchema = z
     /** a text column typed with the browser's time picker (stored as HH.mm, e.g. 19.50) */
     inputAs: z.enum(['time']).nullish(),
     formGroup: z.string().trim().max(60).nullish(),
+    fillFrom: z.object({ localColumnId: zId, sheetId: zId, keyColumnId: zId, resultColumnId: zId }).nullish(),
     formula: z.object({ expr: z.string().trim().min(1).max(2000), sources: z.array(z.object({ alias: z.string().trim().min(1).max(40), sheetId: z.string().max(60) })).max(10).optional() }).nullish(),
     alert: z
       .object({

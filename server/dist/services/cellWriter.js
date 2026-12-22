@@ -222,7 +222,7 @@ async function applyCellUpdates(user, sheetId, updates, opts = {}) {
         }
         // modules (e.g. formula columns) react to the edit inside the same transaction; their cells are reported like edits
         if (out.length) {
-            const extra = await (0, hooks_1.runAfterCellsWritten)({ tx, user, sheetId, rowIds: [...new Set(out.map((w) => w.rowId))], source });
+            const extra = await (0, hooks_1.runAfterCellsWritten)({ tx, user, sheetId, rowIds: [...new Set(out.map((w) => w.rowId))], source, changed: out.map((w) => ({ rowId: w.rowId, columnId: w.columnId })) });
             for (const x of extra)
                 if (!out.some((w) => w.rowId === x.rowId && w.columnId === x.columnId))
                     out.push(x);

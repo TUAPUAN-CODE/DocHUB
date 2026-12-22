@@ -29,7 +29,7 @@ test('IR line layout: blank leading columns, 2nd header line skipped', () => {
   ]);
   const r = parseIrLine(buf);
   assert.equal(r.length, 1);
-  assert.deepEqual([r[0].nrft, r[0].plant, r[0].prodShift, r[0].holdQty, r[0].nrftQty, r[0].pkg], ['Y', 'PF1', 'DS', 1720, 149, 'Sachet']);
+  assert.deepEqual([r[0].nrft, r[0].plant, r[0].prodShift, r[0].holdQty, r[0].nrftQty, r[0].pkg], ['Y', 'PF1', 'DS', 1720, 149, 'Pouch']);
 });
 
 test('WH layout and SAP layout', () => {

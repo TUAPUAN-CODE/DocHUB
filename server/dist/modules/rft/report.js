@@ -7,7 +7,7 @@ exports.unmappedRows = unmappedRows;
 const daily_1 = require("./daily");
 const lineReport_1 = require("./lineReport");
 const metrics_1 = require("./metrics");
-exports.PKGS = ['Can', 'Cup', 'Pouch', 'Spout', 'Sachet'];
+exports.PKGS = ['Can', 'Cup', 'Pouch'];
 exports.PLANT_LIST = ['PF1', 'PF2'];
 const plantOfText = (v) => (v === 'PF1' || v === 'PF2' ? v : null);
 function enrich(inp, lines) {
@@ -26,10 +26,17 @@ function enrich(inp, lines) {
     const load = inp.load.map(fixWh);
     const sapProd = inp.sap.filter((r) => r.postingDate && r.quantity !== null)
         .map((r) => ({ date: r.postingDate, plant: plantOfText(r.plant), pkg: r.pkg, qty: r.quantity }));
-    const dailyProd = inp.daily.filter((r) => r.date && r.received !== null).map((r) => {
-        const lr = lines.resolve(r.lineRaw, (0, daily_1.sheetLineHint)(r.sheet));
-        return { date: r.date, plant: plantOfText(lr.plant), pkg: lr.pkg, qty: r.received };
+    // the daily folder F3QCPF02 is the main source; a date that has no row there still comes from the older daily files (never both: no double count)
+    const f3Prod = (inp.f3 ?? []).filter((r) => r.date).map((r) => {
+        const lr = r.line ? lines.resolve(r.line, ['Pouch']) : null;
+        return { date: r.date, plant: r.plant ?? plantOfText(lr?.plant ?? null), pkg: r.pkg ?? lr?.pkg ?? null, qty: r.qty, shift: r.shift, line: lr?.line?.name ?? (r.line || null) };
     });
+    const f3Dates = new Set(f3Prod.map((r) => r.date));
+    const legacyProd = inp.daily.filter((r) => r.date && r.received !== null && !f3Dates.has(r.date)).map((r) => {
+        const lr = lines.resolve(r.lineRaw, (0, daily_1.sheetLineHint)(r.sheet));
+        return { date: r.date, plant: plantOfText(lr.plant), pkg: lr.pkg, qty: r.received, shift: r.shift, line: lr.line?.name ?? null };
+    });
+    const dailyProd = [...f3Prod, ...legacyProd];
     return { pd, label, load, sapProd, dailyProd };
 }
 exports.SCOPES = [

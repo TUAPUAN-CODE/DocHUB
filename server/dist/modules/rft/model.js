@@ -48,9 +48,9 @@ exports.IR_PREFIX_DEFAULTS = [
 exports.PKG_DIGITS = {
     '7': 'Can', '8': 'Can', I: 'Can', U: 'Can', L: 'Can', N: 'Can', S: 'Can', '9': 'Can', V: 'Can', Q: 'Can', Y: 'Can',
     A: 'Cup', D: 'Cup', E: 'Cup', P: 'Pouch', X: 'Pouch', '0': 'Pouch', '1': 'Pouch',
-    B: 'Sachet', '3': 'Sachet', C: 'Spout', J: 'Glass Jar', T: 'Tray', O: 'Other',
+    B: 'Pouch', '3': 'Pouch', C: 'Pouch', J: 'Glass Jar', T: 'Tray', O: 'Other',
 };
-exports.PKG_TYPES = ['Can', 'Cup', 'Pouch', 'Spout', 'Sachet'];
+exports.PKG_TYPES = ['Can', 'Cup', 'Pouch'];
 const pkgOfMaterial = (material, table = exports.PKG_DIGITS) => {
     const m = String(material ?? '').trim();
     return m.length >= 12 ? table[m[11].toUpperCase()] ?? null : null;

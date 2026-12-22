@@ -50,9 +50,9 @@ export const IR_PREFIX_DEFAULTS: { plant: Plant; area: string; prefix: string; n
 export const PKG_DIGITS: Record<string, string> = {
   '7': 'Can', '8': 'Can', I: 'Can', U: 'Can', L: 'Can', N: 'Can', S: 'Can', '9': 'Can', V: 'Can', Q: 'Can', Y: 'Can',
   A: 'Cup', D: 'Cup', E: 'Cup', P: 'Pouch', X: 'Pouch', '0': 'Pouch', '1': 'Pouch',
-  B: 'Sachet', '3': 'Sachet', C: 'Spout', J: 'Glass Jar', T: 'Tray', O: 'Other',
+  B: 'Pouch', '3': 'Pouch', C: 'Pouch', J: 'Glass Jar', T: 'Tray', O: 'Other',
 };
-export const PKG_TYPES = ['Can', 'Cup', 'Pouch', 'Spout', 'Sachet'] as const;
+export const PKG_TYPES = ['Can', 'Cup', 'Pouch'] as const;
 
 export const pkgOfMaterial = (material: unknown, table: Record<string, string> = PKG_DIGITS): string | null => {
   const m = String(material ?? '').trim();

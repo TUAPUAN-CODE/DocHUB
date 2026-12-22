@@ -65,7 +65,7 @@ export function buildDeck(d: DeckInput): Slide[] {
   });
   // every page says what it shows: the total of all lines of both plants, or one PKG
   slides.push(trend('%RFT · ITC-SK Total', ALL, 'all', d.target));
-  for (const k of ['Can', 'Cup', 'Pouch', 'Spout', 'Sachet']) slides.push(trend(`%RFT · ${k}`, `${k.toUpperCase()} PRODUCTS · PF1 + PF2`, k, d.target));
+  for (const k of ['Can', 'Cup', 'Pouch']) slides.push(trend(`%RFT · ${k}`, `${k.toUpperCase()} PRODUCTS · PF1 + PF2`, k, d.target));
   slides.push(trend('%RFT WH · ITC-SK Total', `WAREHOUSE · ${ALL}`, 'all', d.target, 'rftWhPct', '%RFT WH', 'Baseline'));
   const t = d.tables;
   slides.push({ kind: 'tables', title: 'Summary RFT · PF1 + PF2', subtitle: 'SUMMARY TABLES', period, tables: [summaryTable('Summary RFT ITC-SK (Total)', t.total, mon, null), summaryTable('Summary RFT ITC-SK (PF1)', t.PF1, mon, 'PF1'), summaryTable('Summary RFT ITC-SK (PF2)', t.PF2, mon, 'PF2')] });
