@@ -6,7 +6,7 @@ SET QUOTED_IDENTIFIER ON;
 IF NOT EXISTS (SELECT 1 FROM Dashboards WHERE dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc')
 BEGIN SELECT N'skipped (no seeded dashboard)' AS result; RETURN; END;
 
-UPDATE Dashboards SET layout_config = JSON_MODIFY(CASE WHEN ISJSON(layout_config) = 1 THEN layout_config ELSE N'{}' END, '$.height', 2368), updated_at = SYSUTCDATETIME()
+UPDATE Dashboards SET layout_config = JSON_MODIFY(CASE WHEN ISJSON(layout_config) = 1 THEN layout_config ELSE N'{}' END, '$.height', 2784), updated_at = SYSUTCDATETIME()
 WHERE dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
 
 UPDATE DashboardWidgets SET pos_x = 24, pos_y = 16, width = 1232, height = 72, updated_at = SYSUTCDATETIME() WHERE widget_id = '0206f61f-68ce-4122-882c-5108ebb10a4a' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
@@ -18,15 +18,16 @@ UPDATE DashboardWidgets SET pos_x = 24, pos_y = 208, width = 400, height = 136, 
 UPDATE DashboardWidgets SET pos_x = 440, pos_y = 208, width = 400, height = 136, updated_at = SYSUTCDATETIME() WHERE widget_id = '8fd7b2bd-5aab-4483-8681-ea74e4b0d064' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
 UPDATE DashboardWidgets SET pos_x = 856, pos_y = 208, width = 400, height = 136, updated_at = SYSUTCDATETIME() WHERE widget_id = '8bd700b0-072a-497a-825a-177026fa081d' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
 UPDATE DashboardWidgets SET pos_x = 24, pos_y = 360, width = 1232, height = 376, updated_at = SYSUTCDATETIME() WHERE widget_id = '04abab6b-3b6d-44d4-8edb-b3a387c1cabf' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
-UPDATE DashboardWidgets SET pos_x = 24, pos_y = 752, width = 608, height = 376, updated_at = SYSUTCDATETIME() WHERE widget_id = 'e4497121-d4cd-44a4-8a1a-8c7cb9c65bd0' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
-UPDATE DashboardWidgets SET pos_x = 648, pos_y = 752, width = 296, height = 376, updated_at = SYSUTCDATETIME() WHERE widget_id = 'f10478e5-67e5-4b8c-81d9-69f708aff26d' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
-UPDATE DashboardWidgets SET pos_x = 960, pos_y = 752, width = 296, height = 376, updated_at = SYSUTCDATETIME() WHERE widget_id = '501dc04b-0db5-4c81-8fce-79d907d4a56e' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
-UPDATE DashboardWidgets SET pos_x = 24, pos_y = 1144, width = 400, height = 288, updated_at = SYSUTCDATETIME() WHERE widget_id = 'bdb56836-4d4c-4442-8948-db72c847252c' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
-UPDATE DashboardWidgets SET pos_x = 440, pos_y = 1144, width = 400, height = 288, updated_at = SYSUTCDATETIME() WHERE widget_id = '0d14de96-78a7-4637-8d6b-c6ba71110593' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
-UPDATE DashboardWidgets SET pos_x = 856, pos_y = 1144, width = 400, height = 288, updated_at = SYSUTCDATETIME() WHERE widget_id = 'f5842246-eb85-4510-8de7-530250cc43d5' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
-UPDATE DashboardWidgets SET pos_x = 24, pos_y = 1448, width = 400, height = 288, updated_at = SYSUTCDATETIME() WHERE widget_id = '58aba404-6619-4280-8eff-3a097d5b4bb7' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
-UPDATE DashboardWidgets SET pos_x = 440, pos_y = 1448, width = 400, height = 288, updated_at = SYSUTCDATETIME() WHERE widget_id = '62c25a68-469d-4140-8cce-4ca61fa6fee9' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
-UPDATE DashboardWidgets SET pos_x = 856, pos_y = 1448, width = 400, height = 288, updated_at = SYSUTCDATETIME() WHERE widget_id = '72b7038f-80e0-4d61-8fdb-ef046cfbe708' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
-UPDATE DashboardWidgets SET pos_x = 24, pos_y = 1752, width = 1232, height = 600, updated_at = SYSUTCDATETIME() WHERE widget_id = 'af43bc64-4c9f-4635-8da9-d8e0b2f01af2' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
+UPDATE DashboardWidgets SET pos_x = 24, pos_y = 752, width = 1232, height = 400, updated_at = SYSUTCDATETIME() WHERE widget_id = 'f86bbd3d-0cac-49a6-816a-a4b36cffd6cc' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
+UPDATE DashboardWidgets SET pos_x = 24, pos_y = 1168, width = 608, height = 376, updated_at = SYSUTCDATETIME() WHERE widget_id = 'e4497121-d4cd-44a4-8a1a-8c7cb9c65bd0' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
+UPDATE DashboardWidgets SET pos_x = 648, pos_y = 1168, width = 296, height = 376, updated_at = SYSUTCDATETIME() WHERE widget_id = 'f10478e5-67e5-4b8c-81d9-69f708aff26d' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
+UPDATE DashboardWidgets SET pos_x = 960, pos_y = 1168, width = 296, height = 376, updated_at = SYSUTCDATETIME() WHERE widget_id = '501dc04b-0db5-4c81-8fce-79d907d4a56e' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
+UPDATE DashboardWidgets SET pos_x = 24, pos_y = 1560, width = 400, height = 288, updated_at = SYSUTCDATETIME() WHERE widget_id = 'bdb56836-4d4c-4442-8948-db72c847252c' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
+UPDATE DashboardWidgets SET pos_x = 440, pos_y = 1560, width = 400, height = 288, updated_at = SYSUTCDATETIME() WHERE widget_id = '0d14de96-78a7-4637-8d6b-c6ba71110593' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
+UPDATE DashboardWidgets SET pos_x = 856, pos_y = 1560, width = 400, height = 288, updated_at = SYSUTCDATETIME() WHERE widget_id = 'f5842246-eb85-4510-8de7-530250cc43d5' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
+UPDATE DashboardWidgets SET pos_x = 24, pos_y = 1864, width = 400, height = 288, updated_at = SYSUTCDATETIME() WHERE widget_id = '58aba404-6619-4280-8eff-3a097d5b4bb7' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
+UPDATE DashboardWidgets SET pos_x = 440, pos_y = 1864, width = 400, height = 288, updated_at = SYSUTCDATETIME() WHERE widget_id = '62c25a68-469d-4140-8cce-4ca61fa6fee9' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
+UPDATE DashboardWidgets SET pos_x = 856, pos_y = 1864, width = 400, height = 288, updated_at = SYSUTCDATETIME() WHERE widget_id = '72b7038f-80e0-4d61-8fdb-ef046cfbe708' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
+UPDATE DashboardWidgets SET pos_x = 24, pos_y = 2168, width = 1232, height = 600, updated_at = SYSUTCDATETIME() WHERE widget_id = 'af43bc64-4c9f-4635-8da9-d8e0b2f01af2' AND dashboard_id = '9cf2a021-95d4-469a-8f79-55dd767663dc';
 
 SELECT N'updated' AS result;
