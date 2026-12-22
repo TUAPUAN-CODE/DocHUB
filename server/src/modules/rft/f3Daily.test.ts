@@ -64,3 +64,13 @@ test('daily summary: production and NRFT grouped per day / line / shift', async 
   const rows = summarize(inp, lines);
   assert.deepEqual(rows.map((r) => [r.kind, r.day, r.line, r.shift, r.qty, r.n]), [['f3', '2026-12-01', 'Cup1', 'DS', 1500, 2], ['pd', '2026-12-01', 'Cup1', 'DS', 30, 1]]);
 });
+
+test('report: production rows from the summary give the same numbers as the sheet rows', () => {
+  const lines = mergeRegistry([]);
+  const f3 = [{ date: '2026-12-01', shift: 'DS', line: 'Cup1', pkg: 'Cup', plant: 'PF1', qty: 1000 }, { date: '2026-12-01', shift: 'NS', line: 'Cup1', pkg: 'Cup', plant: 'PF1', qty: 500 }];
+  const base: any = { pd: [], label: [], load: [], sap: [], daily: [], targets: {} };
+  const a: any = buildReport({ ...base, f3 }, lines, { source: 'daily', year: 2026, month: 12 });
+  const b: any = buildReport({ ...base, prodF3: [{ date: '2026-12-01', plant: 'PF1', pkg: 'Cup', qty: 1500, n: 2 }] }, lines, { source: 'daily', year: 2026, month: 12 });
+  assert.deepEqual(b.kpi, a.kpi); assert.deepEqual(b.monthly, a.monthly); assert.deepEqual(b.daily, a.daily);
+  assert.equal(b.productionRows, a.productionRows);
+});

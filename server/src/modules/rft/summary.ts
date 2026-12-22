@@ -1,6 +1,7 @@
-import { q, T } from '../../config/db';
+import { q, T, withTx } from '../../config/db';
 import { logger } from '../../shared/logger';
 import type { LineRegistry } from './lines';
+import type { ProdRow } from './metrics';
 import { enrich, Inputs } from './report';
 
 /**
@@ -42,24 +43,47 @@ async function ensureTable() {
   ready = true;
 }
 
-/** replaces the rows of `year` (this table only — it is a rebuildable cache) */
-export async function writeSummary(year: number, inp: Inputs, lines: LineRegistry): Promise<number> {
+async function ensureMeta() {
   await ensureTable();
+  await q(`IF OBJECT_ID(N'dbo.RftDaySummaryMeta') IS NULL CREATE TABLE dbo.RftDaySummaryMeta (year INT NOT NULL PRIMARY KEY, sig NVARCHAR(400) NOT NULL, refreshed_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME())`);
+}
+
+/** replaces the rows of `year` (these two tables only — a rebuildable cache), in one transaction so a reader never sees half a year. `sig` = fingerprint of the sheets it was made from */
+export async function writeSummary(year: number, sig: string | null, inp: Inputs, lines: LineRegistry): Promise<number> {
+  await ensureMeta();
   const rows = summarize(inp, lines).filter((r) => r.day.startsWith(`${year}-`));
-  await q(`DELETE FROM dbo.RftDaySummary WHERE year = @y`, { y: T.int(year) });
-  for (let i = 0; i < rows.length; i += 2000) {
-    await q(`INSERT INTO dbo.RftDaySummary (year, kind, day, plant, pkg, line, shift, qty, n)
-             SELECT @y, j.kind, j.day, j.plant, j.pkg, j.line, j.shift, j.qty, j.n
-               FROM OPENJSON(@j) WITH (kind NVARCHAR(8) '$.kind', day DATE '$.day', plant NVARCHAR(8) '$.plant', pkg NVARCHAR(12) '$.pkg',
-                                       line NVARCHAR(80) '$.line', shift NVARCHAR(8) '$.shift', qty FLOAT '$.qty', n INT '$.n') j`,
-      { y: T.int(year), j: T.text(JSON.stringify(rows.slice(i, i + 2000))) });
-  }
+  await withTx(async (tx) => {
+    await q(`DELETE FROM dbo.RftDaySummary WHERE year = @y`, { y: T.int(year) }, tx);
+    for (let i = 0; i < rows.length; i += 2000) {
+      await q(`INSERT INTO dbo.RftDaySummary (year, kind, day, plant, pkg, line, shift, qty, n)
+               SELECT @y, j.kind, j.day, j.plant, j.pkg, j.line, j.shift, j.qty, j.n
+                 FROM OPENJSON(@j) WITH (kind NVARCHAR(8) '$.kind', day DATE '$.day', plant NVARCHAR(8) '$.plant', pkg NVARCHAR(12) '$.pkg',
+                                         line NVARCHAR(80) '$.line', shift NVARCHAR(8) '$.shift', qty FLOAT '$.qty', n INT '$.n') j`,
+        { y: T.int(year), j: T.text(JSON.stringify(rows.slice(i, i + 2000))) }, tx);
+    }
+    await q(`DELETE FROM dbo.RftDaySummaryMeta WHERE year = @y`, { y: T.int(year) }, tx);
+    if (sig) await q(`INSERT INTO dbo.RftDaySummaryMeta (year, sig) VALUES (@y, @s)`, { y: T.int(year), s: T.text(sig) }, tx);
+  });
   logger.info(`RFT ${year}: เขียนตารางสรุปรายวัน ${rows.length} แถว`);
   return rows.length;
 }
 
+/** true when the summary of `year` was made from sheets that look exactly like the ones now (same fingerprint) */
+export async function summaryMatches(year: number, sig: string): Promise<boolean> {
+  await ensureMeta();
+  const r = await q(`SELECT sig FROM dbo.RftDaySummaryMeta WITH (NOLOCK) WHERE year = @y`, { y: T.int(year) });
+  return r.length > 0 && r[0].sig === sig;
+}
+
 export async function readSummary(year: number, kinds?: SummaryKind[]): Promise<SummaryRow[]> {
-  await ensureTable();
+  await ensureMeta();
   const rows = await q(`SELECT kind, CONVERT(char(10), day, 23) AS day, plant, pkg, line, shift, qty, n FROM dbo.RftDaySummary WITH (NOLOCK) WHERE year = @y ORDER BY day, kind`, { y: T.int(year) });
   return (rows as SummaryRow[]).filter((r) => !kinds || kinds.includes(r.kind)).map((r) => ({ ...r, qty: Number(r.qty), n: Number(r.n) }));
+}
+
+/** production of a year as the report wants it (date / plant / PKG / qty), straight from the summary */
+export async function readProd(year: number): Promise<{ sap: ProdRow[]; f3: ProdRow[] }> {
+  const rows = await readSummary(year, ['sap', 'f3']);
+  const mk = (kind: SummaryKind): ProdRow[] => rows.filter((r) => r.kind === kind).map((r) => ({ date: r.day, plant: r.plant, pkg: r.pkg, qty: r.qty, shift: r.shift, line: r.line, n: r.n }));
+  return { sap: mk('sap'), f3: mk('f3') };
 }

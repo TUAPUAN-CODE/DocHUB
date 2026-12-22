@@ -103,4 +103,15 @@ const report_1 = require("./report");
     const rows = summarize(inp, lines);
     strict_1.default.deepEqual(rows.map((r) => [r.kind, r.day, r.line, r.shift, r.qty, r.n]), [['f3', '2026-12-01', 'Cup1', 'DS', 1500, 2], ['pd', '2026-12-01', 'Cup1', 'DS', 30, 1]]);
 });
+(0, node_test_1.default)('report: production rows from the summary give the same numbers as the sheet rows', () => {
+    const lines = (0, lines_1.mergeRegistry)([]);
+    const f3 = [{ date: '2026-12-01', shift: 'DS', line: 'Cup1', pkg: 'Cup', plant: 'PF1', qty: 1000 }, { date: '2026-12-01', shift: 'NS', line: 'Cup1', pkg: 'Cup', plant: 'PF1', qty: 500 }];
+    const base = { pd: [], label: [], load: [], sap: [], daily: [], targets: {} };
+    const a = (0, report_1.buildReport)({ ...base, f3 }, lines, { source: 'daily', year: 2026, month: 12 });
+    const b = (0, report_1.buildReport)({ ...base, prodF3: [{ date: '2026-12-01', plant: 'PF1', pkg: 'Cup', qty: 1500, n: 2 }] }, lines, { source: 'daily', year: 2026, month: 12 });
+    strict_1.default.deepEqual(b.kpi, a.kpi);
+    strict_1.default.deepEqual(b.monthly, a.monthly);
+    strict_1.default.deepEqual(b.daily, a.daily);
+    strict_1.default.equal(b.productionRows, a.productionRows);
+});
 //# sourceMappingURL=f3Daily.test.js.map

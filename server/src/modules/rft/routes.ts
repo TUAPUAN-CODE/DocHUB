@@ -16,7 +16,7 @@ import { deriveFromBatch, fillPlants, fillPlantsByLine, fillPlantsByMaterial, wi
 import { checkDailyFile, planFile, PlanItem, saveReport, unknownKind } from './importPlan';
 import { parseDaily } from './daily';
 import { F3_DEF, parseF3 } from './f3Read';
-import { readSummary, writeSummary } from './summary';
+import { readProd, readSummary, summaryMatches, writeSummary } from './summary';
 import { checkFile, checkSheets, coverage, FileReport, SourceKind } from './diagnose';
 import { LINE_TYPES, PLANT_OF_ID } from './lines';
 import { dailyVals, irLineVals, irWhVals, sapVals, signature, Vals } from './mapRows';
@@ -148,7 +148,7 @@ function startLoad(year: number, prev: Entry | undefined): Entry {
     if (sig && prev?.done && prev.sig === sig) return prev.p;           // nothing changed since the last load
     const inp = await loadInputs(year);
     entry.sig = sig;
-    void (async () => { try { await writeSummary(year, inp, await registry()); } catch (e) { logger.warn(`RFT ${year}: เขียนตารางสรุปรายวันไม่สำเร็จ — ${(e as Error).message}`); } })();
+    void (async () => { try { await writeSummary(year, sig, inp, await registry()); } catch (e) { logger.warn(`RFT ${year}: เขียนตารางสรุปรายวันไม่สำเร็จ — ${(e as Error).message}`); } })();
     return inp;
   })();
   inputCache.set(year, entry);
@@ -189,7 +189,7 @@ async function inBatches<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>):
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i]); } }));
   return out;
 }
-async function loadInputs(year: number): Promise<Inputs> {
+async function loadInputs(year: number, light = false): Promise<Inputs> {
   const t0 = Date.now();
   let sheets = 0;
   const read = async (key: (typeof DATA_SHEETS)[number]['key']) => {
@@ -202,14 +202,14 @@ async function loadInputs(year: number): Promise<Inputs> {
   const pd = (await read('pd')).flatMap((r) => (r.length > 1 ? parseIrLineRows(r) : []));
   const label = (await read('label')).flatMap((r) => (r.length > 1 ? parseIrWhRows(r) : []));
   const load = (await read('load')).flatMap((r) => (r.length > 1 ? parseIrWhRows(r) : []));
-  const sapMain = (await read('sap')).flatMap((r) => (r.length > 1 ? parseSapRows(r) : []));
+  const sapMain = light ? [] : (await read('sap')).flatMap((r) => (r.length > 1 ? parseSapRows(r) : []));
   // the folder "SAP Raw": the SAP export as it is — line / shift from the batch code, plant from the history of PKG + line code (then "SAP Line", then the product); a row that "SAP Quantity" has too is counted once
-  const rawFound = await findSheets(SAP_RAW_DEF, year, NOLOCK);
+  const rawFound = light ? [] : await findSheets(SAP_RAW_DEF, year, NOLOCK);
   sheets += rawFound.length;
   const rawRows = (await inBatches(rawFound, 4, (f) => sheetAsRows(f.sheetId, NOLOCK))).flatMap((r) => (r.length > 1 ? parseSapRows(r).map(deriveFromBatch) : []));
   const sap = rawRows.length ? [...sapMain, ...withoutKnown(fillPlantsByMaterial(fillPlants(fillPlantsByLine(rawRows, sapMain), await sapLineMap()), sapMain), sapMain)] : sapMain;
   const daily: Inputs['daily'] = [];   // legacy daily files: not used any more
-  const f3Found = await findSheets(F3_DEF, year, NOLOCK);
+  const f3Found = light ? [] : await findSheets(F3_DEF, year, NOLOCK);
   sheets += f3Found.length;
   const f3 = (await inBatches(f3Found, 4, (f) => sheetAsRows(f.sheetId, NOLOCK))).flatMap((r) => (r.length > 1 ? parseF3(objs(r) as Record<string, unknown>[]) : []));
   const tg = (await sheetObjects(RFT_NAMES.settingsFile, RFT_NAMES.targetSheet, NOLOCK)) ?? [];
@@ -233,16 +233,38 @@ function eventsOf(inputs: Inputs, map: SapLineMap[], lines: Awaited<ReturnType<t
 /** the last month of the year that has production, per source: the page opens there when the current month has none yet */
 function latestMonth(inp: Inputs, year: number): Record<ProdSource, number | null> {
   const last = (ds: (string | null)[]) => ds.reduce<number | null>((m, d) => (d && d.startsWith(`${year}-`) ? Math.max(m ?? 0, Number(d.slice(5, 7)) || 0) : m), null);
-  return { sap: last(inp.sap.map((r) => r.postingDate)), daily: last([...inp.daily.map((r) => r.date), ...(inp.f3 ?? []).map((r) => r.date)]) };
+  return { sap: last([...inp.sap.map((r) => r.postingDate), ...(inp.prodSap ?? []).map((r) => r.date)]), daily: last([...inp.daily.map((r) => r.date), ...(inp.f3 ?? []).map((r) => r.date), ...(inp.prodF3 ?? []).map((r) => r.date)]) };
 }
 
 /** all numbers of the %RFT pages for a year (and a month): source = sap (monthly) or daily (daily files) */
 router.get('/rft/report', reportPage, ah(async (req, res) => {
   const o = parse(z.object({ year: z.coerce.number().int().min(2000).max(2100), month: z.coerce.number().int().min(1).max(12).optional(), day: z.coerce.number().int().min(1).max(31).optional(), source: z.enum(['sap', 'daily']).default('daily') }), req.query);
   const lines = await registry();
-  const inputs = await cachedInputs(o.year);
+  const inputs = await reportInputs(o.year);
   ok(res, { ...buildReport(inputs, lines, { source: o.source as ProdSource, year: o.year, month: o.month ?? null, day: o.day ?? null }), latestMonth: latestMonth(inputs, o.year) });
 }));
+
+/**
+ * Inputs for /rft/report only: the production (SAP + F3QCPF02, the 190,000+ rows) comes from the daily summary table when it was made from the same sheets
+ * (same fingerprint), so every worker reads ~50,000 NRFT rows instead of ~240,000. Else the full load runs (and writes the summary).
+ */
+const reportCache = new Map<number, { at: number; sig: string; inp: Inputs }>();
+async function reportInputs(year: number): Promise<Inputs> {
+  const c = reportCache.get(year);
+  if (c && Date.now() - c.at < 30_000) return c.inp;
+  const sig = await inputsSignature(year).catch(() => null);
+  if (!sig) return cachedInputs(year);
+  if (c && c.sig === sig) { c.at = Date.now(); return c.inp; }
+  const full = inputCache.get(year);
+  if (full && full.done !== null && full.sig === sig) return full.p;               // the full copy in memory is current
+  if (await summaryMatches(year, sig).catch(() => false)) {
+    const [inp, prod] = await Promise.all([loadInputs(year, true), readProd(year)]);
+    inp.prodSap = prod.sap; inp.prodF3 = prod.f3;
+    reportCache.set(year, { at: Date.now(), sig, inp });
+    return inp;
+  }
+  return cachedInputs(year);                                                        // first time / sheets changed: full load, then the summary is written
+}
 
 /** the daily summary table of a year (kind: sap · f3 · pd · label · load) — a few thousand rows, for pages that only need totals */
 router.get('/rft/summary', reportPage, ah(async (req, res) => {

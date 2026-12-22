@@ -31,8 +31,8 @@ function enrich(inp, lines) {
         const lr = r.line ? lines.resolve(r.line, ['Pouch']) : null;
         return { date: r.date, plant: r.plant ?? plantOfText(lr?.plant ?? null), pkg: r.pkg ?? lr?.pkg ?? null, qty: r.qty, shift: r.shift, line: lr?.line?.name ?? (r.line || null) };
     });
-    const dailyProd = f3Prod;
-    return { pd, label, load, sapProd, dailyProd };
+    const dailyProd = inp.prodF3 ?? f3Prod;
+    return { pd, label, load, sapProd: inp.prodSap ?? sapProd, dailyProd };
 }
 exports.SCOPES = [
     { key: 'all', label: 'ITC-SK ทั้งหมด' },
@@ -62,7 +62,7 @@ function buildReport(inp, lines, o) {
         : o.month ? { from: `${o.year}-${mm}-01`, to: `${o.year}-${mm}-31` } : { from: yFrom, to: yTo };
     // the daily series always covers the whole month; a chosen day only narrows the numbers of the period (KPI, problems, shifts)
     const monthRange = o.month ? { from: `${o.year}-${mm}-01`, to: `${o.year}-${mm}-31` } : per;
-    const rep = { source: o.source, year: o.year, month: o.month, day: o.month ? o.day ?? null : null, targets: inp.targets, scopes: exports.SCOPES, monthly: {}, daily: {}, kpi: {}, problemsPd: {}, problemsWh: {}, problemsLabel: {}, nrftByShift: {}, uncounted: { pd: 0, label: 0, load: 0, production: 0 }, productionRows: prod.length };
+    const rep = { source: o.source, year: o.year, month: o.month, day: o.month ? o.day ?? null : null, targets: inp.targets, scopes: exports.SCOPES, monthly: {}, daily: {}, kpi: {}, problemsPd: {}, problemsWh: {}, problemsLabel: {}, nrftByShift: {}, uncounted: { pd: 0, label: 0, load: 0, production: 0 }, productionRows: prod.reduce((a, r) => a + (r.n ?? 1), 0) };
     const slim = (p) => ({ bucket: p.bucket, production: p.production, nrftPd: p.nrftPd, nrftLabel: p.nrftLabel, nrftTotal: p.nrftTotal, nrftWh: p.nrftWh, rftPct: p.rftPct, rftPdPct: p.rftPdPct, rftWhPct: p.rftWhPct, nrftPct: p.nrftPct });
     for (const sc of exports.SCOPES) {
         const slice = { plant: sc.plant, pkg: sc.pkg };
@@ -91,7 +91,7 @@ function buildReport(inp, lines, o) {
         rep.nrftByShift[sc.key] = [...by.values()];
     }
     const noKey = (r) => !r.plant || !r.pkg;
-    rep.uncounted = { pd: e.pd.filter(noKey).length, label: e.label.filter(noKey).length, load: e.load.filter(noKey).length, production: prod.filter(noKey).length };
+    rep.uncounted = { pd: e.pd.filter(noKey).length, label: e.label.filter(noKey).length, load: e.load.filter(noKey).length, production: prod.filter(noKey).reduce((a, r) => a + (r.n ?? 1), 0) };
     return rep;
 }
 exports.UNMAPPED_CAP = 20000;

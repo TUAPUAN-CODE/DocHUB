@@ -14,7 +14,7 @@ export type ProdSource = 'sap' | 'daily';
 export const PKGS = ['Can', 'Cup', 'Pouch'] as const;
 export const PLANT_LIST = ['PF1', 'PF2'] as const;
 
-export interface Inputs { pd: IrLineRow[]; label: IrWhRow[]; load: IrWhRow[]; sap: SapRow[]; daily: DailyRow[]; f3?: F3Row[]; targets: Record<number, number> }
+export interface Inputs { pd: IrLineRow[]; label: IrWhRow[]; load: IrWhRow[]; sap: SapRow[]; daily: DailyRow[]; f3?: F3Row[]; /** production read from the daily summary table instead of the sheets */ prodSap?: ProdRow[]; prodF3?: ProdRow[]; targets: Record<number, number> }
 
 const plantOfText = (v: string | null): string | null => (v === 'PF1' || v === 'PF2' ? v : null);
 
@@ -39,8 +39,8 @@ export function enrich(inp: Inputs, lines: LineRegistry) {
     const lr = r.line ? lines.resolve(r.line, ['Pouch']) : null;
     return { date: r.date!, plant: r.plant ?? plantOfText(lr?.plant ?? null), pkg: r.pkg ?? lr?.pkg ?? null, qty: r.qty, shift: r.shift, line: lr?.line?.name ?? (r.line || null) };
   });
-  const dailyProd: ProdRow[] = f3Prod;
-  return { pd, label, load, sapProd, dailyProd };
+  const dailyProd: ProdRow[] = inp.prodF3 ?? f3Prod;
+  return { pd, label, load, sapProd: inp.prodSap ?? sapProd, dailyProd };
 }
 
 export interface Point { bucket: string; production: number; nrftPd: number; nrftLabel: number; nrftTotal: number; nrftWh: number; rftPct: number | null; rftPdPct: number | null; rftWhPct: number | null; nrftPct: number | null }
@@ -96,7 +96,7 @@ export function buildReport(inp: Inputs, lines: LineRegistry, o: { source: ProdS
     : o.month ? { from: `${o.year}-${mm}-01`, to: `${o.year}-${mm}-31` } : { from: yFrom, to: yTo };
   // the daily series always covers the whole month; a chosen day only narrows the numbers of the period (KPI, problems, shifts)
   const monthRange = o.month ? { from: `${o.year}-${mm}-01`, to: `${o.year}-${mm}-31` } : per;
-  const rep: Report = { source: o.source, year: o.year, month: o.month, day: o.month ? o.day ?? null : null, targets: inp.targets, scopes: SCOPES, monthly: {}, daily: {}, kpi: {}, problemsPd: {}, problemsWh: {}, problemsLabel: {}, nrftByShift: {}, uncounted: { pd: 0, label: 0, load: 0, production: 0 }, productionRows: prod.length };
+  const rep: Report = { source: o.source, year: o.year, month: o.month, day: o.month ? o.day ?? null : null, targets: inp.targets, scopes: SCOPES, monthly: {}, daily: {}, kpi: {}, problemsPd: {}, problemsWh: {}, problemsLabel: {}, nrftByShift: {}, uncounted: { pd: 0, label: 0, load: 0, production: 0 }, productionRows: prod.reduce((a, r) => a + (r.n ?? 1), 0) };
   const slim = (p: ReturnType<typeof rftSeries>[number]): Point => ({ bucket: p.bucket, production: p.production, nrftPd: p.nrftPd, nrftLabel: p.nrftLabel, nrftTotal: p.nrftTotal, nrftWh: p.nrftWh, rftPct: p.rftPct, rftPdPct: p.rftPdPct, rftWhPct: p.rftWhPct, nrftPct: p.nrftPct });
   for (const sc of SCOPES) {
     const slice: Slice = { plant: sc.plant, pkg: sc.pkg };
@@ -114,7 +114,7 @@ export function buildReport(inp: Inputs, lines: LineRegistry, o: { source: ProdS
     rep.nrftByShift[sc.key] = [...by.values()];
   }
   const noKey = (r: { plant: string | null; pkg: string | null }) => !r.plant || !r.pkg;
-  rep.uncounted = { pd: e.pd.filter(noKey).length, label: e.label.filter(noKey).length, load: e.load.filter(noKey).length, production: prod.filter(noKey).length };
+  rep.uncounted = { pd: e.pd.filter(noKey).length, label: e.label.filter(noKey).length, load: e.load.filter(noKey).length, production: prod.filter(noKey).reduce((a, r) => a + (r.n ?? 1), 0) };
   return rep;
 }
 

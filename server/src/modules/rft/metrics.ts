@@ -6,7 +6,7 @@ import type { IrLineRow, IrWhRow, SapRow } from './parse';
  *   %NRFT = NRFT / ยอดผลิต · %RFT = 1 − %NRFT · %RFT WH = 1 − (Rework Load / ยอดผลิต)
  * Dates: IR Line by วันผลิต, ปิดฉลาก / Load by วันที่ออกรายงาน, ยอดผลิต by Posting Date (SAP) or by the daily sheet.
  */
-export interface ProdRow { date: string; plant: string | null; pkg: string | null; qty: number; shift?: string | null; line?: string | null }
+export interface ProdRow { date: string; plant: string | null; pkg: string | null; qty: number; shift?: string | null; line?: string | null; /** source rows behind this row (summary rows stand for many) */ n?: number }
 export interface Slice { plant?: string | null; pkg?: string | null; from?: string; to?: string }
 export interface Rft {
   production: number; nrftPd: number; nrftLabel: number; nrftTotal: number; nrftWh: number;
