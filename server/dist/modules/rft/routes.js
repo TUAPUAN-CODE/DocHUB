@@ -160,7 +160,7 @@ function startLoad(year, prev) {
         const inp = await loadInputs(year);
         entry.sig = sig;
         void (async () => { try {
-            await (0, summary_1.writeSummary)(year, inp, await registry());
+            await (0, summary_1.writeSummary)(year, sig, inp, await registry());
         }
         catch (e) {
             logger_1.logger.warn(`RFT ${year}: เขียนตารางสรุปรายวันไม่สำเร็จ — ${e.message}`);
@@ -218,7 +218,7 @@ async function inBatches(items, n, fn) {
     } }));
     return out;
 }
-async function loadInputs(year) {
+async function loadInputs(year, light = false) {
     const t0 = Date.now();
     let sheets = 0;
     const read = async (key) => {
@@ -231,14 +231,14 @@ async function loadInputs(year) {
     const pd = (await read('pd')).flatMap((r) => (r.length > 1 ? (0, parse_1.parseIrLineRows)(r) : []));
     const label = (await read('label')).flatMap((r) => (r.length > 1 ? (0, parse_1.parseIrWhRows)(r) : []));
     const load = (await read('load')).flatMap((r) => (r.length > 1 ? (0, parse_1.parseIrWhRows)(r) : []));
-    const sapMain = (await read('sap')).flatMap((r) => (r.length > 1 ? (0, parse_1.parseSapRows)(r) : []));
+    const sapMain = light ? [] : (await read('sap')).flatMap((r) => (r.length > 1 ? (0, parse_1.parseSapRows)(r) : []));
     // the folder "SAP Raw": the SAP export as it is — line / shift from the batch code, plant from the history of PKG + line code (then "SAP Line", then the product); a row that "SAP Quantity" has too is counted once
-    const rawFound = await (0, data_1.findSheets)(data_1.SAP_RAW_DEF, year, NOLOCK);
+    const rawFound = light ? [] : await (0, data_1.findSheets)(data_1.SAP_RAW_DEF, year, NOLOCK);
     sheets += rawFound.length;
     const rawRows = (await inBatches(rawFound, 4, (f) => (0, data_1.sheetAsRows)(f.sheetId, NOLOCK))).flatMap((r) => (r.length > 1 ? (0, parse_1.parseSapRows)(r).map(sapRawPlan_1.deriveFromBatch) : []));
     const sap = rawRows.length ? [...sapMain, ...(0, sapRawPlan_1.withoutKnown)((0, sapRawPlan_1.fillPlantsByMaterial)((0, sapRawPlan_1.fillPlants)((0, sapRawPlan_1.fillPlantsByLine)(rawRows, sapMain), await sapLineMap()), sapMain), sapMain)] : sapMain;
     const daily = []; // legacy daily files: not used any more
-    const f3Found = await (0, data_1.findSheets)(f3Read_1.F3_DEF, year, NOLOCK);
+    const f3Found = light ? [] : await (0, data_1.findSheets)(f3Read_1.F3_DEF, year, NOLOCK);
     sheets += f3Found.length;
     const f3 = (await inBatches(f3Found, 4, (f) => (0, data_1.sheetAsRows)(f.sheetId, NOLOCK))).flatMap((r) => (r.length > 1 ? (0, f3Read_1.parseF3)(objs(r)) : []));
     const tg = (await (0, data_1.sheetObjects)(model_1.RFT_NAMES.settingsFile, model_1.RFT_NAMES.targetSheet, NOLOCK)) ?? [];
@@ -263,15 +263,43 @@ function eventsOf(inputs, map, lines) {
 /** the last month of the year that has production, per source: the page opens there when the current month has none yet */
 function latestMonth(inp, year) {
     const last = (ds) => ds.reduce((m, d) => (d && d.startsWith(`${year}-`) ? Math.max(m ?? 0, Number(d.slice(5, 7)) || 0) : m), null);
-    return { sap: last(inp.sap.map((r) => r.postingDate)), daily: last([...inp.daily.map((r) => r.date), ...(inp.f3 ?? []).map((r) => r.date)]) };
+    return { sap: last([...inp.sap.map((r) => r.postingDate), ...(inp.prodSap ?? []).map((r) => r.date)]), daily: last([...inp.daily.map((r) => r.date), ...(inp.f3 ?? []).map((r) => r.date), ...(inp.prodF3 ?? []).map((r) => r.date)]) };
 }
 /** all numbers of the %RFT pages for a year (and a month): source = sap (monthly) or daily (daily files) */
 router.get('/rft/report', reportPage, (0, http_1.ah)(async (req, res) => {
     const o = (0, http_1.parse)(zod_1.z.object({ year: zod_1.z.coerce.number().int().min(2000).max(2100), month: zod_1.z.coerce.number().int().min(1).max(12).optional(), day: zod_1.z.coerce.number().int().min(1).max(31).optional(), source: zod_1.z.enum(['sap', 'daily']).default('daily') }), req.query);
     const lines = await registry();
-    const inputs = await cachedInputs(o.year);
+    const inputs = await reportInputs(o.year);
     (0, http_1.ok)(res, { ...(0, report_1.buildReport)(inputs, lines, { source: o.source, year: o.year, month: o.month ?? null, day: o.day ?? null }), latestMonth: latestMonth(inputs, o.year) });
 }));
+/**
+ * Inputs for /rft/report only: the production (SAP + F3QCPF02, the 190,000+ rows) comes from the daily summary table when it was made from the same sheets
+ * (same fingerprint), so every worker reads ~50,000 NRFT rows instead of ~240,000. Else the full load runs (and writes the summary).
+ */
+const reportCache = new Map();
+async function reportInputs(year) {
+    const c = reportCache.get(year);
+    if (c && Date.now() - c.at < 30_000)
+        return c.inp;
+    const sig = await inputsSignature(year).catch(() => null);
+    if (!sig)
+        return cachedInputs(year);
+    if (c && c.sig === sig) {
+        c.at = Date.now();
+        return c.inp;
+    }
+    const full = inputCache.get(year);
+    if (full && full.done !== null && full.sig === sig)
+        return full.p; // the full copy in memory is current
+    if (await (0, summary_1.summaryMatches)(year, sig).catch(() => false)) {
+        const [inp, prod] = await Promise.all([loadInputs(year, true), (0, summary_1.readProd)(year)]);
+        inp.prodSap = prod.sap;
+        inp.prodF3 = prod.f3;
+        reportCache.set(year, { at: Date.now(), sig, inp });
+        return inp;
+    }
+    return cachedInputs(year); // first time / sheets changed: full load, then the summary is written
+}
 /** the daily summary table of a year (kind: sap · f3 · pd · label · load) — a few thousand rows, for pages that only need totals */
 router.get('/rft/summary', reportPage, (0, http_1.ah)(async (req, res) => {
     const o = (0, http_1.parse)(zod_1.z.object({ year: zod_1.z.coerce.number().int().min(2000).max(2100) }), req.query);
