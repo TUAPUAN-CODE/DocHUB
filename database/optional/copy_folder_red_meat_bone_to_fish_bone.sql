@@ -96,7 +96,7 @@ BEGIN
                     + STRING_AGG(ISNULL(j.[value], N's.' + QUOTENAME(c.name)), N', ') WITHIN GROUP (ORDER BY c.column_id)
                     + N' FROM ' + @from
         FROM sys.columns c
-        LEFT JOIN OPENJSON(@subs) j ON j.[key] = c.name
+        LEFT JOIN OPENJSON(@subs) j ON j.[key] COLLATE DATABASE_DEFAULT = c.name COLLATE DATABASE_DEFAULT
         WHERE c.object_id = OBJECT_ID(N'dbo.' + @tbl) AND c.is_identity = 0 AND c.is_computed = 0 AND TYPE_NAME(c.user_type_id) <> N'timestamp';
         EXEC sp_executesql @sql, N'@srcTop UNIQUEIDENTIFIER, @srcName NVARCHAR(300), @dstName NVARCHAR(300)', @srcTop, @srcName, @dstName;
         INSERT INTO @report VALUES (@tbl, @@ROWCOUNT);
