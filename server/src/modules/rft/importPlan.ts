@@ -47,6 +47,19 @@ export async function sheetByNames(file: string, sheet: string | null): Promise<
 }
 
 
+/** the rows that are not in the sheet yet (and not twice in the file); the others are counted as duplicates — every row is looked at, a duplicate never ends the loop */
+export function splitNew(vals: Vals[], seen: Set<string>, kind: Parameters<typeof signature>[0]): { fresh: Vals[]; duplicates: number } {
+  const fresh: Vals[] = [];
+  let duplicates = 0;
+  for (const v of vals) {
+    const sig = signature(kind, v);
+    if (seen.has(sig)) { duplicates++; continue; }
+    seen.add(sig);
+    fresh.push(v);
+  }
+  return { fresh, duplicates };
+}
+
 /**
  * One Excel file → the rows for its DocHUB sheet (nothing is written here). Used by the upload page (POST /rft/import-plan) and by the daily
  * OneDrive sync, so both read a file exactly the same way. Rows already in the sheet are counted as duplicates and left out.
@@ -85,10 +98,9 @@ export async function planFile(f: { name: string; buffer: Buffer; kindHint: Sour
   const seen = new Set(existing.slice(1).map((r) => signature(sigKind, Object.fromEntries(head.map((h, i) => [h, r[i]])))));
   const cols = new Map<string, string>((await loadColumns(sheetId)).map((c: any) => [String(c.column_name), String(c.column_id).toLowerCase()]));
   let no = existing.length;
-  for (const v of vals) {
-    const sig = signature(sigKind, v);
-    if (seen.has(sig)) { item.duplicates++; return item; }
-    seen.add(sig);
+  const { fresh, duplicates } = splitNew(vals, seen, sigKind);
+  item.duplicates = duplicates;
+  for (const v of fresh) {
     const values: Record<string, unknown> = {};
     for (const [k, val] of Object.entries(v)) { const id = cols.get(k); if (id && val !== null && val !== undefined && val !== '') values[id] = val; }
     item.rows.push({ rowNo: no++, values });

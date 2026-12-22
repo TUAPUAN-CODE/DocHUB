@@ -296,4 +296,52 @@ const sync_1 = require("./sync");
     strict_1.default.equal((0, sync_1.validRunAt)('7:30'), false);
     strict_1.default.equal((0, sync_1.validRunAt)('24:00'), false);
 });
+const importPlan_1 = require("./importPlan");
+const mapRows_1 = require("./mapRows");
+(0, node_test_1.default)('import: a repeated row is skipped, the new rows after it are still taken (a file sent again with more rows)', () => {
+    const row = (doc, qty) => ({ 'Material Document': doc, Material: 'M1', 'Posting Date': '2026-11-02', Quantity: qty, Batch: 'B1' });
+    const seen = new Set([(0, mapRows_1.signature)('sap', row('1', 10)), (0, mapRows_1.signature)('sap', row('2', 20))]);
+    const { fresh, duplicates } = (0, importPlan_1.splitNew)([row('1', 10), row('3', 30), row('2', 20), row('4', 40), row('4', 40)], seen, 'sap');
+    strict_1.default.equal(duplicates, 3);
+    strict_1.default.deepEqual(fresh.map((r) => r['Material Document']), ['3', '4']);
+});
+const sapRawPlan_1 = require("./sapRawPlan");
+const sapRow = (o) => ({ row: 1, postingDate: '2026-11-02', entryDate: null, movementType: 101, materialDoc: '1', order: null, material: 'M1', description: null, batch: null,
+    quantity: 100, unit: 'BAG', storageLocation: null, line: null, shift: null, plant: null, pkg: 'Pouch', ...o });
+(0, node_test_1.default)('SAP Raw: line and shift come from the batch code, typed values stay', () => {
+    // invented codes of the SRDCS002 shape: chars 6–7 = line code ("3_"), last char 1 = day shift, A = night
+    strict_1.default.equal((0, sapRawPlan_1.deriveFromBatch)(sapRow({ batch: '6S2MN3_LB1' })).line, '3_');
+    strict_1.default.equal((0, sapRawPlan_1.deriveFromBatch)(sapRow({ batch: '6S2MN3_LB1' })).shift, 'DS');
+    strict_1.default.equal((0, sapRawPlan_1.deriveFromBatch)(sapRow({ batch: '6S2MN3_LBA' })).shift, 'NS');
+    strict_1.default.equal((0, sapRawPlan_1.deriveFromBatch)(sapRow({ batch: '6S2MN3_LBZ' })).shift, 'DS'); // 1–9 / X / Y / Z = DS
+    strict_1.default.equal((0, sapRawPlan_1.deriveFromBatch)(sapRow({ batch: '6S2MN3_LBS' })).shift, null); // S = both shifts: not guessed
+    const typed = (0, sapRawPlan_1.deriveFromBatch)(sapRow({ batch: '6S2MN3_LB1', line: '9_', shift: 'NS' }));
+    strict_1.default.deepEqual([typed.line, typed.shift], ['9_', 'NS']);
+    strict_1.default.equal((0, sapRawPlan_1.deriveFromBatch)(sapRow({ batch: null })).line, null);
+});
+(0, node_test_1.default)('SAP Raw: plant from "SAP Line" when one plant uses the code, else from the product of the other rows', () => {
+    const map = [{ plant: 'PF1', pkg: 'Cup', code: '1_', line: 'Cup1' }, { plant: 'PF1', pkg: 'Pouch', code: '9_', line: 'Auto A' }, { plant: 'PF2', pkg: 'Pouch', code: '9_', line: 'Pouch PF2' }];
+    const rows = [sapRow({ pkg: 'Cup', line: '1_' }), sapRow({ pkg: 'Pouch', line: '9_', material: 'P1' }), sapRow({ pkg: 'Pouch', line: '9_', material: 'NEW' })];
+    const a = (0, sapRawPlan_1.fillPlants)(rows, map);
+    strict_1.default.deepEqual(a.map((r) => r.plant), ['PF1', null, null]); // 9_ is in both plants
+    const b = (0, sapRawPlan_1.fillPlantsByMaterial)(a, [sapRow({ material: 'P1', plant: 'PF2' }), sapRow({ material: 'P1', plant: 'PF2' }), sapRow({ material: 'P1', plant: 'PF1' })]);
+    strict_1.default.deepEqual(b.map((r) => r.plant), ['PF1', 'PF2', null]); // P1 is PF2 in 2 of 3 rows; NEW was never seen
+});
+(0, node_test_1.default)('SAP Raw: a row that SAP Quantity already has is counted once; the raw sheet has the columns of the SAP export', () => {
+    const known = [sapRow({ materialDoc: '10', quantity: 5 })];
+    const raw = [sapRow({ materialDoc: '10', quantity: 5 }), sapRow({ materialDoc: '11', quantity: 5 })];
+    strict_1.default.deepEqual((0, sapRawPlan_1.withoutKnown)(raw, known).map((r) => r.materialDoc), ['11']);
+    strict_1.default.equal(sapRawPlan_1.SAP_RAW_COLS.length, 20);
+    strict_1.default.equal(sapRawPlan_1.SAP_RAW_COLS[0].name, 'Posting Date');
+    strict_1.default.equal(sapRawPlan_1.SAP_RAW_COLS[19].name, 'Text');
+});
+(0, node_test_1.default)('SAP Raw: plant from the history of PKG + line code (majority), a tie or an unseen code stays open', () => {
+    const hist = [
+        ...Array.from({ length: 9 }, () => sapRow({ pkg: 'Pouch', line: '9_', plant: 'PF1' })), sapRow({ pkg: 'Pouch', line: '9_', plant: 'PF2' }),
+        sapRow({ pkg: 'Pouch', line: 'E_', plant: 'PF1' }), sapRow({ pkg: 'Pouch', line: 'E_', plant: 'PF2' }),
+        sapRow({ pkg: 'Cup', line: '9_', plant: 'PF2' }),
+    ];
+    const rows = [sapRow({ pkg: 'Pouch', line: '9_' }), sapRow({ pkg: 'Cup', line: '9_' }), sapRow({ pkg: 'Pouch', line: 'E_' }), sapRow({ pkg: 'Pouch', line: 'Z_' }), sapRow({ pkg: 'Pouch', line: '9_', plant: 'PF2' })];
+    strict_1.default.deepEqual((0, sapRawPlan_1.fillPlantsByLine)(rows, hist).map((r) => r.plant), ['PF1', 'PF2', null, null, 'PF2']); // the same code means another plant for another PKG; a typed plant stays
+});
 //# sourceMappingURL=rft.test.js.map

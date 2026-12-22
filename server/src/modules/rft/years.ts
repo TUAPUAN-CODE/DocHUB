@@ -17,16 +17,16 @@ import { kindsOf, MONTHS, pad, retitle } from './yearsPlan';
 export const RFT_LAST_YEAR = 2030;
 const lower = (s: unknown) => String(s).toLowerCase();
 
-async function owner(): Promise<string | null> {
+export async function owner(): Promise<string | null> {
   const r = await q1(`SELECT TOP 1 u.user_id FROM Users u JOIN UserRoles ur ON ur.user_id = u.user_id JOIN Roles r ON r.role_id = ur.role_id
                       WHERE r.role_name IN (N'admin', N'root') AND u.is_active = 1 ORDER BY CASE r.role_name WHEN N'admin' THEN 0 ELSE 1 END, u.created_at`);
   return r ? String(r.user_id) : null;
 }
 
-type FolderRow = { id: string; parent: string | null; name: string };
+export type FolderRow = { id: string; parent: string | null; name: string };
 type FileRow = { id: string; name: string; folder: string; description: string | null; isUnion: boolean };
 
-async function ensureFolder(parent: string, name: string, by: string, all: FolderRow[]): Promise<string> {
+export async function ensureFolder(parent: string, name: string, by: string, all: FolderRow[]): Promise<string> {
   const have = all.find((f) => f.parent === parent && f.name === name);
   if (have) return have.id;
   const row = await q1(`INSERT INTO Folders (folder_name, parent_id, color, icon, created_by) OUTPUT inserted.folder_id VALUES (@n, @p, N'#1552F0', N'folder', @u)`,

@@ -18,6 +18,7 @@ const audit_1 = require("../../shared/audit");
 const source_1 = require("../connectors/source");
 const service_1 = require("../pageAccess/service");
 const data_1 = require("./data");
+const sapRawPlan_1 = require("./sapRawPlan");
 const importPlan_1 = require("./importPlan");
 const diagnose_1 = require("./diagnose");
 const lines_1 = require("./lines");
@@ -198,7 +199,12 @@ async function loadInputs(year) {
     const pd = (await read('pd')).flatMap((r) => (r.length > 1 ? (0, parse_1.parseIrLineRows)(r) : []));
     const label = (await read('label')).flatMap((r) => (r.length > 1 ? (0, parse_1.parseIrWhRows)(r) : []));
     const load = (await read('load')).flatMap((r) => (r.length > 1 ? (0, parse_1.parseIrWhRows)(r) : []));
-    const sap = (await read('sap')).flatMap((r) => (r.length > 1 ? (0, parse_1.parseSapRows)(r) : []));
+    const sapMain = (await read('sap')).flatMap((r) => (r.length > 1 ? (0, parse_1.parseSapRows)(r) : []));
+    // the folder "SAP Raw": the SAP export as it is — line / shift from the batch code, plant from the history of PKG + line code (then "SAP Line", then the product); a row that "SAP Quantity" has too is counted once
+    const rawFound = await (0, data_1.findSheets)(data_1.SAP_RAW_DEF, year, NOLOCK);
+    sheets += rawFound.length;
+    const rawRows = (await inBatches(rawFound, 4, (f) => (0, data_1.sheetAsRows)(f.sheetId, NOLOCK))).flatMap((r) => (r.length > 1 ? (0, parse_1.parseSapRows)(r).map(sapRawPlan_1.deriveFromBatch) : []));
+    const sap = rawRows.length ? [...sapMain, ...(0, sapRawPlan_1.withoutKnown)((0, sapRawPlan_1.fillPlantsByMaterial)((0, sapRawPlan_1.fillPlants)((0, sapRawPlan_1.fillPlantsByLine)(rawRows, sapMain), await sapLineMap()), sapMain), sapMain)] : sapMain;
     const daily = (await read('daily')).flatMap((r) => objs(r).map((o, i) => ({
         row: i + 1, date: o['วันที่'] ? String(o['วันที่']).slice(0, 10) : null, shift: o['กะ'] ? String(o['กะ']) : null, sheet: String(o['ชีตต้นทาง'] ?? ''), lineRaw: String(o['ไลน์'] ?? ''),
         code: null, description: null, order: null, received: typeof o['รับเข้าสโตร์'] === 'number' ? o['รับเข้าสโตร์'] : null, toWarehouse: null,
@@ -208,7 +214,7 @@ async function loadInputs(year) {
     for (const r of tg)
         if (typeof r['ปี'] === 'number' && typeof r['เป้าหมาย %RFT'] === 'number')
             targets[r['ปี']] = r['เป้าหมาย %RFT'];
-    logger_1.logger.info(`RFT ${year}: read ${sheets} sheets (PD ${pd.length} · ปิดฉลาก ${label.length} · Load ${load.length} · SAP ${sap.length} · รายวัน ${daily.length}) in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+    logger_1.logger.info(`RFT ${year}: read ${sheets} sheets (PD ${pd.length} · ปิดฉลาก ${label.length} · Load ${load.length} · SAP ${sap.length} (Raw ${rawRows.length}) · รายวัน ${daily.length}) in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     return { pd, label, load, sap, daily, targets };
 }
 /** the line events of a year depend only on its inputs + the SAP Line map + the lines: the 4 requests of the per-line page share them */

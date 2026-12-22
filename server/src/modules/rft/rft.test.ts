@@ -267,3 +267,55 @@ test('sync: year folders outside the window are not opened; run time is HH:mm', 
   assert.equal(validRunAt('7:30'), false);
   assert.equal(validRunAt('24:00'), false);
 });
+
+import { splitNew } from './importPlan';
+import { signature } from './mapRows';
+test('import: a repeated row is skipped, the new rows after it are still taken (a file sent again with more rows)', () => {
+  const row = (doc: string, qty: number) => ({ 'Material Document': doc, Material: 'M1', 'Posting Date': '2026-11-02', Quantity: qty, Batch: 'B1' });
+  const seen = new Set([signature('sap', row('1', 10)), signature('sap', row('2', 20))]);
+  const { fresh, duplicates } = splitNew([row('1', 10), row('3', 30), row('2', 20), row('4', 40), row('4', 40)], seen, 'sap');
+  assert.equal(duplicates, 3);
+  assert.deepEqual(fresh.map((r) => r['Material Document']), ['3', '4']);
+});
+
+import { deriveFromBatch, fillPlants, fillPlantsByLine, fillPlantsByMaterial, withoutKnown, SAP_RAW_COLS } from './sapRawPlan';
+import type { SapRow } from './parse';
+const sapRow = (o: Partial<SapRow>): SapRow => ({ row: 1, postingDate: '2026-11-02', entryDate: null, movementType: 101, materialDoc: '1', order: null, material: 'M1', description: null, batch: null,
+  quantity: 100, unit: 'BAG', storageLocation: null, line: null, shift: null, plant: null, pkg: 'Pouch', ...o });
+test('SAP Raw: line and shift come from the batch code, typed values stay', () => {
+  // invented codes of the SRDCS002 shape: chars 6–7 = line code ("3_"), last char 1 = day shift, A = night
+  assert.equal(deriveFromBatch(sapRow({ batch: '6S2MN3_LB1' })).line, '3_');
+  assert.equal(deriveFromBatch(sapRow({ batch: '6S2MN3_LB1' })).shift, 'DS');
+  assert.equal(deriveFromBatch(sapRow({ batch: '6S2MN3_LBA' })).shift, 'NS');
+  assert.equal(deriveFromBatch(sapRow({ batch: '6S2MN3_LBZ' })).shift, 'DS');            // 1–9 / X / Y / Z = DS
+  assert.equal(deriveFromBatch(sapRow({ batch: '6S2MN3_LBS' })).shift, null);            // S = both shifts: not guessed
+  const typed = deriveFromBatch(sapRow({ batch: '6S2MN3_LB1', line: '9_', shift: 'NS' }));
+  assert.deepEqual([typed.line, typed.shift], ['9_', 'NS']);
+  assert.equal(deriveFromBatch(sapRow({ batch: null })).line, null);
+});
+test('SAP Raw: plant from "SAP Line" when one plant uses the code, else from the product of the other rows', () => {
+  const map = [{ plant: 'PF1', pkg: 'Cup', code: '1_', line: 'Cup1' }, { plant: 'PF1', pkg: 'Pouch', code: '9_', line: 'Auto A' }, { plant: 'PF2', pkg: 'Pouch', code: '9_', line: 'Pouch PF2' }];
+  const rows = [sapRow({ pkg: 'Cup', line: '1_' }), sapRow({ pkg: 'Pouch', line: '9_', material: 'P1' }), sapRow({ pkg: 'Pouch', line: '9_', material: 'NEW' })];
+  const a = fillPlants(rows, map);
+  assert.deepEqual(a.map((r) => r.plant), ['PF1', null, null]);                           // 9_ is in both plants
+  const b = fillPlantsByMaterial(a, [sapRow({ material: 'P1', plant: 'PF2' }), sapRow({ material: 'P1', plant: 'PF2' }), sapRow({ material: 'P1', plant: 'PF1' })]);
+  assert.deepEqual(b.map((r) => r.plant), ['PF1', 'PF2', null]);                           // P1 is PF2 in 2 of 3 rows; NEW was never seen
+});
+test('SAP Raw: a row that SAP Quantity already has is counted once; the raw sheet has the columns of the SAP export', () => {
+  const known = [sapRow({ materialDoc: '10', quantity: 5 })];
+  const raw = [sapRow({ materialDoc: '10', quantity: 5 }), sapRow({ materialDoc: '11', quantity: 5 })];
+  assert.deepEqual(withoutKnown(raw, known).map((r) => r.materialDoc), ['11']);
+  assert.equal(SAP_RAW_COLS.length, 20);
+  assert.equal(SAP_RAW_COLS[0].name, 'Posting Date');
+  assert.equal(SAP_RAW_COLS[19].name, 'Text');
+});
+
+test('SAP Raw: plant from the history of PKG + line code (majority), a tie or an unseen code stays open', () => {
+  const hist = [
+    ...Array.from({ length: 9 }, () => sapRow({ pkg: 'Pouch', line: '9_', plant: 'PF1' })), sapRow({ pkg: 'Pouch', line: '9_', plant: 'PF2' }),
+    sapRow({ pkg: 'Pouch', line: 'E_', plant: 'PF1' }), sapRow({ pkg: 'Pouch', line: 'E_', plant: 'PF2' }),
+    sapRow({ pkg: 'Cup', line: '9_', plant: 'PF2' }),
+  ];
+  const rows = [sapRow({ pkg: 'Pouch', line: '9_' }), sapRow({ pkg: 'Cup', line: '9_' }), sapRow({ pkg: 'Pouch', line: 'E_' }), sapRow({ pkg: 'Pouch', line: 'Z_' }), sapRow({ pkg: 'Pouch', line: '9_', plant: 'PF2' })];
+  assert.deepEqual(fillPlantsByLine(rows, hist).map((r) => r.plant), ['PF1', 'PF2', null, null, 'PF2']);   // the same code means another plant for another PKG; a typed plant stays
+});

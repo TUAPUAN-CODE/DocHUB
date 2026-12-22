@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.unknownKind = exports.saveReport = exports.SAVE = void 0;
 exports.checkDailyFile = checkDailyFile;
 exports.sheetByNames = sheetByNames;
+exports.splitNew = splitNew;
 exports.planFile = planFile;
 const db_1 = require("../../config/db");
 const cellWriter_1 = require("../../services/cellWriter");
@@ -47,6 +48,21 @@ async function sheetByNames(file, sheet) {
                      SELECT TOP 1 s.sheet_id FROM Files f JOIN Sheets s ON s.file_id = f.file_id AND s.is_deleted = 0
                      WHERE f.is_deleted = 0 AND f.folder_id IN (SELECT folder_id FROM t) AND f.file_name = @f AND (@s IS NULL OR s.sheet_name = @s) ORDER BY s.sort_order`, { root: db_1.T.text(model_1.RFT_NAMES.root), f: db_1.T.text(file), s: db_1.T.text(sheet) });
     return r.length ? String(r[0].sheet_id).toLowerCase() : null;
+}
+/** the rows that are not in the sheet yet (and not twice in the file); the others are counted as duplicates — every row is looked at, a duplicate never ends the loop */
+function splitNew(vals, seen, kind) {
+    const fresh = [];
+    let duplicates = 0;
+    for (const v of vals) {
+        const sig = (0, mapRows_1.signature)(kind, v);
+        if (seen.has(sig)) {
+            duplicates++;
+            continue;
+        }
+        seen.add(sig);
+        fresh.push(v);
+    }
+    return { fresh, duplicates };
 }
 /**
  * One Excel file → the rows for its DocHUB sheet (nothing is written here). Used by the upload page (POST /rft/import-plan) and by the daily
@@ -107,13 +123,9 @@ async function planFile(f, lines, userId) {
     const seen = new Set(existing.slice(1).map((r) => (0, mapRows_1.signature)(sigKind, Object.fromEntries(head.map((h, i) => [h, r[i]])))));
     const cols = new Map((await (0, cellWriter_1.loadColumns)(sheetId)).map((c) => [String(c.column_name), String(c.column_id).toLowerCase()]));
     let no = existing.length;
-    for (const v of vals) {
-        const sig = (0, mapRows_1.signature)(sigKind, v);
-        if (seen.has(sig)) {
-            item.duplicates++;
-            return item;
-        }
-        seen.add(sig);
+    const { fresh, duplicates } = splitNew(vals, seen, sigKind);
+    item.duplicates = duplicates;
+    for (const v of fresh) {
         const values = {};
         for (const [k, val] of Object.entries(v)) {
             const id = cols.get(k);
