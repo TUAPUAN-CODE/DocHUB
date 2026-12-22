@@ -251,7 +251,7 @@ router.get('/rft/report', reportPage, ah(async (req, res) => {
 const reportCache = new Map<number, { at: number; sig: string; inp: Inputs }>();
 async function reportInputs(year: number): Promise<Inputs> {
   const c = reportCache.get(year);
-  if (c && Date.now() - c.at < 30_000) return c.inp;
+  if (c && Date.now() - c.at < 10_000) return c.inp;
   const sig = await inputsSignature(year).catch(() => null);
   if (!sig) return cachedInputs(year);
   if (c && c.sig === sig) { c.at = Date.now(); return c.inp; }
@@ -263,7 +263,7 @@ async function reportInputs(year: number): Promise<Inputs> {
     reportCache.set(year, { at: Date.now(), sig, inp });
     return inp;
   }
-  return cachedInputs(year);                                                        // first time / sheets changed: full load, then the summary is written
+  return cachedInputs(year, true);                                                 // first time / sheets changed: a fresh full load (shared by everybody who asks meanwhile), then the summary is written
 }
 
 /** the daily summary table of a year (kind: sap · f3 · pd · label · load) — a few thousand rows, for pages that only need totals */
