@@ -76,6 +76,7 @@ const pdf_1 = __importDefault(require("./routes/pdf"));
 const union_1 = __importDefault(require("./routes/union"));
 const share_1 = require("./routes/share");
 require("./modules/autostamp/module"); // before formulas: they may read the stamped date / name
+require("./modules/fillFrom/module"); // before formulas: a formula may read the filled value
 const module_1 = __importDefault(require("./modules/formula/module"));
 const module_2 = __importStar(require("./modules/revisions/module"));
 const module_3 = __importDefault(require("./modules/tags/module"));

@@ -287,7 +287,7 @@ export async function applyCellUpdates(user: AuthUser, sheetId: string, updates:
     }
     // modules (e.g. formula columns) react to the edit inside the same transaction; their cells are reported like edits
     if (out.length) {
-      const extra = await runAfterCellsWritten({ tx, user, sheetId, rowIds: [...new Set(out.map((w) => w.rowId))], source });
+      const extra = await runAfterCellsWritten({ tx, user, sheetId, rowIds: [...new Set(out.map((w) => w.rowId))], source, changed: out.map((w) => ({ rowId: w.rowId, columnId: w.columnId })) });
       for (const x of extra) if (!out.some((w) => w.rowId === x.rowId && w.columnId === x.columnId)) out.push(x);
     }
     await auditMany(

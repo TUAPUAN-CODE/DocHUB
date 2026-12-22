@@ -168,7 +168,7 @@ export default function RftLinesView({ year, month, day, view, present, onBaseli
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-2">
         <label className="text-xs text-muted">โรง<Select value={plant} onChange={(e) => setPlant(e.target.value)} className="mt-0.5 block text-base"><option value="">ทุกโรง</option><option>PF1</option><option>PF2</option></Select></label>
-        <label className="text-xs text-muted">PKG<Select value={pkg} onChange={(e) => setPkg(e.target.value)} className="mt-0.5 block text-base"><option value="">ทุก PKG</option>{['Can', 'Cup', 'Pouch', 'Spout', 'Sachet'].map((x) => <option key={x}>{x}</option>)}</Select></label>
+        <label className="text-xs text-muted">PKG<Select value={pkg} onChange={(e) => setPkg(e.target.value)} className="mt-0.5 block text-base"><option value="">ทุก PKG</option>{['Can', 'Cup', 'Pouch'].map((x) => <option key={x}>{x}</option>)}</Select></label>
         <label className="text-xs text-muted">กะ<Select value={shift} onChange={(e) => setShift(e.target.value)} className="mt-0.5 block text-base"><option value="">ทุกกะ</option><option>DS</option><option>NS</option></Select></label>
         <label className="text-xs text-muted">ไลน์<Select value={lineF} onChange={(e) => { setLineF(e.target.value); setSel(''); }} className="mt-0.5 block text-base"><option value="">ทุกไลน์</option>{lineOptions.map((n) => <option key={n} value={n}>{n}</option>)}</Select></label>
         <Button variant="secondary" onClick={reload} disabled={loading}><RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />โหลดใหม่</Button>

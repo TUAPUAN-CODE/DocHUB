@@ -1,17 +1,14 @@
 import { safeFetch } from '../connectors/safeFetch';
 import { logger } from '../../shared/logger';
-import { sheetObjects } from './data';
-import { DEFAULT_LINES, LINE_TYPES, LineDef, LineRegistry, mergeRegistry, PLANT_OF_ID } from './lines';
-import { RFT_NAMES } from './model';
+import { DEFAULT_LINES, LineDef, LineRegistry, mergeRegistry } from './lines';
+import { readLinePkg } from './linePkg';
 
 /**
  * The lines in use = start-up list + lines of DelayHUB (GET /api/export/lines, .env DELAYHUB_URL / DELAYHUB_EXPORT_KEY) + the sheet
- * "ไลน์" of the file "RFT ตั้งค่า" (the last one wins on the same name, so the factory can correct a line by hand).
+ * sheet "ไลน์" of the file "Line / PKG" (the last one wins on the same name, so the factory can correct a line by hand).
  */
 export interface RegistryInfo { registry: LineRegistry; sources: { startup: number; delayhub: 'off' | 'ok' | 'error'; delayhubCount: number; delayhubError?: string; sheet: 'missing' | 'ok'; sheetCount: number } }
 
-const TYPE_ID = new Map(Object.entries(LINE_TYPES).map(([id, n]) => [n, +id]));
-const PLANT_ID = new Map(Object.entries(PLANT_OF_ID).map(([id, n]) => [n, +id]));
 type Fetched = { at: number; lines: LineDef[]; state: RegistryInfo['sources']['delayhub']; count: number; error?: string };
 let cache: Fetched | null = null;
 
@@ -39,13 +36,10 @@ export async function loadRegistry(): Promise<RegistryInfo> {
     cache = await asking;
   }
   const got: Fetched = cache;
-  const sheetRows = await sheetObjects(RFT_NAMES.settingsFile, 'ไลน์').catch(() => null);
-  const fromSheet: LineDef[] = (sheetRows ?? []).filter((r) => String(r['ชื่อไลน์'] ?? '').trim()).map((r) => ({
-    id: Number(r['line_id']) || 0, name: String(r['ชื่อไลน์']).trim(), typeId: TYPE_ID.get(String(r['ประเภท'] ?? '')) ?? null,
-    plantId: PLANT_ID.get(String(r['โรง'] ?? '')) ?? null, pkg: r['นับเป็น PKG'] ? String(r['นับเป็น PKG']) : null,
-  }));
+  const master = await readLinePkg().catch(() => null);
+  const fromSheet: LineDef[] = master?.lines ?? [];
   return {
     registry: mergeRegistry([...got.lines, ...fromSheet]),
-    sources: { startup: DEFAULT_LINES.length, delayhub: got.state, delayhubCount: got.count, delayhubError: got.error, sheet: sheetRows ? 'ok' : 'missing', sheetCount: fromSheet.length },
+    sources: { startup: DEFAULT_LINES.length, delayhub: got.state, delayhubCount: got.count, delayhubError: got.error, sheet: master ? 'ok' : 'missing', sheetCount: fromSheet.length },
   };
 }

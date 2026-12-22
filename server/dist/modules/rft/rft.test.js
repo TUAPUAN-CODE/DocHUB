@@ -64,7 +64,7 @@ const book = (aoa) => {
     ]);
     const r = (0, parse_1.parseIrLine)(buf);
     strict_1.default.equal(r.length, 1);
-    strict_1.default.deepEqual([r[0].nrft, r[0].plant, r[0].prodShift, r[0].holdQty, r[0].nrftQty, r[0].pkg], ['Y', 'PF1', 'DS', 1720, 149, 'Sachet']);
+    strict_1.default.deepEqual([r[0].nrft, r[0].plant, r[0].prodShift, r[0].holdQty, r[0].nrftQty, r[0].pkg], ['Y', 'PF1', 'DS', 1720, 149, 'Pouch']);
 });
 (0, node_test_1.default)('WH layout and SAP layout', () => {
     const wh = (0, parse_1.parseIrWh)(book([

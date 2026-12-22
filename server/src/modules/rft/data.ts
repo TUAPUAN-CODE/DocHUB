@@ -5,7 +5,7 @@ import { SourceKind } from './diagnose';
 import { RFT_NAMES } from './model';
 
 /** The sheets staff fill in DocHUB under the folder RFT Report ITC-SK, found by file name + sheet name (see scripts/buildRft.ts) */
-export interface DataSheetDef { key: 'pd' | 'label' | 'load' | 'sap' | 'daily'; like: string | string[]; sheet: string | null; kind: SourceKind | 'daily' }
+export interface DataSheetDef { /** a top-level folder other than the RFT root (default: RFT Report ITC-SK) */ root?: string; key: 'pd' | 'label' | 'load' | 'sap' | 'daily' | 'f3'; like: string | string[]; sheet: string | null; kind: SourceKind | 'daily' }
 /** sheet null = every sheet of the file (IR QC DATA files have one sheet per area: IR Seal / IR Packing / … — all hold the same columns) */
 export const DATA_SHEETS: DataSheetDef[] = [
   { key: 'pd', like: ['IR LINE %', 'NRFT %'], sheet: null, kind: 'ir_line' },
@@ -30,7 +30,7 @@ export async function findSheets(def: DataSheetDef, year?: number, opts: ReadOpt
                           SELECT f.file_name, s.sheet_id FROM Files f${nl} JOIN Sheets s${nl} ON s.file_id = f.file_id AND s.is_deleted = 0
                           WHERE f.is_deleted = 0 AND f.folder_id IN (SELECT folder_id FROM t) AND f.file_name LIKE @like AND (@sh IS NULL OR s.sheet_name = @sh)
                             AND (@yr IS NULL OR f.file_name LIKE @yr) ORDER BY f.file_name, s.sort_order`,
-      { root: T.text(RFT_NAMES.root), like: T.text(like), sh: T.text(def.sheet), yr: T.text(year ? `%${year}-%` : null) });
+      { root: T.text(def.root ?? RFT_NAMES.root), like: T.text(like), sh: T.text(def.sheet), yr: T.text(year ? `%${year}-%` : null) });
     for (const r of rows as any[]) out.push({ fileName: String(r.file_name), sheetId: String(r.sheet_id).toLowerCase(), def });
   }
   return out;

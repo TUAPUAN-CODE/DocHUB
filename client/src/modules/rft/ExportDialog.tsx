@@ -51,7 +51,7 @@ export function ExportDialog({ open, onClose, year, defaultMonth, baseline }: { 
   const run = async () => {
     setBusy(true);
     try {
-      const [rep, tables] = await Promise.all([reportApi.report(year, null, 'sap'), reportApi.exportData(year, month)]);
+      const [rep, tables] = await Promise.all([reportApi.report(year, null, 'daily'), reportApi.exportData(year, month)]);
       const [pair, group] = await Promise.all([art ? Promise.resolve(art) : assetData('pair'), assetData('group')]);
       const deco = { art: pair, artWide: group, credit: art && credit ? credit : undefined };
       const slides = buildDeck({ year, month, monthly: rep.monthly, target: baseline, tables });

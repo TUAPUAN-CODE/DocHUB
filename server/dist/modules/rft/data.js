@@ -28,7 +28,7 @@ async function findSheets(def, year, opts = {}) {
                                    UNION ALL SELECT c.folder_id FROM Folders c${nl} JOIN t ON c.parent_id = t.folder_id WHERE c.is_deleted = 0)
                           SELECT f.file_name, s.sheet_id FROM Files f${nl} JOIN Sheets s${nl} ON s.file_id = f.file_id AND s.is_deleted = 0
                           WHERE f.is_deleted = 0 AND f.folder_id IN (SELECT folder_id FROM t) AND f.file_name LIKE @like AND (@sh IS NULL OR s.sheet_name = @sh)
-                            AND (@yr IS NULL OR f.file_name LIKE @yr) ORDER BY f.file_name, s.sort_order`, { root: db_1.T.text(model_1.RFT_NAMES.root), like: db_1.T.text(like), sh: db_1.T.text(def.sheet), yr: db_1.T.text(year ? `%${year}-%` : null) });
+                            AND (@yr IS NULL OR f.file_name LIKE @yr) ORDER BY f.file_name, s.sort_order`, { root: db_1.T.text(def.root ?? model_1.RFT_NAMES.root), like: db_1.T.text(like), sh: db_1.T.text(def.sheet), yr: db_1.T.text(year ? `%${year}-%` : null) });
         for (const r of rows)
             out.push({ fileName: String(r.file_name), sheetId: String(r.sheet_id).toLowerCase(), def });
     }

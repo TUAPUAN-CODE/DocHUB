@@ -20,6 +20,7 @@ const service_1 = require("../pageAccess/service");
 const data_1 = require("./data");
 const sapRawPlan_1 = require("./sapRawPlan");
 const importPlan_1 = require("./importPlan");
+const f3Read_1 = require("./f3Read");
 const diagnose_1 = require("./diagnose");
 const lines_1 = require("./lines");
 const model_1 = require("./model");
@@ -209,13 +210,16 @@ async function loadInputs(year) {
         row: i + 1, date: o['วันที่'] ? String(o['วันที่']).slice(0, 10) : null, shift: o['กะ'] ? String(o['กะ']) : null, sheet: String(o['ชีตต้นทาง'] ?? ''), lineRaw: String(o['ไลน์'] ?? ''),
         code: null, description: null, order: null, received: typeof o['รับเข้าสโตร์'] === 'number' ? o['รับเข้าสโตร์'] : null, toWarehouse: null,
     })));
+    const f3Found = await (0, data_1.findSheets)(f3Read_1.F3_DEF, year, NOLOCK);
+    sheets += f3Found.length;
+    const f3 = (await inBatches(f3Found, 4, (f) => (0, data_1.sheetAsRows)(f.sheetId, NOLOCK))).flatMap((r) => (r.length > 1 ? (0, f3Read_1.parseF3)(objs(r)) : []));
     const tg = (await (0, data_1.sheetObjects)(model_1.RFT_NAMES.settingsFile, model_1.RFT_NAMES.targetSheet, NOLOCK)) ?? [];
     const targets = {};
     for (const r of tg)
         if (typeof r['ปี'] === 'number' && typeof r['เป้าหมาย %RFT'] === 'number')
             targets[r['ปี']] = r['เป้าหมาย %RFT'];
     logger_1.logger.info(`RFT ${year}: read ${sheets} sheets (PD ${pd.length} · ปิดฉลาก ${label.length} · Load ${load.length} · SAP ${sap.length} (Raw ${rawRows.length}) · รายวัน ${daily.length}) in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-    return { pd, label, load, sap, daily, targets };
+    return { pd, label, load, sap, daily, f3, targets };
 }
 /** the line events of a year depend only on its inputs + the SAP Line map + the lines: the 4 requests of the per-line page share them */
 const evCache = new WeakMap();
@@ -231,18 +235,18 @@ function eventsOf(inputs, map, lines) {
 /** the last month of the year that has production, per source: the page opens there when the current month has none yet */
 function latestMonth(inp, year) {
     const last = (ds) => ds.reduce((m, d) => (d && d.startsWith(`${year}-`) ? Math.max(m ?? 0, Number(d.slice(5, 7)) || 0) : m), null);
-    return { sap: last(inp.sap.map((r) => r.postingDate)), daily: last(inp.daily.map((r) => r.date)) };
+    return { sap: last(inp.sap.map((r) => r.postingDate)), daily: last([...inp.daily.map((r) => r.date), ...(inp.f3 ?? []).map((r) => r.date)]) };
 }
 /** all numbers of the %RFT pages for a year (and a month): source = sap (monthly) or daily (daily files) */
 router.get('/rft/report', reportPage, (0, http_1.ah)(async (req, res) => {
-    const o = (0, http_1.parse)(zod_1.z.object({ year: zod_1.z.coerce.number().int().min(2000).max(2100), month: zod_1.z.coerce.number().int().min(1).max(12).optional(), day: zod_1.z.coerce.number().int().min(1).max(31).optional(), source: zod_1.z.enum(['sap', 'daily']).default('sap') }), req.query);
+    const o = (0, http_1.parse)(zod_1.z.object({ year: zod_1.z.coerce.number().int().min(2000).max(2100), month: zod_1.z.coerce.number().int().min(1).max(12).optional(), day: zod_1.z.coerce.number().int().min(1).max(31).optional(), source: zod_1.z.enum(['sap', 'daily']).default('daily') }), req.query);
     const lines = await registry();
     const inputs = await cachedInputs(o.year);
     (0, http_1.ok)(res, { ...(0, report_1.buildReport)(inputs, lines, { source: o.source, year: o.year, month: o.month ?? null, day: o.day ?? null }), latestMonth: latestMonth(inputs, o.year) });
 }));
 /** every row that has no plant / container type (so it counts only in the overall numbers), one by one with all its columns */
 router.get('/rft/unmapped-rows', reportPage, (0, http_1.ah)(async (req, res) => {
-    const o = (0, http_1.parse)(zod_1.z.object({ year: zod_1.z.coerce.number().int().min(2000).max(2100), source: zod_1.z.enum(['sap', 'daily']).default('sap') }), req.query);
+    const o = (0, http_1.parse)(zod_1.z.object({ year: zod_1.z.coerce.number().int().min(2000).max(2100), source: zod_1.z.enum(['sap', 'daily']).default('daily') }), req.query);
     const [lines, inputs] = await Promise.all([registry(), cachedInputs(o.year)]);
     (0, http_1.ok)(res, { year: o.year, source: o.source, groups: (0, report_1.unmappedRows)(inputs, lines, o.source) });
 }));
@@ -259,6 +263,15 @@ router.get('/rft/sources', reportPage, (0, http_1.ah)(async (req, res) => {
             rows += Number(r[0]?.n ?? 0);
         }
         counts[d.key] = { files: fs.length, rows };
+    }
+    {
+        const fs = await (0, data_1.findSheets)(f3Read_1.F3_DEF, year, NOLOCK);
+        let rows = 0;
+        for (const f of fs) {
+            const r = await (0, db_1.q)(`SELECT COUNT_BIG(*) AS n FROM Rows WITH (NOLOCK) WHERE sheet_id = @s AND is_deleted = 0`, { s: db_1.T.uuid(f.sheetId) });
+            rows += Number(r[0]?.n ?? 0);
+        }
+        counts.daily = { files: counts.daily.files + fs.length, rows: counts.daily.rows + rows };
     }
     (0, http_1.ok)(res, { year, lines: info.sources, counts, seeding: migrate_1.seedState.running ? { current: migrate_1.seedState.current, done: migrate_1.seedState.done, total: migrate_1.seedState.total } : null });
 }));
@@ -287,7 +300,7 @@ router.get('/rft/batch', reportPage, (0, http_1.ah)(async (req, res) => {
         throw (0, http_1.badRequest)('รหัส Batch สั้นเกินไป (ต้องมีอย่างน้อย 9 ตัว)');
     const lines = await registry();
     const pkgOfMat = o.material ? (0, model_1.pkgOfMaterial)(o.material) : null;
-    const pkgs = pkgOfMat ? [pkgOfMat] : ['Can', 'Cup', 'Pouch', 'Sachet'];
+    const pkgs = pkgOfMat ? [pkgOfMat] : ['Can', 'Cup', 'Pouch'];
     const map = await sapLineMap();
     const byPkg = pkgs.map((pkg) => {
         const sheet = map.find((m) => m.pkg.toUpperCase() === pkg.toUpperCase() && m.code.toUpperCase() === (info.digit6 ?? '').toUpperCase());

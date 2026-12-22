@@ -44,6 +44,8 @@ export interface Validation {
   allowEmpty?: boolean | null;
   /** Options come from a column of another sheet (relationship) instead of a fixed list */
   lookup?: { sheetId?: string; columnId?: string; parent?: { localColumnId: string; foreignColumnId: string } | null; users?: { tag?: string | null } | null } | null;
+  /** a column filled from a settings sheet when another column of the row changes (e.g. Packaging / Plant from the Line); the user may change the value afterwards */
+  fillFrom?: { localColumnId: string; sheetId: string; keyColumnId: string; resultColumnId: string } | null;
   /** computed column: expression with columns referenced by id, e.g. DATEDIFF("hour", [#id], [#id]) */
   formula?: { expr: string } | null;
   /** auto-numbered document id (type doc_number) */

@@ -3,11 +3,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.loadRegistry = loadRegistry;
 const safeFetch_1 = require("../connectors/safeFetch");
 const logger_1 = require("../../shared/logger");
-const data_1 = require("./data");
 const lines_1 = require("./lines");
-const model_1 = require("./model");
-const TYPE_ID = new Map(Object.entries(lines_1.LINE_TYPES).map(([id, n]) => [n, +id]));
-const PLANT_ID = new Map(Object.entries(lines_1.PLANT_OF_ID).map(([id, n]) => [n, +id]));
+const linePkg_1 = require("./linePkg");
 let cache = null;
 async function fromDelayHub() {
     const base = String(process.env.DELAYHUB_URL ?? '').replace(/\/+$/, '').replace(/\/api$/, '');
@@ -35,14 +32,11 @@ async function loadRegistry() {
         cache = await asking;
     }
     const got = cache;
-    const sheetRows = await (0, data_1.sheetObjects)(model_1.RFT_NAMES.settingsFile, 'ไลน์').catch(() => null);
-    const fromSheet = (sheetRows ?? []).filter((r) => String(r['ชื่อไลน์'] ?? '').trim()).map((r) => ({
-        id: Number(r['line_id']) || 0, name: String(r['ชื่อไลน์']).trim(), typeId: TYPE_ID.get(String(r['ประเภท'] ?? '')) ?? null,
-        plantId: PLANT_ID.get(String(r['โรง'] ?? '')) ?? null, pkg: r['นับเป็น PKG'] ? String(r['นับเป็น PKG']) : null,
-    }));
+    const master = await (0, linePkg_1.readLinePkg)().catch(() => null);
+    const fromSheet = master?.lines ?? [];
     return {
         registry: (0, lines_1.mergeRegistry)([...got.lines, ...fromSheet]),
-        sources: { startup: lines_1.DEFAULT_LINES.length, delayhub: got.state, delayhubCount: got.count, delayhubError: got.error, sheet: sheetRows ? 'ok' : 'missing', sheetCount: fromSheet.length },
+        sources: { startup: lines_1.DEFAULT_LINES.length, delayhub: got.state, delayhubCount: got.count, delayhubError: got.error, sheet: master ? 'ok' : 'missing', sheetCount: fromSheet.length },
     };
 }
 //# sourceMappingURL=registry.js.map

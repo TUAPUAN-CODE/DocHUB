@@ -176,7 +176,7 @@ export function ShiftSplit({ data, period, title = 'NRFT แยกตามก�
 }
 
 // ------------------------------------------------------------------------------------------------ container types: choose + sort
-const ALL_PKGS = ['Can', 'Cup', 'Pouch', 'Spout', 'Sachet'] as const;
+const ALL_PKGS = ['Can', 'Cup', 'Pouch'] as const;
 type PkgSort = 'name' | 'rftAsc' | 'rftDesc' | 'nrftDesc' | 'prodDesc';
 const PKG_SORTS: { key: PkgSort; label: string }[] = [
   { key: 'name', label: 'ชื่อ A→Z' }, { key: 'rftAsc', label: '%RFT ต่ำ → สูง (ปัญหาก่อน)' }, { key: 'rftDesc', label: '%RFT สูง → ต่ำ' }, { key: 'nrftDesc', label: 'NRFT มาก → น้อย' }, { key: 'prodDesc', label: 'ยอดผลิต มาก → น้อย' },
@@ -292,7 +292,7 @@ export function UnmappedRowsPanel({ year, source, total }: { year: number; sourc
 }
 
 // ------------------------------------------------------------------------------------------------ NRFT by container type
-const PKG_COLOR: Record<string, string> = { Can: '#1769E0', Cup: '#F97316', Pouch: '#0EA5E9', Spout: '#F59E0B', Sachet: '#64748B' };
+const PKG_COLOR: Record<string, string> = { Can: '#1769E0', Cup: '#F97316', Pouch: '#0EA5E9' };
 
 /** which container type causes the most NRFT in the period (a pie + a card) */
 export function PkgSplit({ rep, period }: { rep: RftReport; period: string }) {

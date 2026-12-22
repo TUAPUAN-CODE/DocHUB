@@ -1,6 +1,7 @@
 import type { DailyRow } from './daily';
 import { sheetLineHint } from './daily';
 import { LineRegistry } from './lines';
+import type { F3Row } from './f3DailyPlan';
 import { whLineOf, lineName, NO_LINE } from './lineReport';
 import { computeRft, ProdRow, rftSeries, Slice } from './metrics';
 import type { IrLineRow, IrWhRow, SapRow } from './parse';
@@ -10,10 +11,10 @@ import type { IrLineRow, IrWhRow, SapRow } from './parse';
  * come from the LINE column first (the factory's rule); the product code / plant column are only the fallback.
  */
 export type ProdSource = 'sap' | 'daily';
-export const PKGS = ['Can', 'Cup', 'Pouch', 'Spout', 'Sachet'] as const;
+export const PKGS = ['Can', 'Cup', 'Pouch'] as const;
 export const PLANT_LIST = ['PF1', 'PF2'] as const;
 
-export interface Inputs { pd: IrLineRow[]; label: IrWhRow[]; load: IrWhRow[]; sap: SapRow[]; daily: DailyRow[]; targets: Record<number, number> }
+export interface Inputs { pd: IrLineRow[]; label: IrWhRow[]; load: IrWhRow[]; sap: SapRow[]; daily: DailyRow[]; f3?: F3Row[]; targets: Record<number, number> }
 
 const plantOfText = (v: string | null): string | null => (v === 'PF1' || v === 'PF2' ? v : null);
 
@@ -33,10 +34,17 @@ export function enrich(inp: Inputs, lines: LineRegistry) {
   const load = inp.load.map(fixWh);
   const sapProd: ProdRow[] = inp.sap.filter((r) => r.postingDate && r.quantity !== null)
     .map((r) => ({ date: r.postingDate!, plant: plantOfText(r.plant), pkg: r.pkg, qty: r.quantity! }));
-  const dailyProd: ProdRow[] = inp.daily.filter((r) => r.date && r.received !== null).map((r) => {
-    const lr = lines.resolve(r.lineRaw, sheetLineHint(r.sheet));
-    return { date: r.date!, plant: plantOfText(lr.plant), pkg: lr.pkg, qty: r.received! };
+  // the daily folder F3QCPF02 is the main source; a date that has no row there still comes from the older daily files (never both: no double count)
+  const f3Prod: ProdRow[] = (inp.f3 ?? []).filter((r) => r.date).map((r) => {
+    const lr = r.line ? lines.resolve(r.line, ['Pouch']) : null;
+    return { date: r.date!, plant: r.plant ?? plantOfText(lr?.plant ?? null), pkg: r.pkg ?? lr?.pkg ?? null, qty: r.qty, shift: r.shift, line: lr?.line?.name ?? (r.line || null) };
   });
+  const f3Dates = new Set(f3Prod.map((r) => r.date));
+  const legacyProd: ProdRow[] = inp.daily.filter((r) => r.date && r.received !== null && !f3Dates.has(r.date)).map((r) => {
+    const lr = lines.resolve(r.lineRaw, sheetLineHint(r.sheet));
+    return { date: r.date!, plant: plantOfText(lr.plant), pkg: lr.pkg, qty: r.received!, shift: r.shift, line: lr.line?.name ?? null };
+  });
+  const dailyProd: ProdRow[] = [...f3Prod, ...legacyProd];
   return { pd, label, load, sapProd, dailyProd };
 }
 
