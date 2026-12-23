@@ -7,11 +7,18 @@ import { useWidgetData } from '../useWidgetData';
 import { BONE_PARTS, partCounts, partNo, type PartCount } from './parts';
 
 type Part = (typeof BONE_PARTS)[number];
-type Scene = {
-  setSize(w: number, h: number, ratio: number): void; drag(dx: number, dy: number): void; view(name: string): void; zoomBy(k: number): void; setSpin(on: boolean): void;
-  spot(n: number): [number, number]; hit(x: number, y: number): number | null; render(t: number, dt: number, hot: number | null): void; dispose(): void;
-};
+type Scene = Awaited<ReturnType<typeof import('./model')['createBoneScene']>>;
 const VIEW_BUTTONS = [['side', 'ด้านข้าง'], ['top', 'ด้านบน'], ['front', 'ด้านหน้า'], ['tilt', 'เฉียง']] as const;
+
+/** thin measuring lines around the skeleton (part of the anatomy picture): a faint wide stroke under a fine one looks like a glow and is cheap to draw */
+function drawArcs(x: CanvasRenderingContext2D, s: Scene, alpha: number) {
+  const path = (p: [number, number][]) => { x.moveTo(...p[0]); for (let i = 1; i < p.length - 1; i++) x.quadraticCurveTo(...p[i], (p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2); x.lineTo(...p[p.length - 1]); };
+  const line = (ps: [number, number][][], a: number) => { x.beginPath(); ps.forEach(path); x.strokeStyle = '#6fd8ea'; x.lineWidth = 3.5; x.globalAlpha = a * .13; x.stroke(); x.strokeStyle = '#cdeef3'; x.lineWidth = .9; x.globalAlpha = a; x.stroke(); };
+  const dot = (p: [number, number], r: number, a: number) => { const g = x.createRadialGradient(...p, 0, ...p, r); g.addColorStop(0, '#eaffff'); g.addColorStop(.22, 'rgba(150,235,245,.75)'); g.addColorStop(1, 'rgba(90,200,225,0)'); x.globalAlpha = a; x.fillStyle = g; x.beginPath(); x.arc(...p, r, 0, 7); x.fill(); };
+  line(s.strings(), alpha * .34);
+  const { k, list } = s.arcs(); if (k < .02) return;
+  for (const a of list) { line([a.line, a.cross], alpha * k * .78); line(a.marks, alpha * k * .6); dot(a.at, 9, alpha * k * .9); dot(a.cross[0], 6, alpha * k * .7); }
+}
 
 /**
  * Widget "โมเดลก้างปลา 3D": the skeleton swims, each bone part has the colour of its card, and tapping a bone or a card opens the counts of
@@ -49,15 +56,17 @@ export function BoneFishBody({ w, refreshKey, editing }: { w: Widget; refreshKey
     };
     const draw = () => {
       if (!L || !scene.current) return;
-      const x = ln.getContext('2d')!, k = ln.width / L.W, on = live.current.hot;
+      const x = ln.getContext('2d')!, k = ln.width / L.W, on = live.current.hot, calm = .3 + .7 * scene.current.facing(); // turned round, the lines cross: they step back, the rings stay
       x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, L.W, L.H);
+      x.save(); x.beginPath(); x.rect(0, L.top, L.W, L.h); x.clip(); x.translate(0, L.top); drawArcs(x, scene.current, on ? .4 : 1); x.restore();
       for (const p of BONE_PARTS) {
         const c = L.cards.get(p.n); if (!c) continue;
-        const [sx, sy0] = scene.current.spot(p.n), sy = sy0 + L.top;
+        const [ux, uy] = scene.current.spot(p.n), sx = Math.max(0, Math.min(L.W, ux)), sy = L.top + Math.max(0, Math.min(L.h, uy)), out = sx !== ux || sy !== L.top + uy; // enlarged: the bone can be outside the window, then only the dot at the card stays
         const own = on === p.n, y0 = c[1] + (p.top ? 9 : -9); // a glowing dot at the card, a ring on the bone
-        x.globalAlpha = !on || own ? 1 : .22; x.strokeStyle = x.fillStyle = p.color; x.shadowColor = p.color; x.shadowBlur = own ? 14 : 7; x.lineWidth = own ? 3 : 1.6;
-        x.beginPath(); x.moveTo(c[0], y0); x.bezierCurveTo(c[0], y0 + (sy - y0) * .5, sx, sy - (sy - y0) * .42, sx, sy); x.stroke();
-        x.beginPath(); x.arc(c[0], y0, 4, 0, 7); x.fill(); x.shadowBlur = 0;
+        x.globalAlpha = !on || own ? 1 : .22; x.strokeStyle = x.fillStyle = p.color; x.shadowColor = p.color; x.shadowBlur = own ? 14 : 6; x.lineWidth = own ? 3 : 1.4;
+        const ga = x.globalAlpha; if (!own) x.globalAlpha = ga * calm;
+        if (!out) { x.beginPath(); x.moveTo(c[0], y0); x.bezierCurveTo(c[0], y0 + (sy - y0) * .5, sx, sy - (sy - y0) * .42, sx, sy); x.stroke(); } x.globalAlpha = ga;
+        x.beginPath(); x.arc(c[0], y0, 4, 0, 7); x.fill(); x.shadowBlur = 0; if (out) continue;
         x.fillStyle = '#04182a'; x.lineWidth = 2; x.beginPath(); x.arc(sx, sy, own ? 7.5 : 5.5, 0, 7); x.fill(); x.stroke(); x.fillStyle = p.color; x.beginPath(); x.arc(sx, sy, own ? 4 : 2.6, 0, 7); x.fill();
       }
     };
@@ -69,16 +78,14 @@ export function BoneFishBody({ w, refreshKey, editing }: { w: Widget; refreshKey
       // the zoom of the dashboard changed (full screen, + / −): sharpness follows
       if (L && Math.abs(root.getBoundingClientRect().width / L.W - L.scale) > .01) layout();
       if (raw < 1) { slow = slow * .97 + raw * .03; if (slow > .045 && cap > 1) { cap = 1; slow = 0; layout(); } } // weak machine: fewer pixels
-      scene.current.render(t, dt, live.current.hot); draw();
+      scene.current.render(t, dt, live.current.hot, !live.current.play); draw();
     };
     const io = new IntersectionObserver((e) => { visible = e[0].isIntersecting; }, { rootMargin: '80px' });
     const ro = new ResizeObserver(layout);
-    void import('./model').then(({ createBoneScene }) => {
-      if (dead) return;
-      try { scene.current = createBoneScene(cv, Object.fromEntries(BONE_PARTS.map((p) => [p.n, p.color]))) as Scene; }
-      catch (e) { console.error('3D fish:', e); setFailed(true); return; }
-      layout(); setReady(true); io.observe(root); ro.observe(root); ro.observe(cv);
-      last = performance.now(); raf = requestAnimationFrame(frame);
+    void import('./model').then(({ createBoneScene }) => createBoneScene(cv, Object.fromEntries(BONE_PARTS.map((p) => [p.n, p.color])))).then((s) => {
+      if (dead) { s.dispose(); return; }
+      scene.current = s; layout(); io.observe(root); ro.observe(root); ro.observe(cv);
+      last = performance.now(); raf = requestAnimationFrame((now) => { frame(now); setReady(true); }); // the still picture goes when the first frame is there
     }).catch((e) => { console.error('3D fish not loaded:', e); if (!dead) setFailed(true); });
     return () => { dead = true; cancelAnimationFrame(raf); io.disconnect(); ro.disconnect(); scene.current?.dispose(); scene.current = null; };
   }, []);
@@ -119,20 +126,21 @@ export function BoneFishBody({ w, refreshKey, editing }: { w: Widget; refreshKey
   return (
     <div ref={box} className="bone-fish" data-bone3d>
       <div className="bone-row">{BONE_PARTS.filter((p) => p.top).map(card)}</div>
-      {failed && w.config.url
-        ? <img src={w.config.url} alt="รูปโครงกระดูกปลา" className="min-h-0 flex-1 rounded-xl object-contain" />
-        : <canvas ref={canvas} className="bone-canvas" aria-label="โครงกระดูกปลา 3 มิติ ลากเพื่อหมุน แตะก้างเพื่อดูจำนวน" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { press.current = null; }} onPointerLeave={() => { if (!press.current) setHot(null); }} />}
-      {!ready && !failed && <p className="bone-wait">กำลังโหลดโมเดลก้างปลา…</p>}
+      <div className="bone-stage">
+        {/* the same view as a still picture: while the model loads, and on a machine without WebGL */}
+        {!ready && <img src="/bone3d/tuna-still.webp" alt="โครงกระดูกปลา" draggable={false} />}
+        {!failed && <canvas ref={canvas} className="bone-canvas" aria-label="โครงกระดูกปลา 3 มิติ ลากเพื่อหมุน แตะก้างเพื่อดูจำนวน" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { press.current = null; }} onPointerLeave={() => { if (!press.current) setHot(null); }} />}
+        {!failed && (
+          <div className="bone-view">
+            {VIEW_BUTTONS.map(([k, l]) => btn(l, () => { setSpin(false); scene.current?.view(k); }))}
+            {btn(spin ? 'หยุดหมุน' : 'หมุนรอบตัว', () => { scene.current?.setSpin(!spin); setSpin(!spin); }, spin)}
+            {btn(play ? 'หยุดว่าย' : 'ว่ายต่อ', () => setPlay(!play))}
+            <button type="button" aria-label="ซูมโมเดลออก" onClick={() => scene.current?.zoomBy(1 / 1.25)}>−</button>
+            <button type="button" aria-label="ซูมโมเดลเข้า" onClick={() => scene.current?.zoomBy(1.25)}>+</button>
+          </div>
+        )}
+      </div>
       {error && <p className="bone-wait">{error}</p>}
-      {!failed && (
-        <div className="bone-view">
-          {VIEW_BUTTONS.map(([k, l]) => btn(l, () => { setSpin(false); scene.current?.view(k); }))}
-          {btn(spin ? 'หยุดหมุน' : 'หมุนรอบตัว', () => { scene.current?.setSpin(!spin); setSpin(!spin); }, spin)}
-          {btn(play ? 'หยุดว่าย' : 'ว่ายต่อ', () => setPlay(!play))}
-          <button type="button" aria-label="ซูมโมเดลออก" onClick={() => scene.current?.zoomBy(1 / 1.25)}>−</button>
-          <button type="button" aria-label="ซูมโมเดลเข้า" onClick={() => scene.current?.zoomBy(1.25)}>+</button>
-        </div>
-      )}
       <div className="bone-row">{BONE_PARTS.filter((p) => !p.top).map(card)}</div>
       <canvas ref={lines} className="bone-lines" aria-hidden />
       <PartDialog w={w} part={open} count={open ? counts[open.n] : undefined} all={Object.values(counts).reduce((t, c) => t + c.total, 0)} carts={data?.totalRows ?? 0} refreshKey={refreshKey} onClose={() => setOpen(null)} />

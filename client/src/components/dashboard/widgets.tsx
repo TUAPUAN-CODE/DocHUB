@@ -50,7 +50,7 @@ export const WIDGETS: { type: WidgetType; label: string; icon: JSX.Element; w: n
   { type: 'revision', label: 'Rev ล่าสุด', icon: <History />, w: 520, h: 480, hint: 'Rev ล่าสุดของชีต และต่างจาก Rev ก่อนหน้าอย่างไร' },
   { type: 'text', label: 'ข้อความ', icon: <Type />, w: 420, h: 80 },
   { type: 'image', label: 'รูปภาพ', icon: <ImageIcon />, w: 360, h: 240 },
-  { type: 'bone3d', label: 'ก้างปลา 3D', icon: <Fish />, w: 1232, h: 604, hint: 'โครงกระดูกปลา 3 มิติ — เลือกคอลัมน์ No.1–No.10 เป็นค่า และ กะ เป็นหมวด' },
+  { type: 'bone3d', label: 'ก้างปลา 3D', icon: <Fish />, w: 1232, h: 800, hint: 'โครงกระดูกปลา 3 มิติ — เลือกคอลัมน์ No.1–No.10 เป็นค่า และ กะ เป็นหมวด' },
   { type: 'shape', label: 'รูปทรง', icon: <Circle />, w: 220, h: 160 },
 ];
 

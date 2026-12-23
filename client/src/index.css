@@ -456,11 +456,14 @@ html.dark .ws-rail { --ws-bg: #0E1320; }
 .bone-card .sz > span { display: flex; min-width: 0; flex-direction: column; }
 .bone-card .sz i { font-size: 13px; line-height: 1.3; white-space: nowrap; }
 .bone-card .sz strong { font-size: 18px; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; color: #ff7b85; }
-.bone-canvas { width: 100%; min-height: 0; flex: 1 1 0; height: 0; cursor: grab; touch-action: pan-y; }
+.bone-stage { position: relative; min-height: 0; flex: 1 1 0; }
+.bone-stage > canvas, .bone-stage > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.bone-canvas { cursor: grab; touch-action: pan-y; }
 .bone-canvas:active { cursor: grabbing; }
 .bone-lines { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; }
-.bone-view { position: relative; z-index: 2; display: flex; flex: none; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.bone-view button { min-width: 38px; height: 36px; padding: 0 12px; border: 1px solid rgb(124 197 220 / .34); border-radius: 9px; background: rgb(16 48 66 / .78); font-size: 14px; font-weight: 500; }
+/* under the tail there is free water: the buttons do not take height away from the fish */
+.bone-view { position: absolute; right: 138px; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+.bone-view button { min-width: 36px; height: 34px; padding: 0 10px; border: 1px solid rgb(124 197 220 / .34); border-radius: 9px; background: rgb(16 48 66 / .78); font-size: 14px; font-weight: 500; }
 .bone-view button:hover, .bone-view button[aria-pressed=true] { background: rgb(74 122 143 / .85); color: #fff; }
 .bone-wait { position: absolute; inset: 45% 0 auto; text-align: center; font-size: 15px; text-shadow: 0 1px 6px #02273f; pointer-events: none; }
 @container (max-width: 760px) {
@@ -475,6 +478,7 @@ html.dark .ws-rail { --ws-bg: #0E1320; }
   .bone-card .sz > span { flex-direction: row; justify-content: space-between; }
   .bone-card .sz i { font-size: 12px; }
   .bone-card .sz strong { font-size: 13px; }
+  .bone-view { left: 0; right: 0; justify-content: center; gap: 6px; }
   .bone-view button { height: 40px; padding: 0 10px; }
 }
 .ds-modal.bone-dialog { max-width: 390px; background: #fff !important; }

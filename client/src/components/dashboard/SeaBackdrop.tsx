@@ -2,7 +2,7 @@ import { RefObject, useEffect, useRef } from 'react';
 
 /**
  * Dashboard background "ทะเล" (background.theme = 'sea'): the deep, dark sea behind the whole page. It belongs to the content, not to the window: at the top
- * the surface shimmers and shafts of light come down, further down it gets darker. Kept dark and quiet so the figures and the glowing 3D fish stand out.
+ * the surface shimmers and shafts of light come down, further down it gets darker. The colours are those of the water in the anatomy picture; kept dark and quiet so the figures and the 3D fish stand out.
  * One small shader (about 30 fps) + a 2D layer with drifting specks and a few bubbles.
  * No WebGL → a plain gradient (CSS .dash-sea-bg). Reduced motion → redrawn only while scrolling.
  */
@@ -13,17 +13,18 @@ float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 float fb(vec2 p){return n(p)*.55+n(p*2.1+7.)*.28+n(p*4.3+3.)*.17;}
 void main(){
- vec2 W=R*px;float x=gl_FragCoord.x*px,y=(R.y-gl_FragCoord.y)*px-top,k=clamp(y/len,0.,1.),mx=(x-W.x*.5)/max(W.x,900.);
- vec3 c=mix(vec3(.026,.190,.255),vec3(.014,.105,.158),smoothstep(0.,420.,y));c=mix(c,vec3(.007,.052,.094),smoothstep(300.,1200.,y));c=mix(c,vec3(.005,.036,.070),smoothstep(.3,1.,k));
- c*=1.-.42*smoothstep(.12,.62,abs(mx));
+ float u=clamp(R.x*px/1184.,1.,2.);vec2 W=R*px/u;float x=gl_FragCoord.x*px/u,y=((R.y-gl_FragCoord.y)*px-top)/u,k=clamp(y*u/len,0.,1.),mx=(x-W.x*.5)/max(W.x,900.); // a wider window shows the same picture, larger
+ vec3 c=mix(vec3(.030,.175,.240),vec3(.025,.118,.176),smoothstep(0.,400.,y));c=mix(c,vec3(.019,.074,.122),smoothstep(380.,900.,y));c=mix(c,vec3(.013,.050,.090),smoothstep(.3,1.,k));
+ c*=1.-.40*smoothstep(.12,.62,abs(mx));
  // the surface seen from below
  vec2 s=vec2(x*.010/(1.+y*.012),y*.055/(1.+y*.02));float w=fb(s*vec2(1.,1.6)+vec2(t*.10,t*.05)),w2=fb(s*vec2(2.1,2.6)-vec2(t*.13,-t*.04)+5.);
  c+=vec3(.10,.42,.48)*pow(clamp(1.-abs(w-w2)*3.2,0.,1.),5.)*exp(-y/85.)*.60;
  // shafts of light fan out from a point above the page
- vec2 o=vec2(x-W.x*.5,y+520.);float a=o.x/o.y,r=n(vec2(a*13.+3.,t*.07))*.5+n(vec2(a*31.-t*.05,t*.09+4.))*.5;
- c+=vec3(.05,.27,.32)*smoothstep(.34,.90,r)*exp(-max(y,0.)/560.)*exp(-a*a*3.2)*1.05;
+ vec2 o=vec2(x-W.x*.5,y+620.);float a=o.x/o.y,r=.5+.17*sin(a*17.+t*.11+1.)+.14*sin(a*29.-t*.09)+.10*sin(a*47.+t*.13+2.)+.07*sin(a*83.-t*.17);
+ c+=vec3(.05,.23,.30)*smoothstep(.26,1.05,r)*exp(-max(y,0.)/560.)*exp(-a*a*9.)*1.10;
+ float dy=max(y,0.)/600.;c+=vec3(.068,.190,.220)*exp(-a*a*8.)*exp(-dy*dy);
  // slow haze, so the deep is not a flat colour
- c+=vec3(.004,.030,.042)*(fb(vec2(x*.0022+t*.012,y*.0026-t*.008))-.38)*1.6;
+ c+=vec3(.008,.030,.044)*(fb(vec2(x*.0022+t*.012,y*.0026-t*.008))-.38)*1.6;
  gl_FragColor=vec4(max(c,0.)+(h(gl_FragCoord.xy+fract(t))-.5)/170.,1.);}`;
 
 const rng = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
