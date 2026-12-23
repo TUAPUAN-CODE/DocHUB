@@ -151,7 +151,7 @@ export function SeaBackdrop({ scroller }: { scroller: RefObject<HTMLElement> }) 
       raf = requestAnimationFrame(frame);
       const el = scroller.current; if (!el || !W || now - last < 30) return; // ~30 fps is enough for water
       const raw = Math.min(1, (now - last) / 1000); last = now; if (!still) t += Math.min(.1, raw);
-      if (raw < 1) { slow = slow * .95 + raw * .05; if (slow > .075 && q > .26) { q = Math.max(.25, q * .7); slow = 0; size(); } } // weak machine: fewer pixels
+      if (raw < 1) { slow = slow * .95 + raw * .05; if (slow > .075 && q > .26) { q = Math.max(.25, q * .7); slow = 0; size(); cv.closest<HTMLElement>('.dash-sea')?.setAttribute('data-lite', ''); } } // weak machine: fewer pixels
       const b = cv.getBoundingClientRect(), s = el.getBoundingClientRect(), top = s.top - b.top - el.scrollTop, fishEl = el.querySelector('[data-bone3d]'), surf = el.querySelector('[data-surface]');
       const f = fishEl?.getBoundingClientRect(), wl = surf ? surf.getBoundingClientRect().top - b.top - 7 : top + 60, bot = Math.max(top + el.scrollHeight, H);
       const fy = f ? f.top - b.top + f.height / 2 : wl + 520, fh = f ? f.height : 600, cx = f ? f.left - b.left + f.width / 2 : W / 2;
