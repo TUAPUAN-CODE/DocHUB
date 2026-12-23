@@ -11,7 +11,7 @@ import { computeWidgetData } from '../services/widgetData';
 const router = Router();
 
 const WIDGET_TYPES = ['bar', 'line', 'area', 'pie', 'doughnut', 'scatter', 'kpi', 'table', 'text', 'image', 'shape',
-  'heatmap', 'pareto', 'histogram', 'xchart', 'xbar', 'pct', 'slicer', 'card', 'condition', 'records', 'revision'] as const;
+  'heatmap', 'pareto', 'histogram', 'xchart', 'xbar', 'pct', 'slicer', 'card', 'condition', 'records', 'revision', 'bone3d'] as const;
 
 const dataSourceSchema = z.object({
   sheetId: z.string().regex(/^[0-9a-fA-F-]{36}$/).transform((s) => s.toLowerCase()),
@@ -150,7 +150,7 @@ router.put(
       z.object({
         name: z.string().trim().min(1).max(300),
         canvas: z.object({ width: z.number().min(320).max(10000), height: z.number().min(240).max(20000), gridSize: z.number().min(2).max(200), snap: z.boolean() }),
-        background: z.object({ color: z.string().max(40).nullish(), imageUrl: z.string().max(1000).nullish(), fit: z.enum(['cover', 'contain', 'repeat']).nullish() }),
+        background: z.object({ color: z.string().max(40).nullish(), imageUrl: z.string().max(1000).nullish(), fit: z.enum(['cover', 'contain', 'repeat']).nullish(), theme: z.enum(['sea']).nullish() }),
         widgets: z.array(widgetSchema).max(300),
       }),
       req.body,

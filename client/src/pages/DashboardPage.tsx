@@ -9,6 +9,7 @@ import { dashboardsApi, uploadsApi } from '@/api/endpoints';
 import { DashCtx } from '@/components/dashboard/dashContext';
 import { LayersPanel } from '@/components/dashboard/LayersPanel';
 import { newWidget, WIDGET_GROUPS, WIDGETS, WidgetView } from '@/components/dashboard/widgets';
+import { SeaBackdrop } from '@/components/dashboard/SeaBackdrop';
 import { WidgetConfigPanel } from '@/components/dashboard/WidgetConfigPanel';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Field, Segmented, TextInput, Toggle } from '@/components/ui/Inputs';
@@ -42,6 +43,7 @@ const flowHeight = (w: Widget): number | string | undefined => {
   if (w.type === 'records') return 'calc(100dvh - 8.5rem)'; // the search stays on top, the results scroll under it
   if (w.type === 'text' || w.type === 'revision') return undefined; // as tall as the text / the change list
   if (w.type === 'image') return Math.round((window.innerWidth - 24) * (w.h / Math.max(1, w.w)));
+  if (w.type === 'bone3d') return 620;
   if (w.type === 'slicer') return Math.max(64, Math.min(w.h, 120));
   return Math.max(60, Math.min(w.h, 460));
 };
@@ -85,7 +87,9 @@ export default function DashboardPage() {
   const [panel, setPanel] = useState<'props' | 'layers'>('props');
   const page = useRef<HTMLDivElement>(null);
   const settingsBtn = useRef<HTMLButtonElement>(null);
-  const viewport = useRef<HTMLDivElement>(null);
+  const viewport = useRef<HTMLDivElement | null>(null);
+  // whatever scrolls the widgets: the free canvas, or the stacked list on phones (the sea background follows its scroll)
+  const scroller = useRef<HTMLDivElement | null>(null);
   const canManage = (data?.level ?? 0) >= LV.manage;
 
   // the dashboard we already put the "today" date filters on (not again after a reload of the same dashboard: keep what the user chose)
@@ -116,7 +120,8 @@ export default function DashboardPage() {
   }, [dashId, dirty, reload]);
 
   // viewing a dashboard with the default background: shown like the other pages (title header, the widgets straight on the page — no grey frame, no paper)
-  const defaultBg = !!meta && !meta.background?.imageUrl && (!meta.background?.color || meta.background.color.toUpperCase() === '#F4F6FB');
+  const sea = !!meta && meta.background?.theme === 'sea' && !edit;
+  const defaultBg = sea || !!meta && !meta.background?.imageUrl && (!meta.background?.color || meta.background.color.toUpperCase() === '#F4F6FB');
   const plain = !edit && !full && defaultBg;
   // full screen with the default background: the glass theme's pastel background + drifting orbs instead of white / black
   const glassFull = !edit && full && defaultBg;
@@ -284,10 +289,13 @@ export default function DashboardPage() {
 
   const pad = full ? 0 : plain ? 0 : 48;
   const flow = narrow && !edit && !full;
+  // the waterline of the sea background is drawn just above the first widget that is not a heading
+  const surfaceId = sea ? [...widgets].filter((w) => !w.style?.hidden && w.type !== 'text' && w.type !== 'shape').sort((a, b) => a.y - b.y || a.x - b.x)[0]?.id : undefined;
   return (
     <DashCtx.Provider value={{ slicers, setSlicer, widgets, dashboardId: dashId }}>
     <MaybePortal on={immersive && !fullReal}>
-    <div ref={page} className={cn('dash-page flex flex-col', presenting && 'dash-presenting', immersive && !fullReal && 'fixed inset-0 z-[950]', !plain && !glassFull && 'bg-app', glassFull && 'dash-full', full ? 'h-screen' : 'h-[calc(100dvh-3.5rem)] sm:h-[calc(100dvh-4rem)]')}>
+    <div ref={page} className={cn('dash-page flex flex-col', presenting && 'dash-presenting', immersive && !fullReal && 'fixed inset-0 z-[950]', !plain && !glassFull && 'bg-app', glassFull && !sea && 'dash-full', sea && 'dash-sea', full ? 'h-screen' : 'h-[calc(100dvh-3.5rem)] sm:h-[calc(100dvh-4rem)]')}>
+      {sea && <SeaBackdrop scroller={scroller} />}
       {full && <button onClick={() => void toggleFull()} className="absolute right-3 top-3 z-[60] inline-flex items-center gap-1.5 rounded-full bg-ink/70 px-3 py-1.5 text-xs font-medium text-white opacity-0 backdrop-blur transition-opacity hover:opacity-100 focus:opacity-100"><Shrink className="h-3.5 w-3.5" />ออกจากเต็มจอ (Esc)</button>}
       {caption && (
         <div className="pointer-events-none absolute inset-x-0 bottom-5 z-[70] flex justify-center px-4" role="status" aria-live="polite">
@@ -299,7 +307,7 @@ export default function DashboardPage() {
           </div>
         </div>
       )}
-      <div className={cn('shrink-0 flex-wrap items-center gap-2 px-4 pb-3 sm:px-6', full ? 'hidden' : 'flex')}>
+      <div className={cn('dash-head shrink-0 flex-wrap items-center gap-2 px-4 pb-3 sm:px-6', full ? 'hidden' : 'flex')}>
         <Link to={fromApps ? '/apps' : `/files/${fileId}`} className="grid h-9 w-9 place-items-center rounded-xl hover:bg-ink/5" aria-label={fromApps ? 'กลับไปที่ Application' : 'กลับไปที่ไฟล์'}><ArrowLeft className="h-5 w-5" /></Link>
         {edit ? (
         <div className="min-w-0">
@@ -365,14 +373,14 @@ export default function DashboardPage() {
         )}
 
         {flow ? (
-          <div className="min-w-0 flex-1 space-y-3 overflow-y-auto rounded-theme p-2" style={{ backgroundColor: bg.color ?? '#F4F6FB' }}>
+          <div ref={scroller} className="min-w-0 flex-1 space-y-3 overflow-y-auto rounded-theme p-2" style={{ backgroundColor: sea ? 'transparent' : bg.color ?? '#F4F6FB' }}>
             {[...widgets].filter((w) => !w.style?.hidden && w.type !== 'shape').sort((a, b) => a.y - b.y || a.x - b.x).map((w) => (
-              <div key={w.id} data-wid={w.id} data-flow style={{ height: flowHeight(w) }}><WidgetView w={w} refreshKey={refreshKey} phone /></div>
+              <div key={w.id} data-wid={w.id} data-surface={w.id === surfaceId || undefined} data-flow style={{ height: flowHeight(w) }}><WidgetView w={w} refreshKey={refreshKey} phone /></div>
             ))}
             {!widgets.length && <p className="py-16 text-center text-sm text-muted">ยังไม่มีวิดเจ็ต</p>}
           </div>
         ) : (
-        <div ref={viewport} className={cn('relative min-w-0 flex-1 overflow-auto', full ? (glassFull ? '' : 'bg-black') : plain ? '' : 'rounded-theme border border-line bg-ink/[.035]')} style={full ? { scrollbarGutter: 'stable' } : undefined} onMouseDown={(e) => { if (e.target === e.currentTarget) setSelected(null); }}>
+        <div ref={(el) => { viewport.current = el; scroller.current = el; }} className={cn('relative min-w-0 flex-1 overflow-auto', full ? (glassFull ? '' : 'bg-black') : plain ? '' : 'rounded-theme border border-line bg-ink/[.035]')} style={full ? { scrollbarGutter: 'stable' } : undefined} onMouseDown={(e) => { if (e.target === e.currentTarget) setSelected(null); }}>
           <div className={cn(full ? 'mx-auto' : plain ? 'pb-6' : 'p-6')} style={{ width: meta.canvas.width * zoom + pad, height: meta.canvas.height * zoom + pad }}>
             <div style={{ width: meta.canvas.width * zoom, height: meta.canvas.height * zoom }} className="relative">
               <div onDragOver={(e) => { if (e.dataTransfer.types.includes(WMIME)) e.preventDefault(); }} onDrop={onDrop}
@@ -380,7 +388,7 @@ export default function DashboardPage() {
                 className={cn('absolute left-0 top-0 origin-top-left overflow-hidden', full || plain ? '' : 'rounded-[6px] shadow-[0_8px_30px_-12px_rgb(16_24_40/.35)]')}
                 style={{
                   width: meta.canvas.width, height: meta.canvas.height, transform: `scale(${zoom})`,
-                  backgroundColor: plain || glassFull ? 'transparent' : bg.color ?? '#F4F6FB',
+                  backgroundColor: plain || glassFull ? 'transparent' : bg.theme === 'sea' ? '#A9DCEC' : bg.color ?? '#F4F6FB',
                   backgroundImage: [edit && meta.canvas.snap ? `radial-gradient(circle, rgb(var(--c-muted) / .28) 1px, transparent 1px)` : '', bg.imageUrl ? `url("${bg.imageUrl}")` : ''].filter(Boolean).join(', ') || undefined,
                   backgroundSize: [edit && meta.canvas.snap ? `${g * 2}px ${g * 2}px` : '', bg.imageUrl ? (bg.fit === 'repeat' ? 'auto' : bg.fit ?? 'cover') : ''].filter(Boolean).join(', ') || undefined,
                   backgroundRepeat: bg.fit === 'repeat' ? 'repeat' : edit && meta.canvas.snap ? 'repeat, no-repeat' : 'no-repeat',
@@ -402,7 +410,7 @@ export default function DashboardPage() {
                       <div className={cn('h-full w-full', w.locked ? 'cursor-default' : 'cursor-move')}><WidgetView w={w} refreshKey={refreshKey} editing /></div>
                     </Rnd>
                   ) : (
-                    <motion.div key={w.id} data-wid={w.id} className="absolute" style={{ left: w.x, top: w.y, width: w.w, height: w.h, zIndex: w.z }}
+                    <motion.div key={w.id} data-wid={w.id} data-surface={w.id === surfaceId || undefined} className="absolute" style={{ left: w.x, top: w.y, width: w.w, height: w.h, zIndex: w.z }}
                       initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(0.4, w.z * 0.03) }}>
                       <WidgetView w={w} refreshKey={refreshKey} />
                     </motion.div>
@@ -450,6 +458,7 @@ export default function DashboardPage() {
             </div>
           </Field>
           <Field label="สีพื้นหลัง"><ColorInput value={bg.color} onChange={(c) => { setMeta({ ...meta, background: { ...bg, color: c ?? '#F4F6FB' } }); setDirty(true); }} swatches={['#FFFFFF', '#F4F6FB', '#0E1320', '#1552F0', '#F8FAF5', '#FFF7ED']} /></Field>
+          <Toggle checked={bg.theme === 'sea'} onChange={(v) => { setMeta({ ...meta, background: { ...bg, theme: v ? 'sea' : null } }); setDirty(true); }} label="พื้นหลังทะเล (เลื่อนลง = ดำลึกลงไป)" />
           <Field label="ภาพพื้นหลัง">
             <div className="flex items-center gap-2">
               <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-xl border border-line px-3 text-sm hover:border-primary/40">

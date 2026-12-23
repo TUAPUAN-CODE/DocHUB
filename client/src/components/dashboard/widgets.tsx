@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, Maximize2 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
+import { BoneFishBody } from './bone3d/BoneFishBody';
 import {
-  AreaChart as AreaIcon, BarChart3, BellRing, Circle, Donut, Filter, Gauge, Grid3x3, History, ImageIcon, LayoutList, LineChart as LineIcon, PieChart as PieIcon, ScanSearch,
+  AreaChart as AreaIcon, BarChart3, BellRing, Circle, Fish, Donut, Filter, Gauge, Grid3x3, History, ImageIcon, LayoutList, LineChart as LineIcon, PieChart as PieIcon, ScanSearch,
   ScatterChart as ScatterIcon, Sigma, StretchHorizontal, Table2, TrendingUp, Type, Activity, BarChartHorizontal,
 } from 'lucide-react';
 import { ensureFont } from '@/lib/fonts';
@@ -23,7 +24,7 @@ export const WIDGET_GROUPS: { label: string; types: WidgetType[] }[] = [
   { label: 'ตัวกรอง', types: ['slicer'] },
   { label: 'กราฟ', types: ['bar', 'line', 'area', 'pie', 'doughnut', 'scatter', 'pct', 'pareto', 'histogram', 'heatmap', 'xchart', 'xbar'] },
   { label: 'ตัวเลข', types: ['kpi', 'card', 'condition', 'table'] },
-  { label: 'รายละเอียด', types: ['records', 'revision'] },
+  { label: 'รายละเอียด', types: ['records', 'revision', 'bone3d'] },
   { label: 'ตกแต่ง', types: ['text', 'image', 'shape'] },
 ];
 
@@ -49,6 +50,7 @@ export const WIDGETS: { type: WidgetType; label: string; icon: JSX.Element; w: n
   { type: 'revision', label: 'Rev ล่าสุด', icon: <History />, w: 520, h: 480, hint: 'Rev ล่าสุดของชีต และต่างจาก Rev ก่อนหน้าอย่างไร' },
   { type: 'text', label: 'ข้อความ', icon: <Type />, w: 420, h: 80 },
   { type: 'image', label: 'รูปภาพ', icon: <ImageIcon />, w: 360, h: 240 },
+  { type: 'bone3d', label: 'ก้างปลา 3D', icon: <Fish />, w: 1232, h: 604, hint: 'โครงกระดูกปลา 3 มิติ — เลือกคอลัมน์ No.1–No.10 เป็นค่า และ กะ เป็นหมวด' },
   { type: 'shape', label: 'รูปทรง', icon: <Circle />, w: 220, h: 160 },
 ];
 
@@ -64,6 +66,7 @@ export function newWidget(type: WidgetType, x: number, y: number, z: number, she
   if (type === 'text') Object.assign(base, { title: '', config: { text: 'พิมพ์ข้อความ', fontSize: 24, fontWeight: 600, align: 'left', color: '' }, style: { showTitle: false, bg: 'transparent', borderWidth: 0, shadow: 'none', padding: 4 } });
   if (type === 'image') Object.assign(base, { title: '', config: { url: '', fit: 'cover' }, style: { showTitle: false, padding: 0 } });
   if (type === 'shape') Object.assign(base, { title: '', config: { shape: 'rect', fill: '#1552F0', stroke: 'transparent', strokeWidth: 0 }, style: { showTitle: false, bg: 'transparent', borderWidth: 0, shadow: 'none', padding: 0, radius: 16 } });
+  if (type === 'bone3d') Object.assign(base, { title: '', style: { showTitle: false, bg: 'transparent', borderWidth: 0, shadow: 'none', padding: 0 } });
   if (type === 'kpi') base.config = { decimals: 0, color: '', prefix: '', suffix: '' };
   if (CHART_TYPES.includes(type)) base.config = { legend: true, grid: true, labels: false, colors: PALETTE.slice(0, 6) };
   if (type === 'scatter' && base.dataSource) base.dataSource.series = [{ columnId: null, aggregation: 'none' }];
@@ -100,9 +103,9 @@ function KpiBody({ w, data, onOpen }: { w: Widget; data: WidgetData; onOpen?: ()
       <p className="overflow-visible whitespace-nowrap font-semibold leading-none tracking-tight tabular-nums" style={{ color: c.color || primary, fontSize: `${Math.floor(size)}px` }}>
         {text}
       </p>
-      <p className="mt-2 truncate text-xs opacity-70">
+      {(target !== null || !c.hideRows) && <p className="mt-2 truncate text-xs opacity-70">
         {target !== null ? <span style={{ color: hit ? 'rgb(var(--c-success))' : 'rgb(var(--c-danger))' }}>{hit ? '▲ ถึงเป้า' : '▼ ต่ำกว่าเป้า'} {fmtNumber(target, c.decimals ?? 0)}</span> : `จาก ${data.totalRows.toLocaleString()} แถว`}
-      </p>
+      </p>}
     </>
   );
   // with config.drill, tapping the card lists the rows behind the number (DrillDialog)
@@ -247,7 +250,7 @@ export function WidgetView({ w: given, refreshKey, editing, phone }: { w: Widget
   const w = useMemo(() => (phone ? phoneSized(given) : given), [given, phone]);
   const isData = DATA_TYPES_W.includes(w.type);
   const ctx = useDash();
-  const { data, error, loading } = useWidgetData(w.type, isData ? withSlicers(ctx, w.id, w.dataSource) : null, refreshKey);
+  const { data, error, loading } = useWidgetData(w.type, isData && w.type !== 'bone3d' ? withSlicers(ctx, w.id, w.dataSource) : null, refreshKey);
   const s = w.style ?? {};
   const cfg = w.config ?? {};
   useEffect(() => { if (w.type === 'text' && cfg.fontFamily) ensureFont(cfg.fontFamily); }, [w.type, cfg.fontFamily]);
@@ -266,7 +269,8 @@ export function WidgetView({ w: given, refreshKey, editing, phone }: { w: Widget
   };
 
   let body: React.ReactNode = null;
-  if (isData) {
+  if (w.type === 'bone3d') body = <BoneFishBody w={w} refreshKey={refreshKey} editing={editing} />;
+  else if (isData) {
     if (!dsValid(w.type, w.dataSource)) body = <p className="grid h-full place-items-center text-center text-xs opacity-60">{editing ? 'เลือกข้อมูลที่แผง “ข้อมูล” ด้านขวา' : 'ยังไม่ได้ตั้งค่าข้อมูล'}</p>;
     else if (error) body = <p className="grid h-full place-items-center px-2 text-center text-xs text-danger">{error}</p>;
     else if (!data) body = <div className="skeleton h-full w-full" />;

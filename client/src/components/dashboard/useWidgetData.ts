@@ -5,7 +5,7 @@ import type { DataSource, WidgetData, WidgetType } from '@/types';
 
 /** Chart-like widgets that need a category (X) column */
 export const CHART_TYPES: WidgetType[] = ['bar', 'line', 'area', 'pie', 'doughnut', 'scatter', 'heatmap', 'pareto', 'histogram', 'xchart', 'xbar', 'pct'];
-export const DATA_TYPES_W: WidgetType[] = [...CHART_TYPES, 'kpi', 'table'];
+export const DATA_TYPES_W: WidgetType[] = [...CHART_TYPES, 'kpi', 'table', 'bone3d'];
 export const needsX = (t: WidgetType) => t !== 'kpi';
 
 const cache = new Map<string, { at: number; data: WidgetData }>();
