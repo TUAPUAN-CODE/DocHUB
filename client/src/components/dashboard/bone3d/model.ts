@@ -5,7 +5,6 @@
  * 1-10 = No.1-No.10 of the form, 0 = bones that are not counted (skull, fins, tail fin …).
  */
 import * as THREE from 'three';
-import { seaCam } from './seaCam';
 
 /* ---- skeleton: every bone is built from points measured on the original picture (1080 x 240 px, head at the left) ---- */
 // px -> world. The picture is squeezed vertically, so y is stretched back to a tuna's proportions.
@@ -17,9 +16,9 @@ const noise=(x,y,z)=>Math.sin(x*7.1+y*3.3)*Math.sin(y*8.7+z*4.1)*Math.sin(z*6.3+
 const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],cro=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],nor=a=>{const l=Math.hypot(...a)||1;return a.map(v=>v/l)};
 const curve=(P,n)=>{if(P.length<3){const o=[];for(let i=0;i<=n;i++)o.push(P[0].map((v,k)=>v+(P[1][k]-v)*i/n));return o}const c=new THREE.CatmullRomCurve3(P.map(p=>new THREE.Vector3(...p)));return c.getPoints(n).map(v=>[v.x,v.y,v.z])};
 // tapered bone along points; r(s) = radius, wide / thick = section (thick is towards z), knob = swollen ends
-const bone=(n,P,r0,r1,{seg=9,rad=7,wide=1,thick=1,knob=0,dark=.12}={})=>{const b=buf(n),C=curve(P,seg),o=b.p.length/3,m=C.length;
+const bone=(n,P,r0,r1,{seg=9,rad=7,wide=1,thick=1,knob=0,dark=.12}={})=>{seg=Math.round(seg*1.5);rad=Math.round(rad*1.6);const b=buf(n),C=curve(P,seg),o=b.p.length/3,m=C.length,ph=rnd()*6;
  C.forEach((c,i)=>{const s=i/(m-1),t=nor(sub(C[Math.min(m-1,i+1)],C[Math.max(0,i-1)]));let a=cro(t,Math.abs(t[2])>.9?[0,1,0]:[0,0,1]);a=nor(a);const d=nor(cro(t,a));
-  let r=r0+(r1-r0)*s;r*=1+knob*(Math.exp(-s*s*90)+Math.exp(-(1-s)*(1-s)*90));if(i===0||i===m-1)r*=.35;
+  let r=r0+(r1-r0)*s;r*=1+knob*(Math.exp(-s*s*90)+Math.exp(-(1-s)*(1-s)*90));r*=1+.05*Math.sin(s*9+ph)+.03*Math.sin(s*23+ph*2);if(i===0||i===m-1)r*=.35;
   const sh=1-dark*Math.exp(-s*7)-.05*rnd();
   for(let k=0;k<rad;k++){const f=k/rad*Math.PI*2,u=Math.cos(f)*r*wide,v=Math.sin(f)*r*thick;b.p.push(c[0]+a[0]*u+d[0]*v,c[1]+a[1]*u+d[1]*v,c[2]+a[2]*u+d[2]*v);b.c.push(sh,sh,sh)}});
  for(let i=0;i<m-1;i++)for(let k=0;k<rad;k++){const a=o+i*rad+k,c=o+i*rad+(k+1)%rad;b.i.push(a,c,a+rad,c,c+rad,a+rad)}
@@ -38,7 +37,7 @@ const spineY=x=>tab([[320,105],[500,109],[700,114],[850,119],[945,124]],x),spine
 const build=()=>{
  /* back bone: 38 hourglass vertebrae (No.10; the last 3, at the root of the tail, are No.7) */
  const nV=38,x0=332,x1=940,dx=(x1-x0)/nV,vx=i=>x0+dx*(i+.5);
- for(let i=0;i<nV;i++){const b=buf(i>=nV-3?7:10),o=b.p.length/3,x=vx(i),R=spineR(x),K=9,rad=16,l=dx*.95;for(let a=0;a<=K;a++){const s=a/K,px=x-l/2+l*s,e=Math.abs(s-.5)*2,r=R*(.62+.38*Math.pow(e,2.2))*(a===0||a===K?.8:1),c=w3(px,spineY(px));for(let k=0;k<rad;k++){const f=k/rad*Math.PI*2,rr=r*(1+.045*Math.sin(f*8+i));b.p.push(c[0],c[1]+Math.cos(f)*rr*1.08,Math.sin(f)*rr);const sh=.72+.28*e;b.c.push(sh,sh,sh)}}
+ for(let i=0;i<nV;i++){const b=buf(i>=nV-3?7:10),o=b.p.length/3,x=vx(i),R=spineR(x),K=12,rad=26,l=dx*.95;for(let a=0;a<=K;a++){const s=a/K,px=x-l/2+l*s,e=Math.abs(s-.5)*2,r=R*(.62+.38*Math.pow(e,2.2))*(a===0||a===K?.8:1),c=w3(px,spineY(px));for(let k=0;k<rad;k++){const f=k/rad*Math.PI*2,rr=r*(1+.045*Math.sin(f*8+i));b.p.push(c[0],c[1]+Math.cos(f)*rr*1.08,Math.sin(f)*rr);const sh=.72+.28*e;b.c.push(sh,sh,sh)}}
   for(let a=0;a<K;a++)for(let k=0;k<rad;k++){const p=o+a*rad+k,q=o+a*rad+(k+1)%rad;b.i.push(p,q,p+rad,q,q+rad,p+rad)}
   for(let k=1;k<rad-1;k++)b.i.push(o,o+k,o+k+1,o+K*rad,o+K*rad+k+1,o+K*rad+k)}
  /* No.1 pin bones: a nail with a head, on both sides of the spine, swept back */
@@ -77,13 +76,12 @@ const build=()=>{
  /* breast fins with their base (not counted): set low so the ribs behind stay visible */
  for(const z of[1,-1]){fan(0,[348,158,z*32],[352,176,z*26],[[474,200,z*60],[444,202,z*56],[412,202,z*48],[384,198,z*40]],13,.034,.009,{wide:1.35,thick:.55,lead:1,out:z*7});
   for(let i=0;i<4;i++)bone(0,[w3(322,152+i*7,z*31),w3(349,157+i*6,z*(33-i*2))],.045,.04,{seg:6,rad:7,knob:.3});
-  /* shoulder girdle and belly fins (not counted) */
-  bone(0,[w3(300,80,z*14),w3(316,102,z*30),w3(319,132,z*35),w3(304,164,z*27),w3(262,186,z*6)],.06,.045,{seg:30,rad:10,wide:2.1,thick:.6});
-  bone(0,[w3(268,185,z*7),w3(310,190,z*11),w3(345,196,z*12)],.045,.035,{seg:12,wide:1.4});fan(0,[340,194,z*10],[348,198,z*15],[[405,224,z*24],[392,212,z*28],[376,204,z*28]],7,.026,.008,{wide:1.3,thick:.5})}
+  /* shoulder girdle (not counted); the belly fins are left out on purpose */
+  bone(0,[w3(300,80,z*14),w3(316,102,z*30),w3(319,132,z*35),w3(304,164,z*27),w3(262,186,z*6)],.06,.045,{seg:30,rad:10,wide:2.1,thick:.6});}
  /* head: plates laid on a head-shaped body */
  const top=x=>tab([[66,84],[110,76],[170,70],[230,67],[290,74],[335,88]],x),bot=x=>tab([[66,92],[120,118],[180,150],[240,176],[300,168],[335,140]],x),wid=x=>tab([[66,3],[110,16],[170,33],[240,43],[300,38],[335,24]],x);
  const skin=(x,a,d=0)=>{const t=top(x),b=bot(x),c=(t+b)/2+(t-b)*.06,h=(b-t)/2,s=Math.sin(a),k=Math.cos(a);return w3(x,c-k*(h+d*.7),Math.sign(s)*Math.pow(Math.abs(s),.85)*(wid(x)+d))};
- const ridge=(u,v)=>.9+.1*Math.sin(v*46+u*9);
+ const ridge=(u,v)=>.95+.05*Math.sin(v*30+u*9);
  plate(0,(u,v)=>{const x=66+u*262,a=(v-.5)*2*tab([[66,1.25],[120,.92],[180,.8],[250,1.02],[328,.9]],x);const p=skin(x,a,1.5);p[1]+=.05*Math.exp(-Math.pow((v-.5)*13,2))*u+.012*noise(p[0]*2,p[1]*3,p[2]*3);return p},60,34,.05,ridge);
  for(const z of[1,-1]){
   /* side of the head at picture point (x,y): how far out the bone lies */
@@ -110,7 +108,7 @@ const build=()=>{
  plate(0,(u,v)=>{const x=170+u*165,a=v*Math.PI*2,r=tab([[170,9],[230,19],[290,17],[335,11]],x);return w3(x,tab([[170,92],[335,104]],x)-Math.cos(a)*r*.9,Math.sin(a)*r)},22,20,.03,()=>.7);
 };
 let built = false;
-const geometry = () => { if (!built) { build(); built = true; } return geo; };
+export const geometry = () => { if (!built) { build(); built = true; } return geo; };
 
 /* ---- the scene ---- */
 const AMP=[.04,.62];// how far the head and the tail swing sideways
@@ -120,44 +118,61 @@ vec3 bend(vec3 p,out float a){a=atan((sw(p.x+.05)-sw(p.x-.05))/.1);return vec3(p
 
 /** where the leader line of each part touches the model (picture px, depth) */
 const ANCHOR = { 8: [100, 140, 22], 9: [425, 36, 0], 4: [640, 20, 0], 6: [765, 83, 0], 7: [938, 124, 3], 5: [232, 146, 49], 3: [424, 146, 37], 2: [548, 139, 22], 1: [560, 104, 40], 10: [850, 119, 8] };
-export const VIEWS = { side: [0, .05, 1], top: [0, 1, .02], front: [-1, .12, .12], tilt: [-.52, .36, 1] };
-const HOME = [-.3, .2, 1];
+export const VIEWS = { side: [0, .05, 1], top: [0, 1, .02], front: [-1, .12, .12], tilt: [.62, .20, 1] };
+const HOME = [.62, .20, 1];
+
+/* the look: bones lit from inside, like an X-ray in dark water. The body colour is dark, edges facing away from the eye glow (fresnel), corners stay
+   dark (baked shade) and fine fibres run along the bone. No scene lights are needed. */
+const BONE_VERT = `attribute float ao;attribute vec3 color;varying float vAO;varying vec3 vO;varying vec3 vN;varying vec3 vP;varying vec3 vC;
+void main(){float a;vec3 q=bend(position,a);vW=q;vO=position;vAO=ao;vC=color;vN=normalMatrix*vec3(cos(a)*normal.x-sin(a)*normal.z,normal.y,sin(a)*normal.x+cos(a)*normal.z);vec4 m=modelViewMatrix*vec4(q,1.);vP=m.xyz;gl_Position=projectionMatrix*m;}`;
+const BONE_FRAG = `uniform vec3 uC;uniform float uD,uK,uG;varying vec3 vO;varying float vAO;varying vec3 vN;varying vec3 vP;varying vec3 vC;
+float bh(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float bn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(bh(i),bh(i+vec3(1,0,0)),f.x),mix(bh(i+vec3(0,1,0)),bh(i+vec3(1,1,0)),f.x),f.y),mix(mix(bh(i+vec3(0,0,1)),bh(i+vec3(1,0,1)),f.x),mix(bh(i+vec3(0,1,1)),bh(i+vec3(1,1,1)),f.x),f.y),f.z);}
+void main(){
+ vec3 N=normalize(vN),V=normalize(-vP);if(dot(N,V)<0.)N=-N;
+ vec3 L=normalize((viewMatrix*vec4(-.25,1.,.45,0.)).xyz);float d=.5+.5*dot(N,L),nv=max(dot(N,V),0.),fr=pow(1.-nv,2.1),sp=pow(max(dot(N,normalize(L+V)),0.),38.);
+ float near_=smoothstep(.05,.012,length(fwidth(vO))),fib=mix(.5,bn(vO*vec3(7.,24.,24.))*.6+bn(vO*vec3(22.,55.,55.))*.4,near_),big=bn(vO*1.7+3.);
+ float ao=vAO*vAO;vec3 c=uC*vC;
+ vec3 o=c*(.13+.52*d*d)*mix(.22,1.,ao)*(.74+.52*fib)*(.80+.40*big)+c*fr*1.05*mix(.35,1.,ao)+mix(c,vec3(.85,1.,1.),.6)*sp*.42*vAO;
+ o*=clamp(1.-(length(vP)-uD)*.045,.50,1.25);
+ gl_FragColor=vec4(o*uK+c*uG*(.35+fr),1.);}`;
+/* glow: the picture at a quarter of the size, blurred twice and added on top */
+const QUAD = 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}';
+const BLUR = 'varying vec2 u;uniform sampler2D m;uniform vec2 d;void main(){vec4 c=texture2D(m,u)*.227;c+=(texture2D(m,u+d*1.385)+texture2D(m,u-d*1.385))*.316;c+=(texture2D(m,u+d*3.231)+texture2D(m,u-d*3.231))*.0703;gl_FragColor=c;}';
+const GLOW = 'varying vec2 u;uniform sampler2D m;uniform float k;void main(){gl_FragColor=vec4(texture2D(m,u).rgb*k,0.);}';
+/** how deep in a corner every point of the skeleton lies (0-255, baked beforehand; public/bone3d/ao.bin, one byte per vertex in the order of the regions) */
+const loadAO = () => fetch('/bone3d/ao.bin').then((r) => { if (!r.ok) throw new Error(`ao ${r.status}`); return r.arrayBuffer(); }).then((b) => new Uint8Array(b));
 
 export function createBoneScene(canvas, colors) {
   const ren = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
-  const cam = new THREE.PerspectiveCamera(26, 1, .1, 100), scene = new THREE.Scene(), pickScene = new THREE.Scene(), U = { t: { value: 1.2 } }, mats = {}, trash = [];
-  scene.add(new THREE.HemisphereLight(0xc9f4ff, 0x0f4a70, .7));
-  const key = new THREE.DirectionalLight(0xfff6e0, .98); key.position.set(-3, 8, 6); scene.add(key);
-  const rim = new THREE.DirectionalLight(0x9be8ff, .75); rim.position.set(-4, 4, -7); scene.add(rim);
+  const cam = new THREE.PerspectiveCamera(34, 1, .1, 100), scene = new THREE.Scene(), pickScene = new THREE.Scene(), U = { t: { value: 1.2 }, d: { value: 20 } }, mats = {}, trash = [], aos = [];
   const G = geometry();
   for (const n in G) {
     const g = new THREE.BufferGeometry(), q = G[n];
     g.setAttribute('position', new THREE.Float32BufferAttribute(q.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(q.c, 3)); g.setIndex(q.i); g.computeVertexNormals();
-    const m = new THREE.MeshStandardMaterial({ color: colors[n] ?? '#eadcbd', vertexColors: true, roughness: .52, metalness: .02, side: THREE.DoubleSide });
-    if (colors[n]) m.color.lerp(new THREE.Color('#fff'), .06);
-    m.userData = { c: m.color.clone() };
-    // swimming = the body is bent in the vertex shader; the light net of the surface slides over the bones
-    m.onBeforeCompile = (s) => {
-      s.uniforms.uT = U.t;
-      s.vertexShader = GL + s.vertexShader.replace('#include <beginnormal_vertex>', 'float bA;vec3 bP=bend(position,bA);vec3 objectNormal=vec3(cos(bA)*normal.x-sin(bA)*normal.z,normal.y,sin(bA)*normal.x+cos(bA)*normal.z);').replace('#include <begin_vertex>', 'vec3 transformed=bP;vW=bP;');
-      s.fragmentShader = 'uniform float uT;varying vec3 vW;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-        float gr=sin(vW.x*61.+sin(vW.y*37.)*2.)*sin(vW.y*53.+vW.z*41.);diffuseColor.rgb*=.965+.05*gr;`).replace('#include <dithering_fragment>', `#include <dithering_fragment>
-        vec2 c=vW.xz*2.3+vec2(uT*.35,uT*.2);float a=sin(c.x+sin(c.y*1.3+uT*.7))+sin(c.y*1.2+sin(c.x*1.1-uT*.5));float ca=pow(1.-abs(a)*.5,5.);
-        gl_FragColor.rgb+=ca*.13*gl_FragColor.a*smoothstep(-.6,1.2,vW.y)*vec3(.75,1.,.95);`);
-    };
+    const ao = new THREE.BufferAttribute(new Uint8Array(q.p.length / 3).fill(255), 1, true); g.setAttribute('ao', ao); aos.push(ao);
+    const col = new THREE.Color(colors[n] ?? '#7fe9e0');
+    const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, extensions: { derivatives: true }, uniforms: { uT: U.t, uD: U.d, uC: { value: col }, uK: { value: 1 }, uG: { value: 0 } }, vertexShader: GL + BONE_VERT, fragmentShader: BONE_FRAG });
     const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; scene.add(mesh); mats[n] = m;
     const idm = new THREE.ShaderMaterial({ uniforms: { uT: U.t, id: { value: (+n + 1) / 255 } }, side: THREE.DoubleSide, vertexShader: GL + 'void main(){float a;vec3 q=bend(position,a);vW=q;gl_Position=projectionMatrix*modelViewMatrix*vec4(q,1.);}', fragmentShader: 'uniform float id;void main(){gl_FragColor=vec4(id,0.,0.,1.);}' });
     const pm = new THREE.Mesh(g, idm); pm.frustumCulled = false; pickScene.add(pm); trash.push(g, m, idm);
   }
+  // corners of the skeleton get their shade once the file is here (a file that does not fit this skeleton is ignored)
+  void loadAO().then((b) => { if (b.length !== aos.reduce((t, a) => t + a.count, 0)) throw new Error('ao.bin does not fit the model'); let o = 0; for (const a of aos) { a.array.set(b.subarray(o, o + a.count)); a.needsUpdate = true; o += a.count; } }).catch((e) => console.warn('3D fish without baked shade:', e));
+  ren.autoClear = false;
+  const ga = new THREE.WebGLRenderTarget(4, 4), gb = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }), flat = new THREE.Scene(), fcam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const blur = new THREE.ShaderMaterial({ vertexShader: QUAD, fragmentShader: BLUR, depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { m: { value: null }, d: { value: new THREE.Vector2() } } });
+  const glow = new THREE.ShaderMaterial({ vertexShader: QUAD, fragmentShader: GLOW, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { m: { value: null }, k: { value: 1 } } });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blur); quad.frustumCulled = false; flat.add(quad);
   let W = 1, H = 1, pr = 1, dist = 20, zoom = 1, fly = null, spin = false;
-  const v = new THREE.Vector3(), dir = new THREE.Vector3(...HOME).normalize(), deep = new THREE.Color('#0d4a6c'), tmp = new THREE.Color();
+  const v = new THREE.Vector3(), dir = new THREE.Vector3(...HOME).normalize();
   // direction of the camera: az around the fish, el above it; vaz / vel = the turn left over after letting go
   let az = Math.atan2(dir.x, dir.z), el = Math.asin(dir.y), vaz = 0, vel = 0;
-  const place = () => { el = Math.max(-.2, Math.min(1.55, el)); cam.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(dist / zoom); cam.up.set(0, 1, 0); cam.lookAt(0, 0, 0); };
+  const place = () => { el = Math.max(-.2, Math.min(1.55, el)); cam.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(dist / zoom); cam.up.set(0, 1, 0); const near = Math.sin(az) * Math.cos(el); v.set(near * 1.5, 0, 0); cam.position.add(v); cam.lookAt(v); /* the end that comes nearer looks longer: aim a little towards it, so the fish stays in the middle */ };
   const RT = 15, rt = new THREE.WebGLRenderTarget(RT, RT), px = new Uint8Array(RT * RT * 4);
   return {
     setSize(w, h, ratio) {
-      W = Math.max(1, w); H = Math.max(1, h); pr = ratio; ren.setPixelRatio(pr); ren.setSize(W, H, false); cam.aspect = W / H;
+      W = Math.max(1, w); H = Math.max(1, h); pr = ratio; ren.setPixelRatio(pr); ren.setSize(W, H, false); { const k = Math.min(1, 420 / H); ga.setSize(Math.max(4, Math.round(W * k)), Math.max(4, Math.round(H * k))); gb.setSize(ga.width, ga.height); } cam.aspect = W / H;
       const f = Math.tan(cam.fov * Math.PI / 360); dist = Math.max(11.4 / (2 * f * cam.aspect), 4.5 / (2 * f)); cam.updateProjectionMatrix();
     },
     /** drag by px (screen) */
@@ -177,11 +192,15 @@ export function createBoneScene(canvas, colors) {
       U.t.value = t;
       if (fly) { const k = Math.min(1, (fly.k += dt * 1.6)), e = k * k * (3 - 2 * k); az = fly.a[0] + (fly.b[0] - fly.a[0]) * e; el = fly.a[1] + (fly.b[1] - fly.a[1]) * e; if (k >= 1) fly = null; }
       else { az += vaz * .9 + (spin ? dt * .2 : 0); el += vel * .9; vaz *= .88; vel *= .88; }
-      place();
-      for (const n in mats) { const m = mats[n], on = !hot || hot == n; tmp.copy(m.userData.c); if (!on) tmp.lerp(deep, .72); m.color.lerp(tmp, .2); tmp.copy(m.userData.c).multiplyScalar(hot == n ? .32 : 0); m.emissive.lerp(tmp, .2); }
-      ren.render(scene, cam);
-      cam.updateMatrixWorld(); const e = cam.matrixWorld.elements; seaCam.x = [e[0], e[1], e[2]]; seaCam.y = [e[4], e[5], e[6]]; seaCam.z = [e[8], e[9], e[10]]; seaCam.unit = H / 2 / (Math.tan(cam.fov * Math.PI / 360) * cam.position.length());
+      place(); U.d.value = dist / zoom;
+      for (const n in mats) { const u = mats[n].uniforms; u.uK.value += ((!hot || hot == n ? 1 : .22) - u.uK.value) * .2; u.uG.value += ((hot == n ? .55 : 0) - u.uG.value) * .2; }
+      ren.setRenderTarget(null); ren.setClearColor(0, 0); ren.clear(); ren.render(scene, cam);
+      ren.setRenderTarget(ga); ren.clear(); ren.render(scene, cam);
+      for (const [step, k] of [[1, .38], [2.6, .55]]) {
+        for (const [from, to, x, y] of [[ga, gb, step, 0], [gb, ga, 0, step]]) { blur.uniforms.m.value = from.texture; blur.uniforms.d.value.set(x / ga.width, y / ga.height); quad.material = blur; ren.setRenderTarget(to); ren.render(flat, fcam); }
+        glow.uniforms.m.value = ga.texture; glow.uniforms.k.value = k; quad.material = glow; ren.setRenderTarget(null); ren.render(flat, fcam);
+      }
     },
-    dispose() { trash.forEach((x) => x.dispose()); rt.dispose(); ren.dispose(); seaCam.unit = 0; },
+    dispose() { trash.forEach((x) => x.dispose()); rt.dispose(); ga.dispose(); gb.dispose(); quad.geometry.dispose(); blur.dispose(); glow.dispose(); ren.dispose(); },
   };
 }

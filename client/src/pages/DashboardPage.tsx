@@ -286,13 +286,14 @@ export default function DashboardPage() {
   const sel = widgets.find((w) => w.id === selected) ?? null;
   const bg = meta.background ?? {};
   const g = meta.canvas.gridSize;
+  // a widget placed below the canvas (added later, or the canvas was made shorter) must still be reachable: the page grows down to the last one
+  const canvasH = Math.max(meta.canvas.height, ...widgets.map((w) => w.y + w.h + 24));
 
   const pad = full ? 0 : plain ? 0 : 48;
   const flow = narrow && !edit && !full;
   // the waterline of the sea background is drawn just above the first widget that is not a heading
-  const surfaceId = sea ? [...widgets].filter((w) => !w.style?.hidden && w.type !== 'text' && w.type !== 'shape').sort((a, b) => a.y - b.y || a.x - b.x)[0]?.id : undefined;
   return (
-    <DashCtx.Provider value={{ slicers, setSlicer, widgets, dashboardId: dashId }}>
+    <DashCtx.Provider value={{ slicers, setSlicer, widgets, dashboardId: dashId, dark: sea }}>
     <MaybePortal on={immersive && !fullReal}>
     <div ref={page} className={cn('dash-page flex flex-col', presenting && 'dash-presenting', immersive && !fullReal && 'fixed inset-0 z-[950]', !plain && !glassFull && 'bg-app', glassFull && !sea && 'dash-full', sea && 'dash-sea', full ? 'h-screen' : 'h-[calc(100dvh-3.5rem)] sm:h-[calc(100dvh-4rem)]')}>
       {sea && <SeaBackdrop scroller={scroller} />}
@@ -375,19 +376,19 @@ export default function DashboardPage() {
         {flow ? (
           <div ref={scroller} className="min-w-0 flex-1 space-y-3 overflow-y-auto rounded-theme p-2" style={{ backgroundColor: sea ? 'transparent' : bg.color ?? '#F4F6FB' }}>
             {[...widgets].filter((w) => !w.style?.hidden && w.type !== 'shape').sort((a, b) => a.y - b.y || a.x - b.x).map((w) => (
-              <div key={w.id} data-wid={w.id} data-surface={w.id === surfaceId || undefined} data-flow style={{ height: flowHeight(w) }}><WidgetView w={w} refreshKey={refreshKey} phone /></div>
+              <div key={w.id} data-wid={w.id} data-flow style={{ height: flowHeight(w) }}><WidgetView w={w} refreshKey={refreshKey} phone /></div>
             ))}
             {!widgets.length && <p className="py-16 text-center text-sm text-muted">ยังไม่มีวิดเจ็ต</p>}
           </div>
         ) : (
         <div ref={(el) => { viewport.current = el; scroller.current = el; }} className={cn('relative min-w-0 flex-1 overflow-auto', full ? (glassFull ? '' : 'bg-black') : plain ? '' : 'rounded-theme border border-line bg-ink/[.035]')} style={full ? { scrollbarGutter: 'stable' } : undefined} onMouseDown={(e) => { if (e.target === e.currentTarget) setSelected(null); }}>
-          <div className={cn(full ? 'mx-auto' : plain ? 'pb-6' : 'p-6')} style={{ width: meta.canvas.width * zoom + pad, height: meta.canvas.height * zoom + pad }}>
-            <div style={{ width: meta.canvas.width * zoom, height: meta.canvas.height * zoom }} className="relative">
+          <div className={cn(full ? 'mx-auto' : plain ? 'pb-6' : 'p-6')} style={{ width: meta.canvas.width * zoom + pad, height: canvasH * zoom + pad }}>
+            <div style={{ width: meta.canvas.width * zoom, height: canvasH * zoom }} className="relative">
               <div onDragOver={(e) => { if (e.dataTransfer.types.includes(WMIME)) e.preventDefault(); }} onDrop={onDrop}
                 onMouseDown={(e) => { if (e.target === e.currentTarget) setSelected(null); }}
                 className={cn('absolute left-0 top-0 origin-top-left overflow-hidden', full || plain ? '' : 'rounded-[6px] shadow-[0_8px_30px_-12px_rgb(16_24_40/.35)]')}
                 style={{
-                  width: meta.canvas.width, height: meta.canvas.height, transform: `scale(${zoom})`,
+                  width: meta.canvas.width, height: canvasH, transform: `scale(${zoom})`,
                   backgroundColor: plain || glassFull ? 'transparent' : bg.theme === 'sea' ? '#A9DCEC' : bg.color ?? '#F4F6FB',
                   backgroundImage: [edit && meta.canvas.snap ? `radial-gradient(circle, rgb(var(--c-muted) / .28) 1px, transparent 1px)` : '', bg.imageUrl ? `url("${bg.imageUrl}")` : ''].filter(Boolean).join(', ') || undefined,
                   backgroundSize: [edit && meta.canvas.snap ? `${g * 2}px ${g * 2}px` : '', bg.imageUrl ? (bg.fit === 'repeat' ? 'auto' : bg.fit ?? 'cover') : ''].filter(Boolean).join(', ') || undefined,
@@ -410,7 +411,7 @@ export default function DashboardPage() {
                       <div className={cn('h-full w-full', w.locked ? 'cursor-default' : 'cursor-move')}><WidgetView w={w} refreshKey={refreshKey} editing /></div>
                     </Rnd>
                   ) : (
-                    <motion.div key={w.id} data-wid={w.id} data-surface={w.id === surfaceId || undefined} className="absolute" style={{ left: w.x, top: w.y, width: w.w, height: w.h, zIndex: w.z }}
+                    <motion.div key={w.id} data-wid={w.id} className="absolute" style={{ left: w.x, top: w.y, width: w.w, height: w.h, zIndex: w.z }}
                       initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(0.4, w.z * 0.03) }}>
                       <WidgetView w={w} refreshKey={refreshKey} />
                     </motion.div>

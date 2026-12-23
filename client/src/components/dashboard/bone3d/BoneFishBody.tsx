@@ -54,9 +54,11 @@ export function BoneFishBody({ w, refreshKey, editing }: { w: Widget; refreshKey
       for (const p of BONE_PARTS) {
         const c = L.cards.get(p.n); if (!c) continue;
         const [sx, sy0] = scene.current.spot(p.n), sy = sy0 + L.top;
-        x.globalAlpha = !on || on === p.n ? 1 : .25; x.strokeStyle = p.color; x.lineWidth = on === p.n ? 3.5 : 2;
-        x.beginPath(); x.moveTo(c[0], c[1]); x.bezierCurveTo(c[0], c[1] + (sy - c[1]) * .45, sx, sy - (sy - c[1]) * .4, sx, sy); x.stroke();
-        x.fillStyle = p.color; x.beginPath(); x.arc(sx, sy, on === p.n ? 7 : 5, 0, 7); x.fill(); x.strokeStyle = '#032740'; x.lineWidth = 1.5; x.stroke();
+        const own = on === p.n, y0 = c[1] + (p.top ? 9 : -9); // a glowing dot at the card, a ring on the bone
+        x.globalAlpha = !on || own ? 1 : .22; x.strokeStyle = x.fillStyle = p.color; x.shadowColor = p.color; x.shadowBlur = own ? 14 : 7; x.lineWidth = own ? 3 : 1.6;
+        x.beginPath(); x.moveTo(c[0], y0); x.bezierCurveTo(c[0], y0 + (sy - y0) * .5, sx, sy - (sy - y0) * .42, sx, sy); x.stroke();
+        x.beginPath(); x.arc(c[0], y0, 4, 0, 7); x.fill(); x.shadowBlur = 0;
+        x.fillStyle = '#04182a'; x.lineWidth = 2; x.beginPath(); x.arc(sx, sy, own ? 7.5 : 5.5, 0, 7); x.fill(); x.stroke(); x.fillStyle = p.color; x.beginPath(); x.arc(sx, sy, own ? 4 : 2.6, 0, 7); x.fill();
       }
     };
     const frame = (now: number) => {
@@ -108,7 +110,7 @@ export function BoneFishBody({ w, refreshKey, editing }: { w: Widget; refreshKey
         onClick={() => !editing && setOpen(p)} onPointerEnter={(e) => e.pointerType !== 'touch' && setHot(p.n)} onPointerLeave={() => setHot(null)}>
         <span className="nm"><span>No.{p.n}<em> {p.name}</em></span></span>
         <b>{data ? fmtNumber(c?.total ?? 0, 0) : '…'}</b>
-        <img src={`/bone3d/${p.n}.webp`} alt="" draggable={false} />
+        <img src={`/bone3d/cut${p.n}.webp`} alt="" draggable={false} />
         {!!c?.sizes.length && <span className="sz">{c.sizes.map((s) => <span key={s.label}><i>{s.label.replace(/\s*cm$/i, '')}<em> cm</em></i><strong>{fmtNumber(s.value, 0)}</strong></span>)}</span>}
       </button>
     );

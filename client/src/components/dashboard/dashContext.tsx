@@ -9,6 +9,8 @@ export interface DashCtxValue {
   slicers: Record<string, ColumnFilter | null>;
   setSlicer: (id: string, f: ColumnFilter | null) => void;
   widgets: Widget[];
+  /** the page has the dark sea behind it: light text and lighter chart colours */
+  dark?: boolean;
 }
 export const DashCtx = createContext<DashCtxValue>({ slicers: {}, setSlicer: () => undefined, widgets: [] });
 export const useDash = () => useContext(DashCtx);
@@ -52,4 +54,14 @@ export function withSlicers(ctx: DashCtxValue, widgetId: string, ds: DataSource 
     extra.push(f);
   }
   return extra.length ? { ...ds, filters: [...(ds.filters ?? []), ...extra] } : ds;
+}
+
+/** a colour that was chosen for a white card, light enough to read on the dark sea (hue kept) */
+export function onDark<T extends string | null | undefined>(c: T): T {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c ?? ''); if (!m) return c;
+  const x = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1], [r, g, b] = [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16) / 255);
+  const hi = Math.max(r, g, b), lo = Math.min(r, g, b), l = (hi + lo) / 2, d = hi - lo, s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  const h = !d ? 0 : hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4, to = Math.max(l, s < .25 ? .82 : .65);
+  const f = (n: number) => { const k = (n + h * 2) % 12; return Math.round(255 * (to - s * Math.min(to, 1 - to) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); };
+  return `#${f(0)}${f(8)}${f(4)}` as T;
 }
