@@ -437,6 +437,16 @@ html.dark .ws-rail { --ws-bg: #0E1320; }
   .rft-grid.rft-keepbg tbody tr[data-hl] > td:first-child { background-color: #FFE8C2 !important; }
 }
 
+/* ================= dashboards · filter "ช่วงวันที่ / ช่วงตัวเลข" ================= */
+/* letters, calendar icon and spaces shrink together with the card, so both dates are always shown whole (the year was cut off) */
+.slicer-range { height: 100%; max-height: 40px; container-type: inline-size; }
+.slicer-range > div { display: flex; height: 100%; align-items: center; gap: .3em; }
+.slicer-range[data-type=date] > div { font-size: min(1em, 5cqi); }
+.slicer-range[data-type=date][data-clear] > div { font-size: min(1em, (100cqi - 28px) / 19.7); } /* no label line = the ✕ stands beside the dates */
+.slicer-range input { min-width: 0; height: 100%; flex: 1 1 0; padding: 0 .5em; font-size: inherit; }
+.slicer-range input::-webkit-datetime-edit { padding: 0; }
+.slicer-range input::-webkit-calendar-picker-indicator { width: 1.15em; height: 1.15em; margin: 0 0 0 .15em; padding: 0; }
+
 /* ================= dashboards · 3D fish (widget "ก้างปลา 3D") ================= */
 .bone-fish { position: relative; display: flex; height: 100%; flex-direction: column; gap: 10px; color: #fff; container-type: inline-size; user-select: none; }
 /* without the sea behind it (edit mode, another theme) the fish brings its own dark water */

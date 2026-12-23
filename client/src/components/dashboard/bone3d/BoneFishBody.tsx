@@ -194,7 +194,7 @@ function PartDialog({ w, part: given, count, all, carts, refreshKey, onClose }: 
   const max = Math.max(1, ...points.map((p) => p.v));
   if (!part) return null;
   return (
-    <Modal open={!!given} onClose={onClose} size="sm" className="bone-dialog overflow-hidden" bodyClassName="!p-0">
+    <Modal open={!!given} onClose={onClose} size="sm" floating className="bone-dialog overflow-hidden" bodyClassName="!p-0">
       <div className="flex items-center gap-3.5 p-4 text-[#06202f]" style={{ background: part.color }}>
         <img src={`/bone3d/${part.n}.webp`} alt="" className="h-[84px] w-[104px] rounded-lg object-cover" />
         <div>
