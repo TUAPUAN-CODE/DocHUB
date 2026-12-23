@@ -2,7 +2,7 @@ import type { WidgetData } from '@/types';
 
 /** The ten bone parts of F3QCPF51 in the order they are laid out around the fish (top row, bottom row) */
 export const BONE_PARTS: { n: number; name: string; color: string; top: boolean }[] = [
-  { n: 8, name: 'ก้างบูมเมอแรง', color: '#4de1ff', top: true }, { n: 9, name: 'ก้างกระดูกแตก', color: '#ffd23f', top: true },
+  { n: 8, name: 'ก้าง Boomerang', color: '#4de1ff', top: true }, { n: 9, name: 'ก้างกระดูกแตก', color: '#ffd23f', top: true },
   { n: 4, name: 'ก้างลูกครีบ', color: '#ff8a3d', top: true }, { n: 6, name: 'ก้างกระดูกกระโดง', color: '#9dff57', top: true },
   { n: 7, name: 'ก้างปลายหาง', color: '#ff5d73', top: true },
   { n: 5, name: 'ก้างแก้ม', color: '#ff9ecb', top: false }, { n: 3, name: 'ก้างท้อง', color: '#b79bff', top: false },

@@ -106,8 +106,9 @@ export function BoneFishBody({ w, refreshKey, editing }: { w: Widget; refreshKey
     return (
       <button key={p.n} type="button" ref={(el) => { if (el) cards.current.set(p.n, el); else cards.current.delete(p.n); }} data-part={p.n} className="bone-card" style={{ ['--c' as string]: p.color }} data-on={(open?.n ?? hot) === p.n || undefined}
         onClick={() => !editing && setOpen(p)} onPointerEnter={(e) => e.pointerType !== 'touch' && setHot(p.n)} onPointerLeave={() => setHot(null)}>
+        <span className="nm"><span>No.{p.n}<em> {p.name}</em></span></span>
+        <b>{data ? fmtNumber(c?.total ?? 0, 0) : '…'}</b>
         <img src={`/bone3d/${p.n}.webp`} alt="" draggable={false} />
-        <span className="min-w-0"><span className="no">No.{p.n}</span><span className="nm">{p.name}</span><b>{data ? fmtNumber(c?.total ?? 0, 0) : '…'}</b></span>
         {!!c?.sizes.length && <span className="sz">{c.sizes.map((s) => <span key={s.label}><i>{s.label.replace(/\s*cm$/i, '')}<em> cm</em></i><strong>{fmtNumber(s.value, 0)}</strong></span>)}</span>}
       </button>
     );
