@@ -196,7 +196,7 @@ async function cpuPainter(canvas: HTMLCanvasElement, img: HTMLImageElement, l: {
     const took = team.map((k) => k.done!.ms), most = Math.max(...took); fresh = true;
     for (let i = 1; i < N; i++) cuts[i] = Math.max(cuts[i - 1] + .06, Math.min(1 - .06 * (N - i), cuts[i] + .04 * (took[i] - took[i - 1]) / (took[i] + took[i - 1] + .1)));
     // slow machine = fewer pixels, quick machine = as sharp as the screen
-    ms = ++n < 15 ? most : ms * .9 + most * .1; if (n > 35 && ms > 40 && want > .55) { want *= .82; fell = true; n = 0; } else if (n > 35 && ms < 18 && !fell && want < top) { want = Math.min(top, want * 1.2); n = 0; } // the first pictures are slower: not counted
+    ms = ++n < 15 ? most : ms * .9 + most * .1; const crawl = n > 7 && ms > 200; if ((crawl || (n > 35 && ms > 40)) && want > .5) { want = Math.max(.5, want * (crawl ? .6 : .82)); fell = true; n = 0; } else if (n > 35 && ms < 18 && !fell && want < top) { want = Math.min(top, want * 1.2); n = 0; } // the first pictures are slower: not counted
   };
   team.forEach((k) => { k.wk.onmessage = ({ data }: MessageEvent<Done>) => { k.done = data; if (!--left) show(); }; });
   const rows = ({ elements: e }: THREE.Matrix3) => [e[0], e[3], e[6], e[1], e[4], e[7], e[2], e[5], e[8]], v = new THREE.Vector3();
