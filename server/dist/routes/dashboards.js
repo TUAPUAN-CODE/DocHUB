@@ -11,7 +11,7 @@ const schemas_1 = require("../shared/schemas");
 const widgetData_1 = require("../services/widgetData");
 const router = (0, express_1.Router)();
 const WIDGET_TYPES = ['bar', 'line', 'area', 'pie', 'doughnut', 'scatter', 'kpi', 'table', 'text', 'image', 'shape',
-    'heatmap', 'pareto', 'histogram', 'xchart', 'xbar', 'pct', 'slicer', 'card', 'condition', 'records', 'revision'];
+    'heatmap', 'pareto', 'histogram', 'xchart', 'xbar', 'pct', 'slicer', 'card', 'condition', 'records', 'revision', 'bone3d'];
 const dataSourceSchema = zod_1.z.object({
     sheetId: zod_1.z.string().regex(/^[0-9a-fA-F-]{36}$/).transform((s) => s.toLowerCase()),
     xColumnId: zod_1.z.string().max(60).nullish().transform((s) => s?.toLowerCase() ?? null),
@@ -116,7 +116,7 @@ router.put('/dashboards/:id', (0, http_1.ah)(async (req, res) => {
     const body = (0, http_1.parse)(zod_1.z.object({
         name: zod_1.z.string().trim().min(1).max(300),
         canvas: zod_1.z.object({ width: zod_1.z.number().min(320).max(10000), height: zod_1.z.number().min(240).max(20000), gridSize: zod_1.z.number().min(2).max(200), snap: zod_1.z.boolean() }),
-        background: zod_1.z.object({ color: zod_1.z.string().max(40).nullish(), imageUrl: zod_1.z.string().max(1000).nullish(), fit: zod_1.z.enum(['cover', 'contain', 'repeat']).nullish() }),
+        background: zod_1.z.object({ color: zod_1.z.string().max(40).nullish(), imageUrl: zod_1.z.string().max(1000).nullish(), fit: zod_1.z.enum(['cover', 'contain', 'repeat']).nullish(), theme: zod_1.z.enum(['sea']).nullish() }),
         widgets: zod_1.z.array(widgetSchema).max(300),
     }), req.body);
     await (0, db_1.withTx)(async (tx) => {

@@ -149,7 +149,7 @@ export interface AuditEntry {
 }
 
 export type WidgetType = 'bar' | 'line' | 'area' | 'pie' | 'doughnut' | 'scatter' | 'kpi' | 'table' | 'text' | 'image' | 'shape'
-  | 'heatmap' | 'pareto' | 'histogram' | 'xchart' | 'xbar' | 'pct' | 'slicer' | 'card' | 'condition' | 'records' | 'revision';
+  | 'heatmap' | 'pareto' | 'histogram' | 'xchart' | 'xbar' | 'pct' | 'slicer' | 'card' | 'condition' | 'records' | 'revision' | 'bone3d';
 export type Agg = 'sum' | 'avg' | 'count' | 'count_distinct' | 'min' | 'max' | 'none';
 export interface DataSource {
   sheetId: string; xColumnId?: string | null; xBucket?: 'none' | 'day' | 'week' | 'month' | 'quarter' | 'year' | 'monthday' | 'daydmy';
@@ -168,7 +168,7 @@ export interface Widget {
 }
 export interface DashboardMeta {
   id: string; fileId: string; name: string; canvas: { width: number; height: number; gridSize: number; snap: boolean };
-  background: { color?: string | null; imageUrl?: string | null; fit?: 'cover' | 'contain' | 'repeat' | null };
+  background: { color?: string | null; imageUrl?: string | null; fit?: 'cover' | 'contain' | 'repeat' | null; /** 'sea' = the animated sea (SeaBackdrop) behind the whole dashboard */ theme?: 'sea' | null };
   updatedAt?: string;
 }
 export interface WidgetData {
