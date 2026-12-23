@@ -43,7 +43,7 @@ const flowHeight = (w: Widget): number | string | undefined => {
   if (w.type === 'records') return 'calc(100dvh - 8.5rem)'; // the search stays on top, the results scroll under it
   if (w.type === 'text' || w.type === 'revision') return undefined; // as tall as the text / the change list
   if (w.type === 'image') return Math.round((window.innerWidth - 24) * (w.h / Math.max(1, w.w)));
-  if (w.type === 'bone3d') return 560;
+  if (w.type === 'bone3d') return 620;
   if (w.type === 'slicer') return Math.max(64, Math.min(w.h, 120));
   return Math.max(60, Math.min(w.h, 460));
 };

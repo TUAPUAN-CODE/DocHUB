@@ -103,9 +103,9 @@ function KpiBody({ w, data, onOpen }: { w: Widget; data: WidgetData; onOpen?: ()
       <p className="overflow-visible whitespace-nowrap font-semibold leading-none tracking-tight tabular-nums" style={{ color: c.color || primary, fontSize: `${Math.floor(size)}px` }}>
         {text}
       </p>
-      <p className="mt-2 truncate text-xs opacity-70">
+      {(target !== null || !c.hideRows) && <p className="mt-2 truncate text-xs opacity-70">
         {target !== null ? <span style={{ color: hit ? 'rgb(var(--c-success))' : 'rgb(var(--c-danger))' }}>{hit ? '▲ ถึงเป้า' : '▼ ต่ำกว่าเป้า'} {fmtNumber(target, c.decimals ?? 0)}</span> : `จาก ${data.totalRows.toLocaleString()} แถว`}
-      </p>
+      </p>}
     </>
   );
   // with config.drill, tapping the card lists the rows behind the number (DrillDialog)
