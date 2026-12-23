@@ -10,6 +10,9 @@ type Part = (typeof BONE_PARTS)[number];
 type Scene = Awaited<ReturnType<typeof import('./model')['createBoneScene']>>;
 const VIEW_BUTTONS = [['side', 'ด้านข้าง'], ['top', 'ด้านบน'], ['front', 'ด้านหน้า'], ['tilt', 'เฉียง']] as const;
 
+/** remembered while the page is open: a graphics card that gave no WebGL once is not asked again. localStorage bone3d = 'cpu' forces it (support) */
+const noGpu = { on: (() => { try { return localStorage.getItem('bone3d') === 'cpu'; } catch { return false; } })() };
+
 /** thin measuring lines around the skeleton (part of the anatomy picture): a faint wide stroke under a fine one looks like a glow and is cheap to draw */
 function drawArcs(x: CanvasRenderingContext2D, s: Scene, alpha: number) {
   const path = (p: [number, number][]) => { x.moveTo(...p[0]); for (let i = 1; i < p.length - 1; i++) x.quadraticCurveTo(...p[i], (p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2); x.lineTo(...p[p.length - 1]); };
@@ -34,15 +37,17 @@ export function BoneFishBody({ w, refreshKey, editing }: { w: Widget; refreshKey
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
   const [spin, setSpin] = useState(false);
+  const [cpu, setCpu] = useState(() => noGpu.on); // no WebGL in this browser (or only emulated): the same fish drawn by the processor
   const [play, setPlay] = useState(() => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), lines = useRef<HTMLCanvasElement>(null);
   const cards = useRef(new Map<number, HTMLButtonElement>());
   const scene = useRef<Scene | null>(null);
   const live = useRef({ hot, play, open: false });
   live.current = { hot: open?.n ?? hot, play, open: !!open };
+  const useCpu = () => { noGpu.on = true; setReady(false); setSpin(false); setCpu(true); };
 
   useEffect(() => {
-    let dead = false, raf = 0, last = 0, t = 1.2, visible = true, slow = 0, cap = 2;
+    let dead = false, raf = 0, last = 0, t = 1.2, visible = true, slow = 0, cap = 2, first = true;
     let L: { W: number; H: number; top: number; h: number; scale: number; cards: Map<number, [number, number]> } | null = null;
     const root = box.current!, cv = canvas.current!, ln = lines.current!;
     const layout = () => {
@@ -63,9 +68,13 @@ export function BoneFishBody({ w, refreshKey, editing }: { w: Widget; refreshKey
         const c = L.cards.get(p.n); if (!c) continue;
         const [ux, uy] = scene.current.spot(p.n), sx = Math.max(0, Math.min(L.W, ux)), sy = L.top + Math.max(0, Math.min(L.h, uy)), out = sx !== ux || sy !== L.top + uy; // enlarged: the bone can be outside the window, then only the dot at the card stays
         const own = on === p.n, y0 = c[1] + (p.top ? 9 : -9); // a glowing dot at the card, a ring on the bone
-        x.globalAlpha = !on || own ? 1 : .22; x.strokeStyle = x.fillStyle = p.color; x.shadowColor = p.color; x.shadowBlur = own ? 14 : 6; x.lineWidth = own ? 3 : 1.4;
-        const ga = x.globalAlpha; if (!own) x.globalAlpha = ga * calm;
-        if (!out) { x.beginPath(); x.moveTo(c[0], y0); x.bezierCurveTo(c[0], y0 + (sy - y0) * .5, sx, sy - (sy - y0) * .42, sx, sy); x.stroke(); } x.globalAlpha = ga;
+        x.globalAlpha = !on || own ? 1 : .22; x.strokeStyle = x.fillStyle = p.color; x.shadowColor = p.color; x.shadowBlur = cpu ? 0 : own ? 14 : 6;
+        const ga = x.globalAlpha, la = own ? ga : ga * calm, wide = own ? 3 : 1.4;
+        if (!out) {
+          x.beginPath(); x.moveTo(c[0], y0); x.bezierCurveTo(c[0], y0 + (sy - y0) * .5, sx, sy - (sy - y0) * .42, sx, sy);
+          if (cpu) { x.globalAlpha = la * .16; x.lineWidth = wide + 5; x.stroke(); } // a blurred shadow is slow without a graphics card: a faint wide line instead
+          x.globalAlpha = la; x.lineWidth = wide; x.stroke();
+        } x.globalAlpha = ga;
         x.beginPath(); x.arc(c[0], y0, 4, 0, 7); x.fill(); x.shadowBlur = 0; if (out) continue;
         x.fillStyle = '#04182a'; x.lineWidth = 2; x.beginPath(); x.arc(sx, sy, own ? 7.5 : 5.5, 0, 7); x.fill(); x.stroke(); x.fillStyle = p.color; x.beginPath(); x.arc(sx, sy, own ? 4 : 2.6, 0, 7); x.fill();
       }
@@ -77,18 +86,19 @@ export function BoneFishBody({ w, refreshKey, editing }: { w: Widget; refreshKey
       if (live.current.play) t += dt;
       // the zoom of the dashboard changed (full screen, + / −): sharpness follows
       if (L && Math.abs(root.getBoundingClientRect().width / L.W - L.scale) > .01) layout();
-      if (raw < 1) { slow = slow * .97 + raw * .03; if (slow > .045 && cap > 1) { cap = 1; slow = 0; layout(); } } // weak machine: fewer pixels
-      scene.current.render(t, dt, live.current.hot, !live.current.play); draw();
+      if (raw < 1 && !cpu) { slow = slow * .97 + raw * .03; if (slow > .045 && cap > 1) { cap = 1; slow = 0; layout(); } } // weak machine: fewer pixels
+      scene.current.render(t, dt, live.current.hot, !live.current.play, shown);
     };
+    const shown = () => { draw(); if (first) { first = false; setReady(true); } }; // the still picture goes when the first picture of the model is there
     const io = new IntersectionObserver((e) => { visible = e[0].isIntersecting; }, { rootMargin: '80px' });
     const ro = new ResizeObserver(layout);
-    void import('./model').then(({ createBoneScene }) => createBoneScene(cv, Object.fromEntries(BONE_PARTS.map((p) => [p.n, p.color])))).then((s) => {
-      if (dead) { s.dispose(); return; }
+    void import('./model').then(({ createBoneScene }) => (dead ? null : createBoneScene(cv, Object.fromEntries(BONE_PARTS.map((p) => [p.n, p.color])), cpu, () => { if (!dead) { console.warn('3D fish: the graphics card stopped, drawn by the processor from now on'); useCpu(); } }))).then((s) => {
+      if (!s) return; if (dead) { s.dispose(); return; }
       scene.current = s; layout(); io.observe(root); ro.observe(root); ro.observe(cv);
-      last = performance.now(); raf = requestAnimationFrame((now) => { frame(now); setReady(true); }); // the still picture goes when the first frame is there
-    }).catch((e) => { console.error('3D fish not loaded:', e); if (!dead) setFailed(true); });
+      last = performance.now(); raf = requestAnimationFrame(frame);
+    }).catch((e) => { if (dead) return; if (cpu) { console.error('3D fish not loaded:', e); setFailed(true); } else { console.info('3D fish: no WebGL in this browser, drawn by the processor'); useCpu(); } });
     return () => { dead = true; cancelAnimationFrame(raf); io.disconnect(); ro.disconnect(); scene.current?.dispose(); scene.current = null; };
-  }, []);
+  }, [cpu]);
 
   // drag = turn (a finger moving up / down still scrolls the page: touch-action pan-y), tap = open the part
   const press = useRef<{ x: number; y: number; moved: boolean } | null>(null);
@@ -127,9 +137,9 @@ export function BoneFishBody({ w, refreshKey, editing }: { w: Widget; refreshKey
     <div ref={box} className="bone-fish" data-bone3d>
       <div className="bone-row">{BONE_PARTS.filter((p) => p.top).map(card)}</div>
       <div className="bone-stage">
-        {/* the same view as a still picture: while the model loads, and on a machine without WebGL */}
+        {/* the same view as a still picture while the model loads */}
         {!ready && <img src="/bone3d/tuna-still.webp" alt="โครงกระดูกปลา" draggable={false} />}
-        {!failed && <canvas ref={canvas} className="bone-canvas" aria-label="โครงกระดูกปลา 3 มิติ ลากเพื่อหมุน แตะก้างเพื่อดูจำนวน" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { press.current = null; }} onPointerLeave={() => { if (!press.current) setHot(null); }} />}
+        {!failed && <canvas key={cpu ? 'cpu' : 'gpu'} ref={canvas} className="bone-canvas" aria-label="โครงกระดูกปลา 3 มิติ ลากเพื่อหมุน แตะก้างเพื่อดูจำนวน" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { press.current = null; }} onPointerLeave={() => { if (!press.current) setHot(null); }} />}
         {!failed && (
           <div className="bone-view">
             {VIEW_BUTTONS.map(([k, l]) => btn(l, () => { setSpin(false); scene.current?.view(k); }))}
