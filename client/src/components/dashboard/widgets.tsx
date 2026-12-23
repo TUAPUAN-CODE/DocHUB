@@ -13,7 +13,7 @@ import { useTheme } from '@/store/theme';
 import type { DataSource, Widget, WidgetData, WidgetType } from '@/types';
 import { ChartBody, PALETTE } from './ChartBody';
 import { DrillDialog, drillEnabled } from './DrillDialog';
-import { useDash, withSlicers } from './dashContext';
+import { DashCtx, onDark, useDash, withSlicers } from './dashContext';
 import { CardBody, ConditionBody, SlicerBody } from './SpecialBodies';
 import { RecordsBody, RevisionBody } from './RecordBodies';
 import { CHART_TYPES, DATA_TYPES_W, dsValid, needsX, useWidgetData } from './useWidgetData';
@@ -89,7 +89,7 @@ export function newWidget(type: WidgetType, x: number, y: number, z: number, she
 }
 
 function KpiBody({ w, data, onOpen }: { w: Widget; data: WidgetData; onOpen?: () => void }) {
-  const primary = useTheme((s) => s.draft.colors.primary);
+  const own = useTheme((s) => s.draft.colors.primary), primary = useDash().dark ? onDark(own) : own;
   const c = w.config;
   const v = data.series[0]?.values[0];
   const target = c.target !== undefined && c.target !== '' && c.target !== null ? Number(c.target) : null;
@@ -128,7 +128,7 @@ export function TransposedTable({ w, data }: { w: Widget; data: WidgetData }) {
   return (
     <div className="h-full overflow-auto">
       <table className="w-full text-[13px]" style={{ borderCollapse: 'collapse' }}>
-        <thead className="sticky top-0 bg-inherit"><tr className="text-xs opacity-70">
+        <thead className="ds-thead sticky top-0 z-[1]"><tr className="text-xs">
           <th className="py-1.5 pl-1 pr-3 text-left font-medium">{w.config.categoryLabel ?? ''}</th>
           {data.categories.map((c) => <th key={c} className="whitespace-nowrap px-2 py-1.5 text-right font-medium">{c}</th>)}
           {showRowTotal && <th className="whitespace-nowrap px-2 py-1.5 text-right font-medium" style={{ borderLeft: '1px solid rgb(var(--c-border))' }}>{w.config.rowTotalLabel ?? 'รวม'}</th>}
@@ -159,7 +159,7 @@ function TableBody({ w, data }: { w: Widget; data: WidgetData }) {
   return w.config.transpose ? <TransposedTable w={w} data={data} /> : <PlainTable w={w} data={data} />;
 }
 function PlainTable({ w, data }: { w: Widget; data: WidgetData }) {
-  const primary = useTheme((s) => s.draft.colors.primary);
+  const own = useTheme((s) => s.draft.colors.primary), primary = useDash().dark ? onDark(own) : own;
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
   const idx = data.categories.map((_, i) => i);
   if (sort) {
@@ -185,7 +185,7 @@ function PlainTable({ w, data }: { w: Widget; data: WidgetData }) {
   return (
     <div className="h-full overflow-auto">
       <table className="w-full text-[13px]" style={lines ? { borderCollapse: 'collapse' } : undefined}>
-        <thead className="sticky top-0 bg-inherit"><tr className="text-left text-xs opacity-70">
+        <thead className="ds-thead sticky top-0 z-[1]"><tr className="text-left text-xs">
           <th className={`cursor-pointer select-none py-1.5 ${lines ? 'pl-1 pr-3' : 'pr-3'} font-medium hover:opacity-100`} onMouseDown={(e) => e.stopPropagation()} onClick={() => click('__cat')} title="คลิกเพื่อเรียง">{w.config.categoryLabel || 'หมวด'}{arrow('__cat')}</th>
           {data.series.map((s) => <th key={s.key} style={vline} className={`cursor-pointer select-none py-1.5 ${pad} text-right font-medium hover:opacity-100`} onMouseDown={(e) => e.stopPropagation()} onClick={() => click(s.key)} title="คลิกเพื่อเรียง">{s.name}{arrow(s.key)}</th>)}
         </tr></thead>
@@ -246,10 +246,21 @@ export function phoneSized(w: Widget): Widget {
   return { ...w, config: c, style: s };
 }
 
+/** the same widget with its colours made light enough for the dark sea */
+function seaColored(w: Widget): Widget {
+  const c = { ...(w.config ?? {}) }, s = { ...(w.style ?? {}) };
+  for (const k of ['color', 'cumColor', 'labelColor']) if (c[k]) c[k] = onDark(c[k]);
+  if (CHART_TYPES.includes(w.type)) c.colors = (c.colors?.length ? c.colors : PALETTE).map(onDark);
+  if (Array.isArray(c.seriesOverrides)) c.seriesOverrides = c.seriesOverrides.map((v: any) => (v?.color ? { ...v, color: onDark(v.color) } : v));
+  if (c.colorByName) c.colorByName = Object.fromEntries(Object.entries(c.colorByName).map(([k, v]) => [k, onDark(v as string)]));
+  if (s.text) s.text = onDark(s.text);
+  return { ...w, config: c, style: s };
+}
+
 export function WidgetView({ w: given, refreshKey, editing, phone }: { w: Widget; refreshKey: number; editing?: boolean; phone?: boolean }) {
-  const w = useMemo(() => (phone ? phoneSized(given) : given), [given, phone]);
-  const isData = DATA_TYPES_W.includes(w.type);
   const ctx = useDash();
+  const w = useMemo(() => { const x = phone ? phoneSized(given) : given; return ctx.dark ? seaColored(x) : x; }, [given, phone, ctx.dark]);
+  const isData = DATA_TYPES_W.includes(w.type);
   const { data, error, loading } = useWidgetData(w.type, isData && w.type !== 'bone3d' ? withSlicers(ctx, w.id, w.dataSource) : null, refreshKey);
   const s = w.style ?? {};
   const cfg = w.config ?? {};
@@ -262,7 +273,7 @@ export function WidgetView({ w: given, refreshKey, editing, phone }: { w: Widget
   // a widget whose background was set to plain white follows the theme instead (frosted glass in the Glass theme); other colours are kept
   const themed = s.bg === undefined || /^(#fff(fff)?|white|rgba?\(\s*255\s*,\s*255\s*,\s*255\s*(,\s*1(\.0+)?\s*)?\))$/i.test(String(s.bg).trim());
   const frame: React.CSSProperties = {
-    background: themed ? 'var(--widget-bg)' : s.bg, color: s.text || 'var(--widget-text)',
+    ...(themed ? null : { ['--thead-bg' as string]: s.bg }), background: themed ? 'var(--widget-bg)' : s.bg, color: s.text || 'var(--widget-text)',
     border: `${s.borderWidth ?? 'var(--widget-bw)'}${s.borderWidth !== undefined ? 'px' : ''} solid ${s.border ?? 'var(--widget-border)'}`,
     borderRadius: s.radius !== undefined ? s.radius : 'var(--widget-radius)', boxShadow: s.shadow ? SHADOWS[s.shadow] : 'var(--widget-shadow)',
     padding: s.padding !== undefined ? s.padding : 'var(--widget-pad)', opacity: s.hidden ? 0.35 : s.opacity ?? 1,
@@ -309,7 +320,7 @@ export function WidgetView({ w: given, refreshKey, editing, phone }: { w: Widget
   // a chart opens full screen when tapped (view mode): every label of the x axis, scroll sideways when there are many
   const canExpand = !editing && isData && !!data && CHART_TYPES.includes(w.type);
   return (
-    <div className={`flex h-full w-full flex-col overflow-hidden${w.type !== 'shape' && themed ? ' ds-widget' : ''}`} style={w.type === 'shape' ? { opacity: s.opacity ?? 1 } : frame}>
+    <div className={`flex h-full w-full flex-col overflow-hidden${w.type !== 'shape' && themed ? ' ds-widget' : ''}`} data-kind={w.type} style={w.type === 'shape' ? { opacity: s.opacity ?? 1 } : frame}>
       {showTitle && (
         <div className="relative mb-2 shrink-0" style={{ textAlign: s.titleAlign ?? 'left', paddingRight: canExpand ? 36 : canDrill ? 104 : undefined }}>
           {canDrill && (
@@ -340,7 +351,7 @@ export function WidgetView({ w: given, refreshKey, editing, phone }: { w: Widget
           </span>
         )}
       </div>
-      {canExpand && expanded && data && <ExpandedChart w={given} data={data} onClose={() => setExpanded(false)} />}
+      {canExpand && expanded && data && <DashCtx.Provider value={{ ...ctx, dark: false }}><ExpandedChart w={given} data={data} onClose={() => setExpanded(false)} /></DashCtx.Provider>}
     </div>
   );
 }

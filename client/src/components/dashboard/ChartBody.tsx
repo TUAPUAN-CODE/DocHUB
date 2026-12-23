@@ -6,6 +6,7 @@ import type { CSSProperties } from 'react';
 import { compactNumber, fmtNumber } from '@/lib/format';
 import { useTheme } from '@/store/theme';
 import type { Widget, WidgetData } from '@/types';
+import { useDash } from './dashContext';
 
 export const PALETTE = ['#1552F0', '#16A34A', '#F59E0B', '#E5484D', '#8B5CF6', '#0EA5E9', '#EC4899', '#14B8A6', '#F97316', '#6366F1', '#84CC16', '#64748B'];
 
@@ -108,7 +109,8 @@ function Heatmap({ w, data }: { w: Widget; data: WidgetData }) {
 }
 
 export function ChartBody({ w, data }: { w: Widget; data: WidgetData }) {
-  const colors = useTheme((s) => s.draft.colors);
+  const themeColors = useTheme((s) => s.draft.colors), dark = useDash().dark;
+  const colors = dark ? { ...themeColors, text: '#e6f4f8', muted: '#a9c6d2', border: '#2c5063', surface: '#0a2536' } : themeColors;
   const cfg = w.config;
   const type = w.type;
   const pal: string[] = cfg.colors?.length ? cfg.colors : PALETTE;
