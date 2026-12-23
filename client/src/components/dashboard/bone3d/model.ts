@@ -1,206 +1,192 @@
-// @ts-nocheck — the bone geometry is one block of measured numbers (points on the anatomy picture); kept as compact as it was tuned
 /**
- * The fish skeleton of the bone check F3QCPF51, modelled in code (no model file to download): every bone is a tapered tube or a curved plate
- * built from points measured on the anatomy picture. Bones are merged per part number, so a part can be coloured, lit and clicked as one:
+ * The tuna skeleton of the bone check F3QCPF51. Every bone is a real 3D mesh (public/bone3d/tuna.bin) shaped from the anatomy picture, with the surface
+ * of that picture on it (tuna.webp). The home view is the camera the picture was made with, so there the model looks like the picture; turned, the light
+ * is worked out again for every point. One half of the skeleton is stored, the other is drawn mirrored. Part numbers are kept per point:
  * 1-10 = No.1-No.10 of the form, 0 = bones that are not counted (skull, fins, tail fin …).
  */
 import * as THREE from 'three';
 
-/* ---- skeleton: every bone is built from points measured on the original picture (1080 x 240 px, head at the left) ---- */
-// px -> world. The picture is squeezed vertically, so y is stretched back to a tuna's proportions.
-const YS=1.35,w3=(x,y,z=0)=>[(x-540)/100,(118-y)*YS/100,z/100];
-const geo={};// region number (0 = not counted) -> buffers
-const buf=n=>geo[n]||(geo[n]={p:[],c:[],i:[]});
-const rnd=(s=>()=>(s=(s*16807)%2147483647)/2147483647)(7);
-const noise=(x,y,z)=>Math.sin(x*7.1+y*3.3)*Math.sin(y*8.7+z*4.1)*Math.sin(z*6.3+x*2.9);
-const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],cro=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],nor=a=>{const l=Math.hypot(...a)||1;return a.map(v=>v/l)};
-const curve=(P,n)=>{if(P.length<3){const o=[];for(let i=0;i<=n;i++)o.push(P[0].map((v,k)=>v+(P[1][k]-v)*i/n));return o}const c=new THREE.CatmullRomCurve3(P.map(p=>new THREE.Vector3(...p)));return c.getPoints(n).map(v=>[v.x,v.y,v.z])};
-// tapered bone along points; r(s) = radius, wide / thick = section (thick is towards z), knob = swollen ends
-const bone=(n,P,r0,r1,{seg=9,rad=7,wide=1,thick=1,knob=0,dark=.12}={})=>{seg=Math.round(seg*1.5);rad=Math.round(rad*1.6);const b=buf(n),C=curve(P,seg),o=b.p.length/3,m=C.length,ph=rnd()*6;
- C.forEach((c,i)=>{const s=i/(m-1),t=nor(sub(C[Math.min(m-1,i+1)],C[Math.max(0,i-1)]));let a=cro(t,Math.abs(t[2])>.9?[0,1,0]:[0,0,1]);a=nor(a);const d=nor(cro(t,a));
-  let r=r0+(r1-r0)*s;r*=1+knob*(Math.exp(-s*s*90)+Math.exp(-(1-s)*(1-s)*90));r*=1+.05*Math.sin(s*9+ph)+.03*Math.sin(s*23+ph*2);if(i===0||i===m-1)r*=.35;
-  const sh=1-dark*Math.exp(-s*7)-.05*rnd();
-  for(let k=0;k<rad;k++){const f=k/rad*Math.PI*2,u=Math.cos(f)*r*wide,v=Math.sin(f)*r*thick;b.p.push(c[0]+a[0]*u+d[0]*v,c[1]+a[1]*u+d[1]*v,c[2]+a[2]*u+d[2]*v);b.c.push(sh,sh,sh)}});
- for(let i=0;i<m-1;i++)for(let k=0;k<rad;k++){const a=o+i*rad+k,c=o+i*rad+(k+1)%rad;b.i.push(a,c,a+rad,c,c+rad,a+rad)}
- for(const e of[0,m-1])for(let k=1;k<rad-1;k++)e?b.i.push(o+e*rad,o+e*rad+k,o+e*rad+k+1):b.i.push(o,o+k+1,o+k)};
-// curved plate from f(u,v) -> world point, with a little thickness
-const plate=(n,f,nu=26,nv=18,th=.03,shade=()=>1)=>{const b=buf(n),o=b.p.length/3,q=[];for(let i=0;i<=nu;i++)for(let j=0;j<=nv;j++)q.push(f(i/nu,j/nv));
- const at=(i,j)=>q[Math.min(nu,Math.max(0,i))*(nv+1)+Math.min(nv,Math.max(0,j))],N=q.length;
- for(const s of[1,-1])for(let i=0;i<=nu;i++)for(let j=0;j<=nv;j++){const p=at(i,j),m=nor(cro(sub(at(i+1,j),at(i-1,j)),sub(at(i,j+1),at(i,j-1)))),e=Math.min(1,Math.min(i,nu-i,j,nv-j)/2),h=s*th*.5*(.25+.75*e);b.p.push(p[0]+m[0]*h,p[1]+m[1]*h,p[2]+m[2]*h);const c=(.86+.14*e)*shade(i/nu,j/nv);b.c.push(c,c,c)}
- const id=(s,i,j)=>o+(s?N:0)+i*(nv+1)+j;
- for(let i=0;i<nu;i++)for(let j=0;j<nv;j++){b.i.push(id(0,i,j),id(0,i+1,j),id(0,i,j+1),id(0,i+1,j),id(0,i+1,j+1),id(0,i,j+1));b.i.push(id(1,i,j),id(1,i,j+1),id(1,i+1,j),id(1,i+1,j),id(1,i,j+1),id(1,i+1,j+1))}
- const rim=[];for(let i=0;i<nu;i++)rim.push([i,0]);for(let j=0;j<nv;j++)rim.push([nu,j]);for(let i=nu;i>0;i--)rim.push([i,nv]);for(let j=nv;j>0;j--)rim.push([0,j]);
- rim.forEach((a,k)=>{const c=rim[(k+1)%rim.length];b.i.push(id(0,...a),id(0,...c),id(1,...a),id(0,...c),id(1,...c),id(1,...a))})};
-// linear table lookup
-const tab=(t,x)=>{for(let i=1;i<t.length;i++)if(x<=t[i][0]){const[a,b]=[t[i-1],t[i]],k=(x-a[0])/(b[0]-a[0]);const e=k*k*(3-2*k);return a[1]+(b[1]-a[1])*e}return t[t.length-1][1]};
-const spineY=x=>tab([[320,105],[500,109],[700,114],[850,119],[945,124]],x),spineR=x=>tab([[330,.135],[600,.13],[800,.09],[945,.05]],x);
-const build=()=>{
- /* back bone: 38 hourglass vertebrae (No.10; the last 3, at the root of the tail, are No.7) */
- const nV=38,x0=332,x1=940,dx=(x1-x0)/nV,vx=i=>x0+dx*(i+.5);
- for(let i=0;i<nV;i++){const b=buf(i>=nV-3?7:10),o=b.p.length/3,x=vx(i),R=spineR(x),K=12,rad=26,l=dx*.95;for(let a=0;a<=K;a++){const s=a/K,px=x-l/2+l*s,e=Math.abs(s-.5)*2,r=R*(.62+.38*Math.pow(e,2.2))*(a===0||a===K?.8:1),c=w3(px,spineY(px));for(let k=0;k<rad;k++){const f=k/rad*Math.PI*2,rr=r*(1+.045*Math.sin(f*8+i));b.p.push(c[0],c[1]+Math.cos(f)*rr*1.08,Math.sin(f)*rr);const sh=.72+.28*e;b.c.push(sh,sh,sh)}}
-  for(let a=0;a<K;a++)for(let k=0;k<rad;k++){const p=o+a*rad+k,q=o+a*rad+(k+1)%rad;b.i.push(p,q,p+rad,q,q+rad,p+rad)}
-  for(let k=1;k<rad-1;k++)b.i.push(o,o+k,o+k+1,o+K*rad,o+K*rad+k+1,o+K*rad+k)}
- /* No.1 pin bones: a nail with a head, on both sides of the spine, swept back */
- for(let i=1;i<28;i++){const x=vx(i),y=spineY(x),R=spineR(x)*100,L=tab([[340,34],[450,52],[620,46],[800,22]],x);for(const z of[1,-1])bone(1,[w3(x,y-2,z*R*.85),w3(x+L*.35,y-5,z*(R+L*.45)),w3(x+L,y-11+rnd()*3,z*(R+L*.8))],.027,.008,{seg:8,rad:6,knob:1.3})}
- /* neural spines above the back bone */
- for(let i=0;i<35;i++){const x=vx(i),y=spineY(x),R=spineR(x)*74,top=tab([[330,84],[400,76],[520,70],[640,80],[720,94],[840,108],[900,114]],x),L=(y-R-top),lean=L*tab([[330,.7],[450,1.9],[620,1.7],[800,2],[900,2]],x);
-  for(const z of[2.2,-2.2])bone(0,[w3(x-3,y-R*.8,z*1.6),w3(x+3,y-R-5,z*.4)],.022,.02,{seg:4,rad:6});
-  bone(0,[w3(x+2,y-R-3),w3(x+lean*.42,y-R-L*.62),w3(x+lean,top)],.023,.007,{seg:9,rad:6})}
- /* No.3: curved ribs in pairs around the belly · No.2: the bones behind them, along the side of the body */
- for(let i=1;i<27;i++){const x=vx(i),y=spineY(x),R=spineR(x)*74;if(x<585){const L=tab([[340,40],[430,50],[510,42],[585,34]],x),out=tab([[340,36],[450,38],[585,16]],x);for(const z of[1,-1])bone(x<512?3:2,[w3(x,y+R*.6,z*7),w3(x+L*.18,y+R+L*.18,z*out*.8),w3(x+L*.5,y+R+L*.62,z*out),w3(x+L*.95,y+R+L,z*out*.55)],x<512?.03:.024,.008,{seg:11,rad:6,knob:.5})}
-  else{const L=tab([[585,30],[660,34],[770,24]],x);for(const z of[1.8,-1.8])bone(2,[w3(x-2,y+R*.8,z*1.6),w3(x+4,y+R+6,z*.3)],.02,.018,{seg:4,rad:6});bone(2,[w3(x+3,y+R+4),w3(x+L*.8,y+R+L*.5),w3(x+L*1.9,y+R+L)],.024,.007,{seg:9,rad:6})}}
- for(let i=27;i<36;i++){const x=vx(i),y=spineY(x),R=spineR(x)*74,L=tab([[770,20],[900,6]],x);bone(0,[w3(x,y+R*.8),w3(x+L*.9,y+R+L*.55),w3(x+L*1.8,y+R+L)],.018,.006,{seg:7,rad:6})}
- /* fan of rays: base line a-b, tips c-d */
- const mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);
- const fan=(n,a,b,tips,m,r0,r1,o={})=>{for(let i=0;i<m;i++){const k=i/(m-1),A=mix(a,b,k),f=k*(tips.length-1),j=Math.min(tips.length-2,Math.floor(f)),C=mix(tips[j],tips[j+1],f-j),M=mix(A,C,.5);const bow=(o.bow||0)*(o.flip?1-k:1);bone(n,[w3(...A),w3(M[0]+bow,M[1]-(o.lift||0),M[2]+(o.out||0)),w3(...C)],r0*(o.lead&&i===0?1.7:1),r1,{seg:9,rad:6,wide:o.wide||1,thick:o.thick||.5,knob:o.knob||.3})}};
- /* No.9 first dorsal fin: tall front spines, bases inside the back */
- for(let i=0;i<17;i++){const k=i/16,x=345+k*190,yb=tab([[340,66],[430,58],[540,50]],x),h=tab([[345,14],[375,34],[405,42],[440,28],[535,8]],x),l=tab([[345,14],[400,34],[535,10]],x);
-  bone(9,[w3(x,yb),w3(x+l*.45,yb-h*.6),w3(x+l*1.1,yb-h)],.026,.008,{seg:9,rad:6,knob:.5});
-  bone(9,[w3(x+1,yb),w3(x-9,yb+7),w3(x-22,yb+15)],.034,.012,{seg:7,rad:6,wide:1.5,thick:.6})}
- bone(9,[w3(318,76),w3(400,62),w3(470,56),w3(545,50)],.03,.018,{seg:24,rad:7,wide:1.1});
- /* No.4 second dorsal fin and its bases */
- fan(4,[575,48,0],[622,51,0],[[668,3,0],[662,12,0],[646,26,0],[632,42,0]],13,.036,.012,{wide:1.35,thick:.55,lead:1,bow:-6});
- for(let i=0;i<13;i++){const k=i/12,x=548+k*78;bone(4,[w3(x,50),w3(x-10,60),w3(x-20+k*6,72-k*6)],.036,.012,{seg:7,rad:6,wide:1.5,thick:.6})}
- bone(4,[w3(540,51),w3(585,48),w3(630,52)],.03,.024,{seg:12});
- /* No.6 rear dorsal row with finlets */
- const topY=x=>tab([[630,52],[690,73],[780,86],[850,99],[905,111]],x);bone(6,[630,665,700,750,800,850,905].map(x=>w3(x,topY(x))),.03,.014,{seg:40,rad:7,wide:1.1});
- for(let i=0;i<9;i++){const x=652+i*28,y=topY(x);bone(6,[w3(x,y),w3(x+10,y-6),w3(x+22,y-8)],.026,.006,{seg:8,rad:6,wide:1.4,thick:.5});bone(6,[w3(x,y),w3(x-6,y+6),w3(x-15,y+10)],.026,.009,{seg:6,rad:6,wide:1.3,thick:.6})}
- /* anal fin and lower row (not counted) */
- fan(0,[632,151,0],[700,161,0],[[768,202,0],[752,196,0],[728,184,0],[712,170,0]],14,.036,.012,{wide:1.35,thick:.55,lead:1});
- for(let i=0;i<11;i++){const x=632+i*7;bone(0,[w3(x,152+i*.9),w3(x-6,144+i),w3(x-8,135+i*.6)],.03,.012,{seg:6,rad:6,wide:1.4,thick:.6})}
- const lowY=x=>tab([[700,160],[780,150],[850,138],[905,130]],x);bone(0,[700,740,780,820,860,905].map(x=>w3(x,lowY(x))),.026,.012,{seg:30,rad:7});for(let i=0;i<7;i++){const x=722+i*27,y=lowY(x);bone(0,[w3(x,y),w3(x+10,y+5),w3(x+22,y+7)],.024,.006,{seg:7,rad:6,wide:1.4,thick:.5})}
- /* tail fin rays (not counted) on the plate that ends the back bone (No.7) */
- fan(0,[944,119,0],[950,124,0],[[1043,47,0],[1030,60,0],[1006,86,0],[986,108,0],[980,119,0]],20,.036,.011,{wide:1.4,thick:.6,lead:1,bow:-7});
- fan(0,[944,129,0],[950,124,0],[[1040,205,0],[1026,190,0],[1004,163,0],[986,140,0],[980,129,0]],20,.036,.011,{wide:1.4,thick:.6,lead:1,bow:-7});
- plate(7,(u,v)=>w3(930+u*(30-10*Math.pow(v*2-1,2)),124+(v-.5)*(9+u*24),0),16,16,.13,(u,v)=>.9+.1*Math.sin(v*30));
- /* breast fins with their base (not counted): set low so the ribs behind stay visible */
- for(const z of[1,-1]){fan(0,[348,158,z*32],[352,176,z*26],[[474,200,z*60],[444,202,z*56],[412,202,z*48],[384,198,z*40]],13,.034,.009,{wide:1.35,thick:.55,lead:1,out:z*7});
-  for(let i=0;i<4;i++)bone(0,[w3(322,152+i*7,z*31),w3(349,157+i*6,z*(33-i*2))],.045,.04,{seg:6,rad:7,knob:.3});
-  /* shoulder girdle (not counted); the belly fins are left out on purpose */
-  bone(0,[w3(300,80,z*14),w3(316,102,z*30),w3(319,132,z*35),w3(304,164,z*27),w3(262,186,z*6)],.06,.045,{seg:30,rad:10,wide:2.1,thick:.6});}
- /* head: plates laid on a head-shaped body */
- const top=x=>tab([[66,84],[110,76],[170,70],[230,67],[290,74],[335,88]],x),bot=x=>tab([[66,92],[120,118],[180,150],[240,176],[300,168],[335,140]],x),wid=x=>tab([[66,3],[110,16],[170,33],[240,43],[300,38],[335,24]],x);
- const skin=(x,a,d=0)=>{const t=top(x),b=bot(x),c=(t+b)/2+(t-b)*.06,h=(b-t)/2,s=Math.sin(a),k=Math.cos(a);return w3(x,c-k*(h+d*.7),Math.sign(s)*Math.pow(Math.abs(s),.85)*(wid(x)+d))};
- const ridge=(u,v)=>.95+.05*Math.sin(v*30+u*9);
- plate(0,(u,v)=>{const x=66+u*262,a=(v-.5)*2*tab([[66,1.25],[120,.92],[180,.8],[250,1.02],[328,.9]],x);const p=skin(x,a,1.5);p[1]+=.05*Math.exp(-Math.pow((v-.5)*13,2))*u+.012*noise(p[0]*2,p[1]*3,p[2]*3);return p},60,34,.05,ridge);
- for(const z of[1,-1]){
-  /* side of the head at picture point (x,y): how far out the bone lies */
-  const zz=(x,y,d=0)=>{const t=top(x),b=bot(x),q=(y-(t+b)/2)/((b-t)/2+6);return z*((wid(x)+d)*Math.sqrt(Math.max(.05,1-q*q*.8)))};
-  const disc=(n,cx,cy,rx,ry,d,rel,f=60)=>plate(n,(u,v)=>{const a=u*2-1,b=v*2-1,p=a*Math.sqrt(1-b*b/2),q=b*Math.sqrt(1-a*a/2),x=cx+p*rx,y=cy+q*ry,r=Math.hypot(p,q);const w=w3(x,y,zz(x,y,d+3*(1-r*r)));w[2]+=z*(rel*Math.sin(Math.hypot(p+1,(q+.55)*.8)*f/4)+.003*noise(w[0]*1.5,w[1]*2,2));return w},36,36,.045,(u,v)=>.93+.07*Math.sin(Math.hypot(u,v*.7)*34));
-  /* No.5 cheek: gill cover, the plate below it, the plate in front */
-  disc(5,238,146,54,40,6,.005);disc(5,232,172,50,16,3,.004);disc(5,178,143,33,30,4,.005);
-  /* eye socket and the bones around it */
-  const E=(rx,ry,d)=>{const o=[];for(let i=0;i<=48;i++){const f=i/48*Math.PI*2,x=154+Math.cos(f)*rx,y=97+Math.sin(f)*ry;o.push(w3(x,y,zz(x,y,d)))}return o};
-  bone(0,E(24,14.5,3),.06,.06,{seg:52,rad:8,wide:1.1,dark:0});bone(0,E(14,9,1),.024,.024,{seg:44,rad:6,dark:0});
-  disc(0,154,97,12,7.6,-9,0);
-  plate(0,(u,v)=>{const x=178+u*128,y=80+v*(26+6*Math.sin(u*3.1))+u*4;return w3(x,y,zz(x,y,3+2*Math.sin(v*3.1)))},24,12,.05);
-  plate(0,(u,v)=>{const x=74+u*62,y=tab([[74,84],[136,82]],x)+v*(5+u*16);return w3(x,y,zz(x,y,1.5))},18,10,.045);
-  bone(0,[w3(120,112,zz(120,106,2)),w3(150,116,zz(150,116,3)),w3(182,112,zz(182,112,4))],.045,.05,{seg:14,rad:8,wide:1.4});
-  /* No.8 mouth: upper jaw blade, lower jaw hinged under the cheek */
-  bone(8,[w3(72,90,z*4),w3(94,99,z*13),w3(118,110,z*24),w3(142,125,z*33)],.03,.075,{seg:20,rad:9,wide:1.7,thick:.6});
-  const jt=x=>tab([[26,127],[70,122],[118,123],[166,130]],x),jb=x=>tab([[26,133],[70,146],[125,158],[166,150]],x),jw=x=>tab([[26,1.5],[62,12],[110,24],[166,34]],x);
-  plate(8,(u,v)=>{const x=26+u*(140-16*Math.pow(v-.35,2)*4),y=jt(x)+(jb(x)-jt(x))*v;return w3(x,y,z*(jw(x)*(1-.35*v*v)+2.5*Math.sin(v*3.1)))},36,14,.06,(u,v)=>.93+.07*Math.sin(u*22+v*5));
-  bone(8,[26,60,95,130,166].map(x=>w3(x,jt(x),z*jw(x))),.028,.045,{seg:26,rad:8});bone(8,[26,60,95,130,162].map(x=>w3(x,jb(x),z*jw(x)*.65)),.028,.035,{seg:26,rad:7});
-  for(let i=0;i<14;i++){const x=36+i*6.5;bone(8,[w3(x,jt(x)-1,z*jw(x)),w3(x+1.5,jt(x)-6,z*jw(x))],.012,.003,{seg:3,rad:5})}
-  /* gill arches seen through the gap */
-  for(let i=0;i<4;i++)bone(0,[w3(228+i*14,100,z*8),w3(244+i*13,126,z*(24-i)),w3(232+i*12,152,z*16),w3(206+i*12,162,z*3)],.028,.02,{seg:18,rad:6})}
- /* brain case */
- plate(0,(u,v)=>{const x=170+u*165,a=v*Math.PI*2,r=tab([[170,9],[230,19],[290,17],[335,11]],x);return w3(x,tab([[170,92],[335,104]],x)-Math.cos(a)*r*.9,Math.sin(a)*r)},22,20,.03,()=>.7);
-};
-let built = false;
-export const geometry = () => { if (!built) { build(); built = true; } return geo; };
+type V3 = [number, number, number];
+interface Head { n: number; i: number; wide: boolean; draw: Record<'head' | 'sym' | 'fin' | 'one' | 'veil', [number, number]>; pivot: V3[]; far: number[][]; farShift: [number, number]; spot: Record<string, V3> }
+interface Mesh { head: Head; pos: Int16Array; nrm: Int8Array; uv: Uint16Array; idx: Uint16Array | Uint32Array }
 
-/* ---- the scene ---- */
-const AMP=[.04,.62];// how far the head and the tail swing sideways
-const swim=(x,t)=>{const u=(x+5.4)/10.8;return(AMP[0]+AMP[1]*u*u)*Math.sin(u*4.6-t*3)};
-const GL=`uniform float uT;varying vec3 vW;float sw(float x){float u=(x+5.4)/10.8;return(${AMP[0].toFixed(3)}+${AMP[1].toFixed(3)}*u*u)*sin(u*4.6-uT*3.);}
-vec3 bend(vec3 p,out float a){a=atan((sw(p.x+.05)-sw(p.x-.05))/.1);return vec3(p.x-sin(a)*p.z,p.y,sw(p.x)+cos(a)*p.z);}\n`;
+/** the camera of the picture: 18 degrees towards the head, 20 units away; 1 unit = 100 px of the picture, middle at px 685, 390 */
+const A0 = -18 * Math.PI / 180, D = 20, SA = Math.sin(A0), CA = Math.cos(A0), VIEW_W = 12.2, VIEW_H = 6.02;
+const unproject = (u: number, v: number): V3 => { const x = (u - 685) / 100, y = (v - 390) / 100, t = D * CA / (D * CA + x * SA); return [D * SA + t * (x * CA - D * SA), -t * y, 0]; };
+export const VIEWS: Record<string, [number, number]> = { tilt: [A0, 0], side: [0, 0], top: [0, 1.5], front: [-1.36, .10] };
 
-/** where the leader line of each part touches the model (picture px, depth) */
-const ANCHOR = { 8: [100, 140, 22], 9: [425, 36, 0], 4: [640, 20, 0], 6: [765, 83, 0], 7: [938, 124, 3], 5: [232, 146, 49], 3: [424, 146, 37], 2: [548, 139, 22], 1: [560, 104, 40], 10: [850, 119, 8] };
-export const VIEWS = { side: [0, .05, 1], top: [0, 1, .02], front: [-1, .12, .12], tilt: [.62, .20, 1] };
-const HOME = [.62, .20, 1];
+/* ---- files (read once, shared by every copy on the page) ---- */
+const VER = '?v=1'; // change it with the files, so no browser mixes an old mesh with a new picture
+let mesh: Promise<Mesh> | null = null;
+const loadMesh = () => (mesh ??= fetch(`/bone3d/tuna.bin${VER}`).then((r) => { if (!r.ok) throw new Error(`tuna.bin ${r.status}`); return r.arrayBuffer(); }).then((b) => {
+  const len = new DataView(b).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, len))) as Head, n = head.n;
+  let o = 4 + len; const take = (bytes: number) => { const at = o; o += Math.ceil(bytes / 4) * 4; return at; };
+  return { head, pos: new Int16Array(b, take(n * 8), n * 4), nrm: new Int8Array(b, take(n * 4), n * 4), uv: new Uint16Array(b, take(n * 4), n * 2), idx: head.wide ? new Uint32Array(b, take(head.i * 4), head.i) : new Uint16Array(b, take(head.i * 2), head.i) };
+}).catch((e) => { mesh = null; throw e; }));
+const loadPicture = (url: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(`${url} not loaded`)); i.src = url; });
 
-/* the look: bones lit from inside, like an X-ray in dark water. The body colour is dark, edges facing away from the eye glow (fresnel), corners stay
-   dark (baked shade) and fine fibres run along the bone. No scene lights are needed. */
-const BONE_VERT = `attribute float ao;attribute vec3 color;varying float vAO;varying vec3 vO;varying vec3 vN;varying vec3 vP;varying vec3 vC;
-void main(){float a;vec3 q=bend(position,a);vW=q;vO=position;vAO=ao;vC=color;vN=normalMatrix*vec3(cos(a)*normal.x-sin(a)*normal.z,normal.y,sin(a)*normal.x+cos(a)*normal.z);vec4 m=modelViewMatrix*vec4(q,1.);vP=m.xyz;gl_Position=projectionMatrix*m;}`;
-const BONE_FRAG = `uniform vec3 uC;uniform float uD,uK,uG;varying vec3 vO;varying float vAO;varying vec3 vN;varying vec3 vP;varying vec3 vC;
-float bh(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
-float bn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(bh(i),bh(i+vec3(1,0,0)),f.x),mix(bh(i+vec3(0,1,0)),bh(i+vec3(1,1,0)),f.x),f.y),mix(mix(bh(i+vec3(0,0,1)),bh(i+vec3(1,0,1)),f.x),mix(bh(i+vec3(0,1,1)),bh(i+vec3(1,1,1)),f.x),f.y),f.z);}
+/* ---- swimming: a wave runs through the body to the tail (the same formula in JS and in the shader) ---- */
+const SW = { head: .035, tail: .50, k: .56, w: 2.7 };
+const sway = (x: number, t: number, amp: number) => { const s = Math.max(0, (x + 5.6) / 11.2); return amp * (SW.head + SW.tail * s * s) * Math.sin(x * SW.k - t * SW.w); };
+const VERT = `attribute vec4 aP;attribute vec4 aN;attribute vec2 aU;
+uniform float uT,uAmp,uM,uHot;uniform mat3 uF1,uF2,uF3;uniform vec3 uP1,uP2,uP3,uS1;
+varying vec3 vN0,vN,vW,vO,vS;varying vec2 vU;varying float vPart,vIns,vEm,vHot,vFar;
+float sw(float x){float s=max(0.,(x+5.6)/11.2);return uAmp*(${SW.head.toFixed(3)}+${SW.tail.toFixed(3)}*s*s)*sin(x*${SW.k.toFixed(3)}-uT*${SW.w.toFixed(3)});}
 void main(){
- vec3 N=normalize(vN),V=normalize(-vP);if(dot(N,V)<0.)N=-N;
- vec3 L=normalize((viewMatrix*vec4(-.25,1.,.45,0.)).xyz);float d=.5+.5*dot(N,L),nv=max(dot(N,V),0.),fr=pow(1.-nv,2.1),sp=pow(max(dot(N,normalize(L+V)),0.),38.);
- float near_=smoothstep(.05,.012,length(fwidth(vO))),fib=mix(.5,bn(vO*vec3(7.,24.,24.))*.6+bn(vO*vec3(22.,55.,55.))*.4,near_),big=bn(vO*1.7+3.);
- float ao=vAO*vAO;vec3 c=uC*vC;
- vec3 o=c*(.13+.52*d*d)*mix(.22,1.,ao)*(.74+.52*fib)*(.80+.40*big)+c*fr*1.05*mix(.35,1.,ao)+mix(c,vec3(.85,1.,1.),.6)*sp*.42*vAO;
- o*=clamp(1.-(length(vP)-uD)*.045,.50,1.25);
- gl_FragColor=vec4(o*uK+c*uG*(.35+fr),1.);}`;
-/* glow: the picture at a quarter of the size, blurred twice and added on top */
-const QUAD = 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}';
-const BLUR = 'varying vec2 u;uniform sampler2D m;uniform vec2 d;void main(){vec4 c=texture2D(m,u)*.227;c+=(texture2D(m,u+d*1.385)+texture2D(m,u-d*1.385))*.316;c+=(texture2D(m,u+d*3.231)+texture2D(m,u-d*3.231))*.0703;gl_FragColor=c;}';
-const GLOW = 'varying vec2 u;uniform sampler2D m;uniform float k;void main(){gl_FragColor=vec4(texture2D(m,u).rgb*k,0.);}';
-/** how deep in a corner every point of the skeleton lies (0-255, baked beforehand; public/bone3d/ao.bin, one byte per vertex in the order of the regions) */
-const loadAO = () => fetch('/bone3d/ao.bin').then((r) => { if (!r.ok) throw new Error(`ao ${r.status}`); return r.arrayBuffer(); }).then((b) => new Uint8Array(b));
+ vec3 p=aP.xyz/3200.,n=normalize(aN.xyz);vO=p;vN0=n;vU=aU;
+ float w=aP.w<0.?aP.w+65536.:aP.w;vEm=floor(w/256.);vIns=(w-vEm*256.)/255.;vEm/=255.;
+ float g=floor(aN.w/16.+.01);vPart=aN.w-16.*g;vHot=abs(vPart-uHot)<.5?1.:0.;
+ float home=dot(p-vec3(${(D * SA).toFixed(5)},0.,${(D * CA).toFixed(5)}),vec3(${(-SA).toFixed(6)},0.,${(-CA).toFixed(6)}));
+ if(g>3.5){p=uP3+uF3*(p-uP3);n=uF3*n;}else if(g>1.5&&g<2.5){p=uP2+uF2*(p-uP2);n=uF2*n;}else if(g>.5&&g<1.5){p=uP1+uS1+uF1*(p-uP1);n=uF1*n;}
+ p.z*=uM;n.z*=uM;
+ float a=atan((sw(p.x+.05)-sw(p.x-.05))/.1),c=cos(a),s=sin(a);
+ vW=vec3(p.x-s*p.z,p.y,sw(p.x)+c*p.z);vN=vec3(c*n.x-s*n.z,n.y,s*n.x+c*n.z);vS=vec3(-s,0.,c)*(g>2.5?-1.:uM);
+ vec4 m=viewMatrix*vec4(vW,1.);vFar=max(0.,-m.z-home);gl_Position=projectionMatrix*m;
+}`;
+/* the light of the picture, measured on its bones: from above and from the side of the viewer. Colour = picture x light now / light in the picture */
+const FRAG = `uniform sampler2D uMap;uniform mat3 uAz;uniform vec3 uCam,uFog,uHotC;uniform float uT,uHotK,uMode,uDetail,uTurn;uniform vec3 uEdge;
+varying vec3 vN0,vN,vW,vO,vS;varying vec2 vU;varying float vPart,vIns,vEm,vHot,vFar;
+float hs(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float ns(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hs(i),hs(i+vec3(1,0,0)),f.x),mix(hs(i+vec3(0,1,0)),hs(i+vec3(1,1,0)),f.x),f.y),mix(mix(hs(i+vec3(0,0,1)),hs(i+vec3(1,0,1)),f.x),mix(hs(i+vec3(0,1,1)),hs(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float lit(vec3 n){return max(.16,.92+.50*n.y+.53*n.z);}
+void main(){
+ const vec3 E=vec3(${SA.toFixed(5)},0.,${CA.toFixed(5)});vec4 tx=texture2D(uMap,vU);vec3 N=normalize(vN),N0=normalize(vN0),V=normalize(uCam-vW),c=tx.rgb;bool in_=!gl_FrontFacing;
+ float gz=dot(N0,E);if(gz<0.)N0-=2.*gz*E; // the surface was lit from the side of the viewer
+ // where the picture looks along the surface it has no detail: calm colour with the grain of bone
+ float g=(1.-smoothstep(.08,.30,abs(gz)))*step(uMode,.5)*(1.-vEm)*uTurn;
+ if(g>.01){float q=ns(vO*9.)*.5+ns(vO*23.)*.3+ns(vO*61.)*.2;c=mix(c,texture2D(uMap,vU,3.).rgb*(.80+.40*q),g*.8);}
+ if(uDetail>.01){float q=ns(vO*70.)*.6+ns(vO*150.)*.4;c*=1.+(q-.5)*.22*uDetail*(1.-vEm);}
+ float deep=in_&&uMode<.5?smoothstep(.15,.60,-dot(N,V)):0.; // how far inside the skull: its rim still has the colour of the outer side
+ if(in_&&uMode<1.5&&(uMode>.5||deep>.5))N=-N;
+ vec3 H=uAz*N;float r=clamp(lit(H)/lit(N0),.34,2.3);r=mix(r,1.,vEm);
+ float side=smoothstep(.05,-.65,dot(normalize(vS),V))*vIns;
+ c*=r*mix(vec3(1.),vec3(.60,.575,.55),side);
+ if(deep>0.)c=mix(c,tx.rgb*vec3(.36,.325,.285)*mix(.7,1.25,H.y*.5+.5),deep);
+ // light dancing on what faces up
+ vec2 k=vW.xz*1.25+vec2(vW.y*.45,vW.y*.2);float t=uT*.5,ca=sin(k.x*1.3+sin(k.y*1.9+t*1.2)*1.1+t)+sin(k.y*2.0+sin(k.x*1.2-t)*1.3-t*.8);
+ ca=1./(1.+ca*ca*2.2);c*=1.+(ca-.5)*.20*smoothstep(-.35,.9,N.y)*(1.-vEm);
+ c=mix(c,uFog,(1.-exp(-vFar*.058))*(1.-.5*vEm));
+ if(uHotK>.005){float l=dot(c,vec3(.35,.45,.2)),fr=pow(1.-abs(dot(N,V)),1.6);vec3 h=c*.35+uHotC*(l*1.05+.10+.42*fr);c=mix(c,mix(c*.40,h,vHot),uHotK);}
+ float al=uMode<.5?1.:tx.a;if(uMode>1.5){float b=dot(normalize(vS),V);if(vPart>.5)al*=smoothstep(-.93,-.70,b);else{float q=smoothstep(.1,-.7,b);c=min(c*(1.+.95*q),mix(vec3(1.),vec3(.70,.72,.74),q));al=pow(al,1.-.45*q);}} // the pair of fins on the far side; teeth of the far jaw only when they can be seen
+ // enlarged, the fish fades out towards the edge of its window instead of being cut off
+ float ed=1.;if(uEdge.z>0.){vec2 e=min(gl_FragCoord.xy,uEdge.xy-gl_FragCoord.xy);ed=smoothstep(0.,uEdge.z,min(e.x,e.y));}
+ gl_FragColor=uMode<.5?vec4(c*ed,ed):vec4(c,al*ed);
+}`;
+const PICK = 'varying float vPart;void main(){float n=floor(vPart+.5);if(abs(vPart-n)>.004)discard;gl_FragColor=vec4((n+1.)/255.,0.,0.,1.);}';
+/** soft lights around the coloured bones: px of the picture, radius px, colour */
+const GLOWS: [number, number, number, V3, number][] = [
+  [503, 298, 46, [.10, .62, .66], .30], [478, 515, 44, [.12, .60, .66], .26], [690, 330, 92, [.75, .42, .12], .16], [935, 376, 84, [.80, .16, .18], .20], [776, 286, 34, [.16, .44, .62], .20],
+  [915, 289, 26, [.18, .75, .80], .40], [946, 301, 26, [.85, .55, .16], .40], [977, 314, 25, [.86, .42, .16], .36], [1006, 329, 25, [.26, .26, .95], .42], [1035, 339, 19, [.24, .26, .75], .28], [1063, 349, 16, [.28, .30, .55], .18],
+  [948, 462, 30, [.95, .25, .20], .42], [979, 447, 25, [.80, .24, .20], .28], [1008, 433, 25, [.26, .24, .95], .42], [1036, 420, 18, [.24, .26, .66], .22],
+];
+/** thin measuring arcs around the skeleton (px of the picture): curve, ticks at both ends and between, a crossing line with a light where they meet */
+const ARCS: { c: [number, number][]; x: [number, number][]; at: [number, number]; end: number; ticks?: number }[] = [
+  { c: [[122, 361], [149, 344], [174, 328], [199, 313], [225, 299], [251, 286], [278, 273], [305, 260.5], [333, 249], [360, 239], [388, 230], [420, 220], [443, 214], [470, 207], [501, 202]], x: [[302, 224], [318, 255]], at: [318, 255], end: 7, ticks: 12 },
+  { c: [[906.7, 252.7], [940, 265], [970, 279], [996.5, 292.5], [1030, 309], [1073, 322.5], [1097, 327.7]], x: [[1012.7, 261.5], [996.5, 292.5]], at: [996.5, 292.5], end: 6 },
+  { c: [[938, 500.7], [973, 483.3], [1010.7, 463.3], [1046.7, 446.7], [1073, 436.7], [1098, 431]], x: [[1027, 495], [1010.7, 463.3]], at: [1010.7, 463.3], end: 6 },
+  { c: [[620, 576], [667, 568.3], [700, 561.7], [743, 549.3], [783, 534], [812, 522.3]], x: [[725.5, 507.8], [733.3, 526.7], [743.3, 549.3], [757.7, 579]], at: [743.3, 549.3], end: 7 },
+];
 
-export function createBoneScene(canvas, colors) {
-  const ren = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
-  const cam = new THREE.PerspectiveCamera(34, 1, .1, 100), scene = new THREE.Scene(), pickScene = new THREE.Scene(), U = { t: { value: 1.2 }, d: { value: 20 } }, mats = {}, trash = [], aos = [];
-  const G = geometry();
-  for (const n in G) {
-    const g = new THREE.BufferGeometry(), q = G[n];
-    g.setAttribute('position', new THREE.Float32BufferAttribute(q.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(q.c, 3)); g.setIndex(q.i); g.computeVertexNormals();
-    const ao = new THREE.BufferAttribute(new Uint8Array(q.p.length / 3).fill(255), 1, true); g.setAttribute('ao', ao); aos.push(ao);
-    const col = new THREE.Color(colors[n] ?? '#7fe9e0');
-    const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, extensions: { derivatives: true }, uniforms: { uT: U.t, uD: U.d, uC: { value: col }, uK: { value: 1 }, uG: { value: 0 } }, vertexShader: GL + BONE_VERT, fragmentShader: BONE_FRAG });
-    const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; scene.add(mesh); mats[n] = m;
-    const idm = new THREE.ShaderMaterial({ uniforms: { uT: U.t, id: { value: (+n + 1) / 255 } }, side: THREE.DoubleSide, vertexShader: GL + 'void main(){float a;vec3 q=bend(position,a);vW=q;gl_Position=projectionMatrix*modelViewMatrix*vec4(q,1.);}', fragmentShader: 'uniform float id;void main(){gl_FragColor=vec4(id,0.,0.,1.);}' });
-    const pm = new THREE.Mesh(g, idm); pm.frustumCulled = false; pickScene.add(pm); trash.push(g, m, idm);
-  }
-  // corners of the skeleton get their shade once the file is here (a file that does not fit this skeleton is ignored)
-  void loadAO().then((b) => { if (b.length !== aos.reduce((t, a) => t + a.count, 0)) throw new Error('ao.bin does not fit the model'); let o = 0; for (const a of aos) { a.array.set(b.subarray(o, o + a.count)); a.needsUpdate = true; o += a.count; } }).catch((e) => console.warn('3D fish without baked shade:', e));
-  ren.autoClear = false;
-  const ga = new THREE.WebGLRenderTarget(4, 4), gb = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }), flat = new THREE.Scene(), fcam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  const blur = new THREE.ShaderMaterial({ vertexShader: QUAD, fragmentShader: BLUR, depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { m: { value: null }, d: { value: new THREE.Vector2() } } });
-  const glow = new THREE.ShaderMaterial({ vertexShader: QUAD, fragmentShader: GLOW, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { m: { value: null }, k: { value: 1 } } });
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blur); quad.frustumCulled = false; flat.add(quad);
-  let W = 1, H = 1, pr = 1, dist = 20, zoom = 1, fly = null, spin = false;
-  const v = new THREE.Vector3(), dir = new THREE.Vector3(...HOME).normalize();
-  // direction of the camera: az around the fish, el above it; vaz / vel = the turn left over after letting go
-  let az = Math.atan2(dir.x, dir.z), el = Math.asin(dir.y), vaz = 0, vel = 0;
-  const place = () => { el = Math.max(-.2, Math.min(1.55, el)); cam.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(dist / zoom); cam.up.set(0, 1, 0); const near = Math.sin(az) * Math.cos(el); v.set(near * 1.5, 0, 0); cam.position.add(v); cam.lookAt(v); /* the end that comes nearer looks longer: aim a little towards it, so the fish stays in the middle */ };
-  const RT = 15, rt = new THREE.WebGLRenderTarget(RT, RT), px = new Uint8Array(RT * RT * 4);
+/** fine strings that join the small finlets above and below the tail stalk */
+const STRINGS: [number, number][][] = [
+  [[896, 284], [905, 287.5], [921, 293.5], [938, 300.5], [954, 307], [969, 313.5], [985, 320], [998, 325.5], [1013, 331.5], [1028, 337], [1042, 342.5], [1056, 347.5], [1072, 352.5], [1098, 359.5]],
+  [[930, 465], [945, 461.5], [957, 457.5], [972, 451.5], [988, 445], [1003, 438], [1018, 431], [1033, 423.5], [1045, 417.5], [1056, 411.5], [1068, 405], [1085, 401], [1098, 400]],
+];
+
+const rotation = (x: number, y: number, z: number) => new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(x, y, z, 'ZYX')));
+
+export async function createBoneScene(canvas: HTMLCanvasElement, colors: Record<number, string>) {
+  const ren = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' }); // throws without WebGL
+  const small = ren.capabilities.maxTextureSize < 4096 || Math.min(window.screen.width, window.screen.height) * Math.min(2, window.devicePixelRatio || 1) < 900;
+  const [m, img] = await Promise.all([loadMesh(), loadPicture(`/bone3d/tuna${small ? '-s' : ''}.webp${VER}`)]).catch((e) => { ren.dispose(); throw e; });
+  const map = new THREE.Texture(img); map.flipY = false; map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter; map.anisotropy = Math.min(8, ren.capabilities.getMaxAnisotropy()); map.needsUpdate = true;
+  const geo = (part: keyof Head['draw']) => {
+    const g = new THREE.BufferGeometry(); g.setAttribute('aP', aP); g.setAttribute('aN', aN); g.setAttribute('aU', aU); g.setIndex(index); g.setDrawRange(m.head.draw[part][0], m.head.draw[part][1]); return g;
+  };
+  const aP = new THREE.BufferAttribute(m.pos, 4), aN = new THREE.BufferAttribute(m.nrm, 4), aU = new THREE.BufferAttribute(m.uv, 2, true), index = new THREE.BufferAttribute(m.idx, 1);
+  const [P1, P2, P3] = m.head.pivot.map((p) => new THREE.Vector3(...p)), FAR = new THREE.Matrix3().fromArray(m.head.far[0]); // fromArray reads columns: the file holds the transpose
+  const U = {
+    uMap: { value: map }, uT: { value: 1.2 }, uAmp: { value: 0 }, uHot: { value: -1 }, uHotK: { value: 0 }, uHotC: { value: new THREE.Color('#fff') }, uFog: { value: new THREE.Color(.030, .150, .215) },
+    uCam: { value: new THREE.Vector3() }, uAz: { value: new THREE.Matrix3() }, uDetail: { value: 0 }, uTurn: { value: 0 }, uEdge: { value: new THREE.Vector3() }, uP1: { value: P1 }, uP2: { value: P2 }, uP3: { value: P3 }, uF2: { value: new THREE.Matrix3() }, uF3: { value: new THREE.Matrix3() },
+  };
+  const fins = [0, 1].map((k) => ({ uF1: { value: new THREE.Matrix3() }, uS1: { value: new THREE.Vector3(k * m.head.farShift[0], k * m.head.farShift[1], 0) } }));
+  const trash: { dispose(): void }[] = [map];
+  const body = new THREE.Scene(), pick = new THREE.Scene();
+  const make = (part: keyof Head['draw'], side: 0 | 1, mode: number, pickable: boolean) => {
+    const g = geo(part), own = { uM: { value: side ? -1 : 1 }, uMode: { value: mode }, ...fins[side] };
+    const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: part === 'head' || part === 'veil' ? THREE.DoubleSide : THREE.FrontSide, uniforms: { ...U, ...own }, transparent: mode > 0, depthWrite: mode === 0 });
+    const o = new THREE.Mesh(g, mat); o.frustumCulled = false; o.scale.z = side ? -1 : 1; body.add(o); trash.push(g, mat); // scale only tells three which way round the triangles are
+    if (pickable) { const pm = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: PICK, side: THREE.DoubleSide, uniforms: { ...U, ...own } }), q = new THREE.Mesh(g, pm); q.frustumCulled = false; q.scale.z = o.scale.z; pick.add(q); trash.push(pm); }
+    return o;
+  };
+  for (const side of [0, 1] as const) { make('head', side, 0, true); make('sym', side, 0, true); } make('one', 0, 0, true);
+  const veil = make('veil', 0, 1, true), fin = [make('fin', 0, 2, false), make('fin', 1, 2, false)];
+  body.children.forEach((o) => { o.renderOrder = o === veil ? 3 : 1; });
+  // lights around the coloured bones: added to the water behind the skeleton
+  const gg = new THREE.PlaneGeometry(2, 2), sprites = GLOWS.map(([u, v, r, c, k]) => {
+    const mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { c: { value: new THREE.Color(...c) }, k: { value: k }, p: { value: new THREE.Vector3(...unproject(u, v)) }, r: { value: r / 100 } },
+      vertexShader: 'uniform vec3 p;uniform float r;varying vec2 u;void main(){u=position.xy;vec4 m=viewMatrix*vec4(p,1.);m.xy+=position.xy*r;gl_Position=projectionMatrix*m;}', fragmentShader: 'uniform vec3 c;uniform float k;varying vec2 u;void main(){float d=length(u),a=max(0.,1.-d);a=a*a*(.6+.4*a);gl_FragColor=vec4(c*k*a,0.);}' });
+    const o = new THREE.Mesh(gg, mat); o.frustumCulled = false; o.renderOrder = -1; body.add(o); trash.push(mat); return { mat, k, p: unproject(u, v) };
+  }); trash.push(gg);
+
+  const cam = new THREE.PerspectiveCamera(17, 1, 4, 40), v = new THREE.Vector3();
+  let W = 1, H = 1, zoom = 1, spin = false, az = A0, el = 0, vaz = 0, vel = 0, amp = 0, lazy = 1;
+  let fly: { k: number; a: [number, number]; b: [number, number] } | null = null;
+  const RT = 15, rt = new THREE.WebGLRenderTarget(RT, RT), px = new Uint8Array(RT * RT * 4); trash.push(rt);
+  const place = (t: number) => {
+    el = Math.max(-1.1, Math.min(1.54, el)); const a = az + lazy * .040 * Math.sin(t * .33), e = Math.max(-1.2, Math.min(1.55, el + lazy * .016 * Math.sin(t * .27 + 1)));
+    cam.position.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(D); const off = Math.min(1, Math.hypot(Math.atan2(Math.sin(a - A0), Math.cos(a - A0)), e) / .32), k = off * off * (3 - 2 * off); U.uTurn.value = k; v.set(.64 * k, 0, 0); cam.position.add(v); cam.up.set(0, 1, 0); cam.lookAt(v); cam.updateMatrixWorld();
+    if (Math.abs(cam.zoom - zoom * (1 - .09 * k)) > 1e-4) { cam.zoom = zoom * (1 - .09 * k); cam.updateProjectionMatrix(); }
+    U.uCam.value.copy(cam.position); const q = a - A0, c = Math.cos(q), s = Math.sin(q); U.uAz.value.set(c, 0, -s, 0, 1, 0, s, 0, c); // the light turns with the viewer, so the fish is lit like in the picture from every side
+  };
+  /** px of the canvas of a point that swims with the body */
+  const project = ([x, y, z]: V3, t: number, a_ = amp): [number, number] => { const a = Math.atan((sway(x + .05, t, a_) - sway(x - .05, t, a_)) / .1); v.set(x - Math.sin(a) * z, y, sway(x, t, a_) + Math.cos(a) * z).project(cam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; };
+  place(1.2);
   return {
-    setSize(w, h, ratio) {
-      W = Math.max(1, w); H = Math.max(1, h); pr = ratio; ren.setPixelRatio(pr); ren.setSize(W, H, false); { const k = Math.min(1, 420 / H); ga.setSize(Math.max(4, Math.round(W * k)), Math.max(4, Math.round(H * k))); gb.setSize(ga.width, ga.height); } cam.aspect = W / H;
-      const f = Math.tan(cam.fov * Math.PI / 360); dist = Math.max(11.4 / (2 * f * cam.aspect), 4.5 / (2 * f)); cam.updateProjectionMatrix();
+    setSize(w: number, h: number, ratio: number) {
+      W = Math.max(1, w); H = Math.max(1, h); ren.setPixelRatio(ratio); ren.setSize(W, H, false); cam.aspect = W / H;
+      cam.fov = 2 * Math.atan(Math.max(VIEW_H / 2, VIEW_W / 2 / cam.aspect) / D) * 180 / Math.PI; cam.zoom = zoom; cam.updateProjectionMatrix(); U.uEdge.value.set(W * ratio, H * ratio, Math.max(0, Math.min(1, (zoom - 1.02) * 5)) * H * ratio * .07); U.uDetail.value = Math.max(0, Math.min(1, (zoom * ratio * W / 1150 - 1.8) / 2));
     },
     /** drag by px (screen) */
-    drag(dx, dy) { fly = null; vaz = -dx * .0055; vel = dy * .0055; az += vaz; el += vel; },
-    view(name) { const [x, y, z] = VIEWS[name]; const l = Math.hypot(x, y, z); let to = Math.atan2(x, z); while (to - az > Math.PI) to -= 2 * Math.PI; while (to - az < -Math.PI) to += 2 * Math.PI; fly = { k: 0, a: [az, el], b: [to, Math.asin(y / l)] }; vaz = vel = 0; spin = false; },
-    zoomBy(k) { zoom = Math.max(.8, Math.min(3.2, zoom * k)); },
-    setSpin(on) { spin = on; fly = null; },
-    /** the point of the model a leader line goes to, in px of the canvas */
-    spot(n) { const q = w3(...ANCHOR[n]), t = U.t.value, a = Math.atan((swim(q[0] + .05, t) - swim(q[0] - .05, t)) / .1); v.set(q[0] - Math.sin(a) * q[2], q[1], swim(q[0], t) + Math.cos(a) * q[2]).project(cam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; },
+    drag(dx: number, dy: number) { fly = null; vaz = -dx * .0055; vel = dy * .0055; az += vaz; el += vel; },
+    view(name: string) { const [a, e] = VIEWS[name] ?? VIEWS.tilt; let to = a; while (to - az > Math.PI) to -= 2 * Math.PI; while (to - az < -Math.PI) to += 2 * Math.PI; fly = { k: 0, a: [az, el], b: [to, e] }; vaz = vel = 0; spin = false; },
+    zoomBy(k: number) { zoom = Math.max(.8, Math.min(4, zoom * k)); this.setSize(W, H, ren.getPixelRatio()); },
+    setSpin(on: boolean) { spin = on; fly = null; },
+    /** 1 = seen from the side the cards are laid out for, 0 = turned round (the leader lines would cross) */
+    facing() { return Math.max(0, Math.min(1, (Math.cos(az - A0 / 2) + .25) / .5)); },
+    /** the point of the model a leader line goes to, in px of the canvas (paired bones: the one on the side of the viewer) */
+    spot(n: number): [number, number] { const [x, y, z] = m.head.spot[n]; return project([x, y, cam.position.z < 0 ? -z : z], U.uT.value); },
+    /** the measuring arcs in px of the canvas; k = how much they show (they lie flat, seen from the end they would be a line) */
+    arcs() {
+      const c = Math.abs(cam.position.z) / D, to = (p: [number, number]) => project(unproject(...p), 0, 0);
+      return { k: Math.max(0, Math.min(1, (c - .45) / .4)), list: ARCS.map((a) => {
+        const q = a.c.map(to), s = Math.hypot(to([700, 390])[0] - to([690, 390])[0], 0) / 10, tick = (i: number, len: number, up = 0) => { const p = q[i], b = q[Math.min(q.length - 1, i + 1)], f = q[Math.max(0, i - 1)], l = Math.hypot(b[0] - f[0], b[1] - f[1]) || 1, nx = (b[1] - f[1]) / l * len * s, ny = -(b[0] - f[0]) / l * len * s; return [[p[0] - nx * (1 - up), p[1] - ny * (1 - up)], [p[0] + nx, p[1] + ny]] as [number, number][]; };
+        return { line: q, marks: [tick(0, a.end), tick(q.length - 1, a.end), ...(a.ticks ? q.slice(1, -1).map((_, i) => tick(i + 1, 8, 1)) : [])], cross: a.x.map(to), at: to(a.at) };
+      }) };
+    },
+    /** the strings of the finlets in px of the canvas; they swim with the body */
+    strings() { return STRINGS.map((l) => l.map((p) => project(unproject(...p), U.uT.value))); },
     /** the part under a point (px of the canvas): ids are drawn into a 15 x 15 window around it and the nearest one wins, so thin bones are easy to hit */
-    hit(x, y) {
-      const h = RT >> 1; cam.setViewOffset(W, H, x - h, y - h, RT, RT); ren.setRenderTarget(rt); ren.setClearColor(0, 0); ren.clear(); ren.render(pickScene, cam); ren.readRenderTargetPixels(rt, 0, 0, RT, RT, px); ren.setRenderTarget(null); cam.clearViewOffset();
-      let best = null, bd = 1e9; for (let i = 0; i < RT * RT; i++) { const n = px[i * 4] - 1; if (n < 1) continue; const d = (i % RT - h) ** 2 + ((i / RT | 0) - h) ** 2; if (d < bd) { bd = d; best = n; } }
+    hit(x: number, y: number): number | null {
+      const h = RT >> 1; cam.setViewOffset(W, H, x - h, y - h, RT, RT); ren.setRenderTarget(rt); ren.setClearColor(0, 0); ren.clear(); ren.render(pick, cam); ren.readRenderTargetPixels(rt, 0, 0, RT, RT, px); ren.setRenderTarget(null); cam.clearViewOffset();
+      let best: number | null = null, bd = 1e9; for (let i = 0; i < RT * RT; i++) { const n = px[i * 4] - 1; if (n < 1) continue; const d = (i % RT - h) ** 2 + ((i / RT | 0) - h) ** 2; if (d < bd) { bd = d; best = n; } }
       return px[(h * RT + h) * 4] - 1 === 0 && bd > 9 ? null : best;
     },
-    render(t, dt, hot) {
-      U.t.value = t;
-      if (fly) { const k = Math.min(1, (fly.k += dt * 1.6)), e = k * k * (3 - 2 * k); az = fly.a[0] + (fly.b[0] - fly.a[0]) * e; el = fly.a[1] + (fly.b[1] - fly.a[1]) * e; if (k >= 1) fly = null; }
-      else { az += vaz * .9 + (spin ? dt * .2 : 0); el += vel * .9; vaz *= .88; vel *= .88; }
-      place(); U.d.value = dist / zoom;
-      for (const n in mats) { const u = mats[n].uniforms; u.uK.value += ((!hot || hot == n ? 1 : .22) - u.uK.value) * .2; u.uG.value += ((hot == n ? .55 : 0) - u.uG.value) * .2; }
-      ren.setRenderTarget(null); ren.setClearColor(0, 0); ren.clear(); ren.render(scene, cam);
-      ren.setRenderTarget(ga); ren.clear(); ren.render(scene, cam);
-      for (const [step, k] of [[1, .38], [2.6, .55]]) {
-        for (const [from, to, x, y] of [[ga, gb, step, 0], [gb, ga, 0, step]]) { blur.uniforms.m.value = from.texture; blur.uniforms.d.value.set(x / ga.width, y / ga.height); quad.material = blur; ren.setRenderTarget(to); ren.render(flat, fcam); }
-        glow.uniforms.m.value = ga.texture; glow.uniforms.k.value = k; quad.material = glow; ren.setRenderTarget(null); ren.render(flat, fcam);
-      }
+    render(t: number, dt: number, hot: number | null, still = false) {
+      U.uT.value = t; amp += ((still ? 0 : 1) - amp) * Math.min(1, dt * 1.5); U.uAmp.value = amp;
+      if (fly) { const k = Math.min(1, (fly.k += dt * 1.5)), e = k * k * (3 - 2 * k); az = fly.a[0] + (fly.b[0] - fly.a[0]) * e; el = fly.a[1] + (fly.b[1] - fly.a[1]) * e; if (k >= 1) fly = null; }
+      else { az += vaz * .9 + (spin ? dt * .3 : 0); el += vel * .9; vaz *= .88; vel *= .88; }
+      lazy += ((still ? 0 : 1) - lazy) * Math.min(1, dt); place(t);
+      // the breast and belly fins beat slowly; the far pair stands a little differently, as in the picture
+      const f1 = amp * Math.sin(t * 1.35), f2 = amp * Math.sin(t * 1.35 + .9);
+      const up = .75 * Math.max(0, el - .3); // seen from above they spread out like the wings of a gliding tuna
+      fins[0].uF1.value.copy(rotation(.10 * f1 + up, 0, .035 * f2)); fins[1].uF1.value.copy(rotation(.10 * f2 + up, 0, .035 * f1)).premultiply(FAR);
+      U.uF2.value.copy(rotation(.05 * f2, 0, .05 * f1)); U.uF3.value.copy(rotation(-.05 * f1, 0, .05 * f2));
+      const front = cam.position.z >= 0 ? 0 : 1; fin[front].renderOrder = 4; fin[1 - front].renderOrder = 2;
+      if (hot) { U.uHot.value = hot; U.uHotC.value.set(colors[hot] ?? '#fff'); } U.uHotK.value += ((hot ? 1 : 0) - U.uHotK.value) * Math.min(1, dt * 9 + .02);
+      sprites.forEach((s, i) => { s.mat.uniforms.k.value = s.k * (1 + .22 * Math.sin(t * 1.7 + i * 1.9)) * (1 - .6 * U.uHotK.value); s.mat.uniforms.p.value.set(s.p[0], s.p[1], sway(s.p[0], t, amp)); });
+      ren.setRenderTarget(null); ren.setClearColor(0, 0); ren.render(body, cam);
     },
-    dispose() { trash.forEach((x) => x.dispose()); rt.dispose(); ga.dispose(); gb.dispose(); quad.geometry.dispose(); blur.dispose(); glow.dispose(); ren.dispose(); },
+    dispose() { trash.forEach((x) => x.dispose()); ren.dispose(); },
   };
 }
