@@ -8,19 +8,21 @@ import { useT } from '@/i18n';
 const SIZES = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-3xl', xl: 'max-w-5xl', full: 'max-w-[1400px]' };
 
 export function Modal({
-  open, onClose, title, description, children, footer, size = 'md', icon, className, bodyClassName,
+  open, onClose, title, description, children, footer, size = 'md', icon, className, bodyClassName, floating,
 }: {
   open: boolean; onClose: () => void; title?: ReactNode; description?: ReactNode; children?: ReactNode; footer?: ReactNode;
   size?: keyof typeof SIZES; icon?: ReactNode; className?: string; bodyClassName?: string;
+  /** a window that only shows something: the page behind is not darkened or blurred and can still be used */
+  floating?: boolean;
 }) {
   const t = useT();
   return createPortal(
     <AnimatePresence>
       {open && (
-        <ModalLayer>
+        <ModalLayer through={floating}>
           {/* closes only from its own buttons (✕ / ยกเลิก …): a tap outside or Esc must not throw away what was typed */}
-          <div className="modal-scrim fixed inset-0 bg-slate-900/40" />
-          <motion.div role="dialog" aria-modal="true"
+          {!floating && <div className="modal-scrim fixed inset-0 bg-slate-900/40" />}
+          <motion.div role="dialog" aria-modal={!floating}
             className={cn('ds-modal relative my-6 flex w-full flex-col', SIZES[size], className)}
             initial={{ opacity: 0, y: 14, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.98 }}
             transition={{ type: 'spring', stiffness: 420, damping: 34 }}>
@@ -48,11 +50,11 @@ export function Modal({
 
 /** The full-screen layer behind a dialog. Once closing starts it lets taps through, even if the exit animation is cut short
  *  (phone app switched away mid-animation): an invisible layer left over the page would make the whole app look frozen. */
-function ModalLayer({ children }: { children: ReactNode }) {
+function ModalLayer({ children, through }: { children: ReactNode; through?: boolean }) {
   const present = useIsPresent();
   return (
-    <motion.div className="fixed inset-0 z-[900] flex items-start justify-center overflow-y-auto p-3 sm:items-center sm:p-6"
-      style={{ pointerEvents: present ? 'auto' : 'none' }}
+    <motion.div className={cn('fixed inset-0 z-[900] flex items-start justify-center overflow-y-auto p-3 sm:items-center sm:p-6', through && present && '[&>*]:pointer-events-auto')}
+      style={{ pointerEvents: present && !through ? 'auto' : 'none' }}
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
       {children}
     </motion.div>

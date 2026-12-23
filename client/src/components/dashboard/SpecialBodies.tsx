@@ -65,7 +65,7 @@ function DropdownSlicer({ items, selected, multi, search, placeholder, onChange,
     <>
       <button ref={btn} type="button" onClick={() => setOpen((o) => !o)} onMouseDown={(e) => e.stopPropagation()}
         style={{ background: look.controlBg || undefined, borderColor: look.controlBorder || undefined, borderRadius: look.radius, color: selected.length ? look.color || undefined : undefined }}
-        className={cn('flex h-10 w-full items-center gap-2 rounded-xl border border-line bg-surface px-3 text-left', selected.length ? 'text-ink' : 'text-muted')}>
+        className={cn('flex h-full max-h-10 w-full items-center gap-2 rounded-xl border border-line bg-surface px-3 text-left', selected.length ? 'text-ink' : 'text-muted')}>
         <span className="min-w-0 flex-1 truncate">{text}</span>
         {selected.length > 0 && <span role="button" tabIndex={0} aria-label="ล้างตัวกรอง" onClick={(e) => { e.stopPropagation(); onChange([]); }} className="rounded p-0.5 hover:bg-ink/10"><X className="h-3.5 w-3.5" /></span>}
         <ChevronDown className="h-4 w-4 shrink-0 text-muted" />
@@ -165,19 +165,21 @@ export function SlicerBody({ w, editing }: { w: Widget; editing?: boolean }) {
     // a single-bound filter keeps its value in `value`; recover the side from the op
     const lo = cur?.op === 'lte' ? '' : a;
     const hi = cur?.op === 'lte' ? a : b;
+    const input = (value: string, on: (v: string) => void, placeholder: string) => <input type={type} value={value} onChange={(e) => on(e.target.value)} className="ds-input" style={{ background: look.controlBg || undefined, borderColor: look.controlBorder || undefined, borderRadius: look.radius }} placeholder={placeholder} aria-label={placeholder} />;
     body = (
-      <div className="flex items-center gap-2" onMouseDown={(e) => e.stopPropagation()}>
-        <input type={type} value={lo} onChange={(e) => upd(e.target.value, hi)} className="ds-input h-9 min-w-0 flex-1 px-2" style={{ background: look.controlBg || undefined, borderColor: look.controlBorder || undefined, borderRadius: look.radius }} placeholder="ตั้งแต่" />
-        <span className="text-muted">–</span>
-        <input type={type} value={hi} onChange={(e) => upd(lo, e.target.value)} className="ds-input h-9 min-w-0 flex-1 px-2" style={{ background: look.controlBg || undefined, borderColor: look.controlBorder || undefined, borderRadius: look.radius }} placeholder="ถึง" />
-        {cur && <button onClick={() => set(null)} aria-label="ล้าง" className="rounded p-1 hover:bg-ink/10"><X className="h-4 w-4" /></button>}
+      <div className="slicer-range" data-type={type} data-clear={cfg.showLabel === false || undefined} onMouseDown={(e) => e.stopPropagation()}>
+        <div>
+          {input(lo, (v) => upd(v, hi), 'ตั้งแต่')}<span className="text-muted">–</span>{input(hi, (v) => upd(lo, v), 'ถึง')}
+          {cur && cfg.showLabel === false && <button onClick={() => set(null)} aria-label="ล้าง" className="rounded p-1 hover:bg-ink/10"><X className="h-4 w-4" /></button>}
+        </div>
       </div>
     );
   }
   return (
     <div className="flex h-full flex-col gap-1.5" style={{ fontSize: cfg.fontSize ?? 14, color: cfg.textColor || undefined }} onMouseDown={(e) => { if (!editing) e.stopPropagation(); }}>
       {cfg.showLabel !== false && <p className="flex items-center gap-2 font-medium opacity-70" style={{ fontSize: cfg.labelSize ?? 12, color: cfg.labelColor || undefined, opacity: cfg.labelColor ? 1 : undefined }}>{cfg.label || col.name}{cur && <button className="ml-auto text-[11px] text-primary hover:underline" onClick={() => set(null)}>ล้าง</button>}</p>}
-      <div className="min-h-0 flex-1 overflow-y-auto">{loading && !items.length && listMode ? <div className="skeleton h-9 w-full" /> : body}</div>
+      {/* one control = exactly as high as the card leaves room for (it never scrolls); only lists and buttons may need to */}
+      <div className={cn('min-h-0 flex-1', ['list', 'radio', 'chips'].includes(mode) && 'overflow-y-auto')}>{loading && !items.length && listMode ? <div className="skeleton h-full max-h-9 w-full" /> : body}</div>
     </div>
   );
 }
@@ -187,9 +189,9 @@ function SearchInput({ value, onChange, look }: { value: string; onChange: (v: s
   const d = useDebounce(v, 350);
   useEffect(() => { if (d !== value) onChange(d); }, [d]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3" style={{ background: look.controlBg || undefined, borderColor: look.controlBorder || undefined, borderRadius: look.radius }} onMouseDown={(e) => e.stopPropagation()}>
+    <div className="flex h-full max-h-10 items-center gap-2 rounded-xl border border-line bg-surface px-3" style={{ background: look.controlBg || undefined, borderColor: look.controlBorder || undefined, borderRadius: look.radius }} onMouseDown={(e) => e.stopPropagation()}>
       <Search className="h-4 w-4 text-muted" />
-      <input value={v} onChange={(e) => setV(e.target.value)} placeholder="พิมพ์เพื่อค้นหา…" className="h-10 w-full bg-transparent outline-none" />
+      <input value={v} onChange={(e) => setV(e.target.value)} placeholder="พิมพ์เพื่อค้นหา…" className="h-full min-w-0 flex-1 bg-transparent outline-none" />
     </div>
   );
 }
