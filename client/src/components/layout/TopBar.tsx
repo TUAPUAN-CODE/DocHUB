@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAiPanel } from '@/modules/ai/useAiPanel';
 import { canSee } from '@/lib/pages';
 import { ArrowLeft, Bell, Sparkles, CheckCheck, ChevronDown, FileSpreadsheet, Folder, Lock, LogOut, Menu, Minus, PanelLeft, PanelLeftClose, PanelLeftDashed, Palette, Plus, Search, UserCircle, X, ZoomIn } from 'lucide-react';
 import { searchApi, SearchResult } from '@/api/endpoints';
 import { useDebounce } from '@/hooks';
 import { cn } from '@/lib/cn';
+import { useTopBack } from '@/lib/useTopBack';
 import { relTime, ROLE_LABEL } from '@/lib/format';
 import { useAuth } from '@/store/auth';
 import { useNotifications } from '@/store/notifications';
@@ -224,9 +225,7 @@ function ZoomButton() {
 function BackButton() {
   const t = useT();
   const nav = useNavigate();
-  useLocation(); // re-render on every navigation
-  // react-router numbers the history entries it makes; 0 = the page this tab was opened on
-  if (!((window.history.state as { idx?: number } | null)?.idx ?? 0)) return null;
+  if (!useTopBack()) return null;
   return (
     <button onClick={() => nav(-1)} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl hover:bg-ink/5" aria-label={t('ย้อนกลับ')} title={t('ย้อนกลับ')}><ArrowLeft className="h-5 w-5" /></button>
   );

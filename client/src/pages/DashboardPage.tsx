@@ -19,6 +19,7 @@ import { NoAccessView } from '@/components/files/Dialogs';
 import { AI_DASH_EVENT } from '@/modules/ai/useAiPanel';
 import { isTyping, useLoad } from '@/hooks';
 import { cn } from '@/lib/cn';
+import { useTopBack } from '@/lib/useTopBack';
 import { confirmDialog, toast } from '@/store/ui';
 import { ColumnFilter, DashboardMeta, LV, Widget, WidgetType } from '@/types';
 
@@ -60,6 +61,7 @@ export default function DashboardPage() {
   const nav = useNavigate();
   // opened from Application: the back arrow goes back there (not to the file)
   const fromApps = (useLocation().state as { from?: string } | null)?.from === '/apps';
+  const topBack = useTopBack();
   const [sp] = useSearchParams();
   const { data, loading, error, reload } = useLoad(() => dashboardsApi.get(dashId), [dashId]);
   const [meta, setMeta] = useState<DashboardMeta | null>(null);
@@ -309,7 +311,7 @@ export default function DashboardPage() {
         </div>
       )}
       <div className={cn('dash-head shrink-0 flex-wrap items-center gap-2 px-4 pb-3 sm:px-6', full ? 'hidden' : 'flex')}>
-        <Link to={fromApps ? '/apps' : `/files/${fileId}`} className="grid h-9 w-9 place-items-center rounded-xl hover:bg-ink/5" aria-label={fromApps ? 'กลับไปที่ Application' : 'กลับไปที่ไฟล์'}><ArrowLeft className="h-5 w-5" /></Link>
+        {!topBack && <Link to={fromApps ? '/apps' : `/files/${fileId}`} className="grid h-9 w-9 place-items-center rounded-xl hover:bg-ink/5" aria-label={fromApps ? 'กลับไปที่ Application' : 'กลับไปที่ไฟล์'}><ArrowLeft className="h-5 w-5" /></Link>}
         {edit ? (
         <div className="min-w-0">
           <p className="truncate text-xs text-muted">{data.file.name}</p>

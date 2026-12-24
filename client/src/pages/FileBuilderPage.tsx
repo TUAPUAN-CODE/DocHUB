@@ -12,6 +12,7 @@ import { Field, Select, TextArea, TextInput } from '@/components/ui/Inputs';
 import { Avatar, ColorInput, PermBadge } from '@/components/ui/misc';
 import { SearchSelect } from '@/components/ui/SearchSelect';
 import { cn } from '@/lib/cn';
+import { useTopBack } from '@/lib/useTopBack';
 import { newDraft, TEMPLATES, TYPE_META } from '@/lib/columnTypes';
 import { useData } from '@/store/data';
 import { toast } from '@/store/ui';
@@ -25,6 +26,7 @@ const fromTemplate = (id: string) => (TEMPLATES.find((t) => t.id === id) ?? TEMP
 
 export default function FileBuilderPage() {
   const nav = useNavigate();
+  const topBack = useTopBack();
   const [sp] = useSearchParams();
   const tree = useData((s) => s.tree);
   const [step, setStep] = useState(0);
@@ -92,7 +94,7 @@ export default function FileBuilderPage() {
   return (
     <Page>
       <div className="mb-6 flex items-center gap-3">
-        <button onClick={() => nav(-1)} className="grid h-10 w-10 place-items-center rounded-xl hover:bg-ink/5" aria-label="ย้อนกลับ"><ArrowLeft className="h-5 w-5" /></button>
+        {!topBack && <button onClick={() => nav(-1)} className="grid h-10 w-10 place-items-center rounded-xl hover:bg-ink/5" aria-label="ย้อนกลับ"><ArrowLeft className="h-5 w-5" /></button>}
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight">สร้างฟอร์มเอกสาร</h1>
           <p className="text-sm text-muted">กำหนดโครงสร้างตาราง ชนิดข้อมูล และผู้มีสิทธิ์ ก่อนเริ่มกรอกข้อมูล</p>

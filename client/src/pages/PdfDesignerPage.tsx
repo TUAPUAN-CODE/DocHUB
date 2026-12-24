@@ -13,6 +13,7 @@ import { MenuList, Popover } from '@/components/ui/Popover';
 import { Modal } from '@/components/ui/Modal';
 import { useLoad } from '@/hooks';
 import { cn } from '@/lib/cn';
+import { useTopBack } from '@/lib/useTopBack';
 import { loadCols } from '@/lib/dashCols';
 import { generatePdf } from '@/lib/pdf/build';
 import { Block, blockLabel, BlockType, defaultTemplate, newBlock, newTemplate, PDF_FONTS, PdfFont, PdfTemplate, uid } from '@/lib/pdf/types';
@@ -41,6 +42,7 @@ const blockSummary = (b: Block) => {
 
 export default function PdfDesignerPage() {
   const { fileId = '' } = useParams();
+  const topBack = useTopBack();
   const me = useAuth((s) => s.user);
   const file = useLoad(() => filesApi.get(fileId), [fileId]);
   const saved = useLoad(() => pdfApi.get(fileId), [fileId]);
@@ -239,7 +241,7 @@ export default function PdfDesignerPage() {
   return (
     <div className="flex h-[calc(100dvh-4rem)] flex-col px-3 pb-3 sm:px-6">
       <div className="flex shrink-0 flex-wrap items-center gap-2 pb-2">
-        <Link to={`/files/${fileId}`} className="grid h-9 w-9 place-items-center rounded-xl hover:bg-ink/5" aria-label="กลับ"><ArrowLeft className="h-5 w-5" /></Link>
+        {!topBack && <Link to={`/files/${fileId}`} className="grid h-9 w-9 place-items-center rounded-xl hover:bg-ink/5" aria-label="กลับ"><ArrowLeft className="h-5 w-5" /></Link>}
         <div className="min-w-0"><p className="truncate text-xs text-muted">{fileName}</p><h1 className="text-lg font-semibold">ออกแบบรูปแบบ PDF</h1></div>
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <Button variant="secondary" size="sm" icon={<Share2 className="h-4 w-4" />} onClick={() => void openShare()} disabled={!templates.length}>ใช้เป็นรูปแบบกลาง</Button>

@@ -13,6 +13,7 @@ import { ColorInput, EmptyState, PageHeader, PermBadge, RoleBadge, Skeleton } fr
 import { TagChip, TagPicker } from '@/components/ui/TagChip';
 
 import { cn } from '@/lib/cn';
+import { useTopBack } from '@/lib/useTopBack';
 import { ROLE_LABEL } from '@/lib/format';
 import { useAuth } from '@/store/auth';
 import { confirmDialog, toast } from '@/store/ui';
@@ -32,6 +33,7 @@ const ROLES = ['viewer', 'user', 'master', 'admin'] as const;
  */
 export default function AppsPage() {
   const nav = useNavigate();
+  const topBack = useTopBack();
   const role = useAuth((s) => s.user?.role);
   const title = useAuth((s) => s.user?.pageLabels?.apps) || 'Application';
   const admin = role === 'admin' || role === 'root';
@@ -88,7 +90,7 @@ export default function AppsPage() {
 
   return (
     <Page>
-      {folder && (
+      {folder && !topBack && (
         <button type="button" onClick={closeFolder} className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink/80 hover:border-primary hover:text-primary">
           <ArrowLeft className="h-4 w-4" />{title}
         </button>
