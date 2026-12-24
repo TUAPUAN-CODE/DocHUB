@@ -125,7 +125,7 @@ DECLARE idcur CURSOR LOCAL FAST_FORWARD FOR SELECT old_id, new_id FROM @ids;
 OPEN idcur; FETCH NEXT FROM idcur INTO @o, @nw;
 WHILE @@FETCH_STATUS = 0
 BEGIN
-    SET @oldTxt = CONVERT(NVARCHAR(36), @o); SET @newTxt = CONVERT(NVARCHAR(36), @nw);
+    SET @oldTxt = CONVERT(NVARCHAR(36), @o); SET @newTxt = LOWER(CONVERT(NVARCHAR(36), @nw)); -- ตัวพิมพ์เล็ก: หน้าเว็บเทียบ id เป็นข้อความ (ตัวใหญ่ = ตัวกรองขึ้น "ยังไม่ได้ตั้งค่า")
     SET @k = 1;
     WHILE @k <= @kmax
     BEGIN

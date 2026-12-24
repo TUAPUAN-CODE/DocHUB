@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createCpuPainter, A0, D } from '../src/components/dashboard/bone3d/cpu.ts';
+import { partSize } from '../src/components/dashboard/bone3d/parts.ts';
 
 const at = (p) => new URL(p, import.meta.url);
 const open = (f) => { const b = readFileSync(at(`../public/bone3d/${f}`)), a = b.buffer.slice(b.byteOffset, b.byteOffset + b.length), len = new DataView(a).getUint32(0, true); return { a, o: 4 + len, head: JSON.parse(new TextDecoder().decode(new Uint8Array(a, 4, len))) }; };
@@ -34,4 +35,8 @@ test('bands put together are the same picture as one piece, also when the bands 
 
 test('the same painter gives the same picture again (nothing is left from the picture before)', () => {
   const p = painter(), first = paint(p, shot()); paint(p, shot({ t: 9, hot: 4, hotK: 1 })); assert.deepEqual([...paint(p, shot()).out], [...first.out]);
+});
+
+test('the size of a part is read from the column name, decimals too', () => {
+  assert.deepEqual(['No.2 ก้างข้างลำตัว 1-2 cm', 'No.3 ก้างท้อง >2 cm', 'No.2 ก้างข้างลำตัว <1.25 cm', 'No.3 ก้างท้อง >1.25 cm', 'No.4 ก้างลูกครีบ'].map(partSize), ['1-2 cm', '>2 cm', '<1.25 cm', '>1.25 cm', '']);
 });

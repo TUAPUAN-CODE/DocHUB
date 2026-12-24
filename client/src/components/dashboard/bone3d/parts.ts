@@ -13,7 +13,7 @@ export const BONE_PARTS: { n: number; name: string; color: string; top: boolean 
 /** "No.2 ก้างข้างลำตัว 1-2 cm" → 2 (null: the column is not a bone part) */
 export const partNo = (name: string | null | undefined): number | null => { const m = /No\.?\s*(\d+)/i.exec(name ?? ''); return m ? Number(m[1]) : null; };
 /** "No.2 ก้างข้างลำตัว 1-2 cm" → "1-2 cm" ('' = the part has no sizes) */
-export const partSize = (name: string): string => /[<>]?\s*\d+(\s*-\s*\d+)?\s*cm\s*$/i.exec(name)?.[0].trim() ?? '';
+export const partSize = (name: string): string => /[<>]?\s*\d+(\.\d+)?(\s*-\s*\d+(\.\d+)?)?\s*cm\s*$/i.exec(name)?.[0].trim() ?? '';
 
 export interface PartCount { total: number; sizes: { label: string; value: number }[]; shifts: { label: string; value: number }[] }
 /** counts per part from the widget's data: one series per column (No.1, No.2 <1 cm …), categories = shift (DS / NS) */
