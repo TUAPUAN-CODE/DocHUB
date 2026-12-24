@@ -96,6 +96,8 @@ function KpiBody({ w, data, onOpen }: { w: Widget; data: WidgetData; onOpen?: ()
   const hit = target !== null && v !== null && v !== undefined ? v >= target : null;
   const text = `${c.prefix ?? ''}${v === null || v === undefined ? '–' : fmtNumber(v, c.decimals ?? 0)}${c.suffix ?? ''}`;
   // size from the card height / width, then shrunk so the whole number fits the card (a long number or suffix used to be cut at the edge)
+  // config.zeroColor (counts of defects): 0 found = this colour, but only when there are rows — nothing recorded is grey, not good news
+  const color = !c.zeroColor || v ? c.color || primary : data.totalRows > 0 && v === 0 ? c.zeroColor : 'rgb(var(--c-muted))';
   const room = Math.max(40, w.w - 32);
   const wanted = Math.max(14, Math.min(Math.max(20, Math.min(w.h * 0.34, w.w * 0.16)), 72, room / (Math.max(1, text.length) * 0.6)));
   // what is left under the title (measured: padding, title size and the phone layout differ). A low card used to cut the line "จาก … แถว" in half:
@@ -114,7 +116,7 @@ function KpiBody({ w, data, onOpen }: { w: Widget; data: WidgetData; onOpen?: ()
   const size = left > 0 ? Math.max(12, Math.min(wanted, tight && note ? left - 17 : left)) : wanted;
   const body = (
     <>
-      <p className="overflow-visible whitespace-nowrap font-semibold leading-none tracking-tight tabular-nums" style={{ color: c.color || primary, fontSize: `${Math.floor(size)}px` }}>
+      <p className="overflow-visible whitespace-nowrap font-semibold leading-none tracking-tight tabular-nums" style={{ color, fontSize: `${Math.floor(size)}px` }}>
         {text}
       </p>
       {note && <p className="shrink-0 truncate text-xs opacity-70" style={tight ? { marginTop: 2, lineHeight: '15px' } : { marginTop: 8 }}>
@@ -263,7 +265,7 @@ export function phoneSized(w: Widget): Widget {
 /** the same widget with its colours made light enough for the dark sea */
 function seaColored(w: Widget): Widget {
   const c = { ...(w.config ?? {}) }, s = { ...(w.style ?? {}) };
-  for (const k of ['color', 'cumColor', 'labelColor']) if (c[k]) c[k] = onDark(c[k]);
+  for (const k of ['color', 'zeroColor', 'cumColor', 'labelColor']) if (c[k]) c[k] = onDark(c[k]);
   if (CHART_TYPES.includes(w.type)) c.colors = (c.colors?.length ? c.colors : PALETTE).map(onDark);
   if (Array.isArray(c.seriesOverrides)) c.seriesOverrides = c.seriesOverrides.map((v: any) => (v?.color ? { ...v, color: onDark(v.color) } : v));
   if (c.colorByName) c.colorByName = Object.fromEntries(Object.entries(c.colorByName).map(([k, v]) => [k, onDark(v as string)]));

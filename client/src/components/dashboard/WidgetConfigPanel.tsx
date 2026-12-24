@@ -419,6 +419,7 @@ function StyleTab({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }) 
           <Num label="ทศนิยม" value={c.decimals ?? 0} onChange={(v) => setC({ decimals: v })} min={0} max={6} />
           <Num label="เป้าหมาย" value={c.target} onChange={(v) => setC({ target: v })} />
           <Field label="สีตัวเลข" className="col-span-2"><ColorInput value={c.color} onChange={(v) => setC({ color: v ?? '' })} allowEmpty /></Field>
+          <Field label="สีเมื่อเป็น 0 (เช่น ไม่พบของเสีย = เขียว)" className="col-span-2"><ColorInput value={c.zeroColor} onChange={(v) => setC({ zeroColor: v ?? undefined })} allowEmpty /></Field>
           <div className="col-span-2"><Toggle checked={!c.hideRows} onChange={(v) => setC({ hideRows: !v })} label="แสดงจำนวนแถวใต้ตัวเลข (จาก … แถว)" /></div>
           <div className="col-span-2"><KpiDrillSettings w={w} setC={setC} /></div>
         </div>
