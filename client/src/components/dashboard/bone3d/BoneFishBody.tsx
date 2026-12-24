@@ -47,16 +47,16 @@ export function BoneFishBody({ w, refreshKey, editing }: { w: Widget; refreshKey
   const useCpu = () => { noGpu.on = true; setReady(false); setSpin(false); setCpu(true); };
 
   useEffect(() => {
-    let dead = false, raf = 0, last = 0, t = 1.2, visible = true, slow = 0, cap = 2, first = true;
+    let dead = false, raf = 0, last = 0, t = 1.2, visible = true, slow = 0, cap = 2.6, first = true;
     let L: { W: number; H: number; top: number; h: number; scale: number; cards: Map<number, [number, number]> } | null = null;
     const root = box.current!, cv = canvas.current!, ln = lines.current!;
     const layout = () => {
       const s = scene.current; if (!s || !root.clientWidth) return;
       const W = root.clientWidth, H = root.clientHeight, r = root.getBoundingClientRect(), scale = r.width / W || 1; // the dashboard canvas is zoomed with CSS
-      const c = cv.getBoundingClientRect(), dpr = Math.min(cap, Math.max(.75, (window.devicePixelRatio || 1) * scale));
+      const c = cv.getBoundingClientRect(), seen = Math.max(.75, (window.devicePixelRatio || 1) * scale), dpr = Math.min(2, cap, seen), fine = Math.min(cap, seen * 1.5); // the bones are drawn finer than the screen and shrunk: sharp lines, no jagged edges
       L = { W, H, top: (c.top - r.top) / scale, h: c.height / scale, scale, cards: new Map() };
       for (const p of BONE_PARTS) { const b = cards.current.get(p.n)?.getBoundingClientRect(); if (b) L.cards.set(p.n, [(b.left - r.left + b.width / 2) / scale, ((p.top ? b.bottom : b.top) - r.top) / scale]); }
-      s.setSize(W, L.h, dpr);
+      s.setSize(W, L.h, cpu ? dpr : fine);
       ln.width = Math.round(W * dpr); ln.height = Math.round(H * dpr);
     };
     const draw = () => {
@@ -86,7 +86,7 @@ export function BoneFishBody({ w, refreshKey, editing }: { w: Widget; refreshKey
       if (live.current.play) t += dt;
       // the zoom of the dashboard changed (full screen, + / −): sharpness follows
       if (L && Math.abs(root.getBoundingClientRect().width / L.W - L.scale) > .01) layout();
-      if (raw < 1 && !cpu) { slow = slow * .97 + raw * .03; if (slow > .045 && cap > 1) { cap = 1; slow = 0; layout(); } } // weak machine: fewer pixels
+      if (raw < 1 && !cpu) { slow = slow * .97 + raw * .03; if (slow > .040 && cap > 1) { cap = cap > 2 ? 1.6 : 1; slow = 0; layout(); } } // weak machine: fewer pixels
       scene.current.render(t, dt, live.current.hot, !live.current.play, shown);
     };
     const shown = () => { draw(); if (first) { first = false; setReady(true); } }; // the still picture goes when the first picture of the model is there

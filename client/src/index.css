@@ -514,7 +514,10 @@ html:root .dash-page.dash-sea .dash-head [aria-selected=true], html:root .dash-p
 html:root .dash-page.dash-sea .ds-widget .bg-surface { background-color: rgb(12 46 66 / .75); border-color: rgb(130 205 225 / .28); box-shadow: none; }
 html:root .dash-page.dash-sea .ds-widget:hover { transform: none; }
 /* the figures at the top stand on the water: a thin line instead of a box */
-html:root .dash-page.dash-sea .ds-widget[data-kind=kpi] { border-width: 0 0 0 1px !important; border-color: rgb(140 210 228 / .3) !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
+html:root .dash-page.dash-sea .ds-widget[data-kind=kpi] { border-width: 0 0 0 1px !important; border-color: rgb(140 210 228 / .5) !important; border-radius: 0 14px 14px 0 !important; background: linear-gradient(90deg, rgb(2 18 30 / .74), rgb(2 18 30 / .58)) !important; box-shadow: none !important; }
+/* the surface of the sea is bright: what is written on it lies on dark glass */
+.dash-sea .bone-card { background: rgb(2 18 30 / .62); }
+.dash-sea .bone-card:hover, .dash-sea .bone-card[data-on] { background: color-mix(in srgb, var(--c) 16%, rgb(2 18 30 / .78)); }
 .dash-sea .ds-widget .opacity-60, .dash-sea .ds-widget .opacity-70 { opacity: .9; }
 .dash-sea .recharts-cartesian-grid line { stroke-opacity: .55; }
 .dash-sea .recharts-legend-item-text { color: #e6f4f8 !important; }

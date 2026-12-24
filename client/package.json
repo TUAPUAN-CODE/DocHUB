@@ -9,7 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --test scripts/qrPayload.test.mjs scripts/bone3d.test.mjs"
+    "test": "node --test scripts/qrPayload.test.mjs scripts/bone3d.test.mjs scripts/sea.test.mjs"
   },
   "dependencies": {
     "@fontsource/noto-sans-khmer": "^5.3.0",

@@ -6,10 +6,11 @@
  * Two painters draw the same scene: the graphics card (gpuPainter, WebGL) and the processor (cpuPainter -> cpu.ts) for browsers that give no WebGL.
  */
 import * as THREE from 'three';
-import { A0, CA, D, FOG, SA, SW, sway, type Draw, type Shot, type V3 } from './cpu';
+import { A0, BONE, CA, D, FOG, SA, SW, sway, type Draw, type Shot, type V3 } from './cpu';
+import { glowTable } from './glow';
 
 interface Head { n: number; i: number; wide: boolean; draw: Draw; pivot: V3[]; far: number[][]; farShift: [number, number]; spot: Record<string, V3> }
-interface Mesh { head: Head; pos: Int16Array; nrm: Int8Array; uv: Uint16Array; idx: Uint16Array | Uint32Array }
+interface Mesh { head: Head; pos: Int16Array; nrm: Int8Array; uv: Uint16Array; idx: Uint16Array | Uint32Array; glow?: Uint8Array }
 
 /** 1 unit = 100 px of the anatomy picture, middle at px 685, 390 */
 const VIEW_W = 12.2, VIEW_H = 6.02;
@@ -32,14 +33,16 @@ const loadLite = () => (lite ??= fetch(`/bone3d/tuna-lite.bin${VER}`).then((r) =
   const len = new DataView(b).getUint32(0, true); return { draw: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, len))).draw as Draw, idx: new Uint16Array(b, 4 + len) };
 }).catch((e) => { lite = null; throw e; }));
 
-const VERT = `attribute vec4 aP;attribute vec4 aN;attribute vec2 aU;
-uniform float uT,uAmp,uM,uHot;uniform mat3 uF1,uF2,uF3;uniform vec3 uP1,uP2,uP3,uS1;
-varying vec3 vN0,vN,vW,vO,vS;varying vec2 vU;varying float vPart,vIns,vEm,vHot,vFar;
+const VERT = `attribute vec4 aP,aN,aG;attribute vec2 aU;
+uniform float uT,uAmp,uM,uHeat[11];uniform vec3 uTint[11];uniform mat3 uF1,uF2,uF3;uniform vec3 uP1,uP2,uP3,uS1;
+varying vec3 vN0,vN,vW,vO,vS;varying vec2 vU;varying float vPart,vIns,vEm,vHot,vFar;varying vec3 vHotC;
 float sw(float x){float s=max(0.,(x+5.6)/11.2);return uAmp*(${SW.head.toFixed(3)}+${SW.tail.toFixed(3)}*s*s)*sin(x*${SW.k.toFixed(3)}-uT*${SW.w.toFixed(3)});}
 void main(){
  vec3 p=aP.xyz/3200.,n=normalize(aN.xyz);vO=p;vN0=n;vU=aU;
  float w=aP.w<0.?aP.w+65536.:aP.w;vEm=floor(w/256.);vIns=(w-vEm*256.)/255.;vEm/=255.;
- float g=floor(aN.w/16.+.01);vPart=aN.w-16.*g;vHot=abs(vPart-uHot)<.5?1.:0.;
+ float g=floor(aN.w/16.+.01);vPart=aN.w-16.*g;int part=int(clamp(vPart+.5,0.,10.));
+ // how much the point is lit by the parts that are pointed at: its own and two beside it (glow.ts)
+ int ga=int(mod(aG.y,16.)+.5),gb=int(floor(aG.y/16.)+.5);vec3 q=vec3(uHeat[part]*aG.x,uHeat[ga]*aG.z,uHeat[gb]*aG.w)/255.;float qs=q.x+q.y+q.z;vHot=min(1.,qs);vHotC=qs>.002?(uTint[part]*q.x+uTint[ga]*q.y+uTint[gb]*q.z)/qs:vec3(1.);
  float home=dot(p-vec3(${(D * SA).toFixed(5)},0.,${(D * CA).toFixed(5)}),vec3(${(-SA).toFixed(6)},0.,${(-CA).toFixed(6)}));
  if(g>3.5){p=uP3+uF3*(p-uP3);n=uF3*n;}else if(g>1.5&&g<2.5){p=uP2+uF2*(p-uP2);n=uF2*n;}else if(g>.5&&g<1.5){p=uP1+uS1+uF1*(p-uP1);n=uF1*n;}
  p.z*=uM;n.z*=uM;
@@ -48,13 +51,15 @@ void main(){
  vec4 m=viewMatrix*vec4(vW,1.);vFar=max(0.,-m.z-home);gl_Position=projectionMatrix*m;
 }`;
 /* the light of the picture, measured on its bones: from above and from the side of the viewer. Colour = picture x light now / light in the picture */
-const FRAG = `uniform sampler2D uMap;uniform mat3 uAz;uniform vec3 uCam,uFog,uHotC;uniform float uT,uHotK,uMode,uDetail,uTurn;uniform vec3 uEdge;
-varying vec3 vN0,vN,vW,vO,vS;varying vec2 vU;varying float vPart,vIns,vEm,vHot,vFar;
+const FRAG = `uniform sampler2D uMap;uniform mat3 uAz;uniform vec3 uCam,uFog;uniform float uT,uHotK,uMode,uDetail,uTurn;uniform vec3 uEdge;
+varying vec3 vN0,vN,vW,vO,vS,vHotC;varying vec2 vU;varying float vPart,vIns,vEm,vHot,vFar;
 float hs(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float ns(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hs(i),hs(i+vec3(1,0,0)),f.x),mix(hs(i+vec3(0,1,0)),hs(i+vec3(1,1,0)),f.x),f.y),mix(mix(hs(i+vec3(0,0,1)),hs(i+vec3(1,0,1)),f.x),mix(hs(i+vec3(0,1,1)),hs(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float lit(vec3 n){return max(.16,.92+.50*n.y+.53*n.z);}
 void main(){
- const vec3 E=vec3(${SA.toFixed(5)},0.,${CA.toFixed(5)});vec4 tx=texture2D(uMap,vU);vec3 N=normalize(vN),N0=normalize(vN0),V=normalize(uCam-vW),c=tx.rgb;bool in_=!gl_FrontFacing;
+ const vec3 E=vec3(${SA.toFixed(5)},0.,${CA.toFixed(5)});vec4 tx=texture2D(uMap,vU);vec3 N=normalize(vN),N0=normalize(vN0),V=normalize(uCam-vW),c;bool in_=!gl_FrontFacing;
+ // the picture is shown smaller than it is: take it a little finer than the card would, and lift the fine lines out of it
+ tx.rgb=texture2D(uMap,vU,-.75).rgb;tx.rgb=clamp(tx.rgb+(tx.rgb-texture2D(uMap,vU,1.7).rgb)*.60*(1.-vEm),0.,1.);tx.rgb=mix(tx.rgb,tx.rgb*tx.rgb*(3.-2.*tx.rgb),.22*(1.-vEm));c=tx.rgb;
  float gz=dot(N0,E);if(gz<0.)N0-=2.*gz*E; // the surface was lit from the side of the viewer
  // where the picture looks along the surface it has no detail: calm colour with the grain of bone
  float g=(1.-smoothstep(.08,.30,abs(gz)))*step(uMode,.5)*(1.-vEm)*uTurn;
@@ -70,13 +75,20 @@ void main(){
  vec2 k=vW.xz*1.25+vec2(vW.y*.45,vW.y*.2);float t=uT*.5,ca=sin(k.x*1.3+sin(k.y*1.9+t*1.2)*1.1+t)+sin(k.y*2.0+sin(k.x*1.2-t)*1.3-t*.8);
  ca=1./(1.+ca*ca*2.2);c*=1.+(ca-.5)*.20*smoothstep(-.35,.9,N.y)*(1.-vEm);
  c=mix(c,uFog,(1.-exp(-vFar*.058))*(1.-.5*vEm));
- if(uHotK>.005){float l=dot(c,vec3(.35,.45,.2)),fr=pow(1.-abs(dot(N,V)),1.6);vec3 h=c*.35+uHotC*(l*1.05+.10+.42*fr);c=mix(c,mix(c*.40,h,vHot),uHotK);}
+ // a part that is pointed at is lit like the bones with painted lights: its shadows fill with the colour of its card, what is bright stays nearly white, the grain is kept. The other bones keep their colour and step back a little
+ if(uHotK>.005){const vec3 bone=vec3(${BONE.map((x) => x.toFixed(3)).join()});float l=dot(c,vec3(.35,.45,.2));vec3 h=(l*.97+.10)*(1.+.05*sin(uT*2.2))*mix(bone,vHotC,.70-.52*smoothstep(.25,.92,l));
+  c=mix(c,mix(mix(c,l*bone,.75)*.86,h,vHot),uHotK);}
  float al=uMode<.5?1.:tx.a;if(uMode>1.5){float b=dot(normalize(vS),V);if(vPart>.5)al*=smoothstep(-.93,-.70,b);else{float q=smoothstep(.1,-.7,b);c=min(c*(1.+.95*q),mix(vec3(1.),vec3(.70,.72,.74),q));al=pow(al,1.-.45*q);}} // the pair of fins on the far side; teeth of the far jaw only when they can be seen
  // enlarged, the fish fades out towards the edge of its window instead of being cut off
  float ed=1.;if(uEdge.z>0.){vec2 e=min(gl_FragCoord.xy,uEdge.xy-gl_FragCoord.xy);ed=smoothstep(0.,uEdge.z,min(e.x,e.y));}
  gl_FragColor=uMode<.5?vec4(c*ed,ed):vec4(c,al*ed);
 }`;
-const PICK = 'varying float vPart;void main(){float n=floor(vPart+.5);if(abs(vPart-n)>.004)discard;gl_FragColor=vec4((n+1.)/255.,0.,0.,1.);}';
+/** the breast fin covers what is behind it, for the pointer too */
+const PICK = 'uniform sampler2D uMap;uniform float uMode;varying vec2 vU;varying float vPart;void main(){if(uMode>1.5&&texture2D(uMap,vU).a<.5)discard;float n=floor(vPart+.5);if(abs(vPart-n)>.004)discard;gl_FragColor=vec4((n+1.)/255.,0.,0.,1.);}';
+/** what shines, for the light in the water behind it: the colour of the parts that are pointed at, deeper than on the bone; black for everything that covers them */
+const SHINE = 'uniform sampler2D uMap;uniform float uMode;varying float vHot;varying vec3 vHotC;varying vec2 vU;void main(){if(uMode>.5&&(uMode<1.5||texture2D(uMap,vU).a<.5))discard;gl_FragColor=vec4(pow(vHotC/max(vHotC.r,max(vHotC.g,vHotC.b)),vec3(1.5))*vHot*vHot,1.);}';
+const FLAT = 'varying vec2 u;void main(){u=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}';
+const BLUR = 'uniform sampler2D m;uniform vec2 d;varying vec2 u;void main(){vec3 c=texture2D(m,u).rgb*.1964;c+=(texture2D(m,u+d*1.411).rgb+texture2D(m,u-d*1.411).rgb)*.2969;c+=(texture2D(m,u+d*3.294).rgb+texture2D(m,u-d*3.294).rgb)*.0945;c+=(texture2D(m,u+d*5.176).rgb+texture2D(m,u-d*5.176).rgb)*.0104;gl_FragColor=vec4(c,1.);}';
 /** soft lights around the coloured bones: px of the picture, radius px, colour */
 const GLOWS: [number, number, number, V3, number][] = [
   [503, 298, 46, [.10, .62, .66], .30], [478, 515, 44, [.12, .60, .66], .26], [690, 330, 92, [.75, .42, .12], .16], [935, 376, 84, [.80, .16, .18], .20], [776, 286, 34, [.16, .44, .62], .20],
@@ -101,7 +113,7 @@ const rotation = (x: number, y: number, z: number) => new THREE.Matrix3().setFro
 
 /** the moving parts of the scene, shared by both painters. The names are those of the shaders above */
 const makeState = (h: Head) => ({
-  uT: { value: 1.2 }, uAmp: { value: 0 }, uHot: { value: -1 }, uHotK: { value: 0 }, uHotC: { value: new THREE.Color('#fff') }, uFog: { value: new THREE.Color(...FOG) },
+  uT: { value: 1.2 }, uAmp: { value: 0 }, uHeat: { value: new Array<number>(11).fill(0) }, uTint: { value: Array.from({ length: 11 }, () => new THREE.Color('#fff')) }, uHotK: { value: 0 }, uFog: { value: new THREE.Color(...FOG) },
   uCam: { value: new THREE.Vector3() }, uAz: { value: new THREE.Matrix3() }, uDetail: { value: 0 }, uTurn: { value: 0 }, uEdge: { value: new THREE.Vector3() },
   uP1: { value: new THREE.Vector3(...h.pivot[0]) }, uP2: { value: new THREE.Vector3(...h.pivot[1]) }, uP3: { value: new THREE.Vector3(...h.pivot[2]) }, uF2: { value: new THREE.Matrix3() }, uF3: { value: new THREE.Matrix3() },
 });
@@ -118,7 +130,7 @@ interface Painter {
   look(x: number, y: number, W: number, H: number, see: (id: number, d: number) => void): number;
   dispose(): void;
 }
-const glow = (i: number, t: number, hotK: number) => GLOWS[i][4] * (1 + .22 * Math.sin(t * 1.7 + i * 1.9)) * (1 - .6 * hotK);
+const glow = (i: number, t: number, hotK: number) => GLOWS[i][4] * (1 + .22 * Math.sin(t * 1.7 + i * 1.9)) * (1 - .85 * hotK);
 
 /** throws when the browser gives no WebGL, or only emulates it (then the processor painter is quicker) */
 function openGpu(canvas: HTMLCanvasElement) {
@@ -132,20 +144,20 @@ function gpuPainter(ren: THREE.WebGLRenderer, img: HTMLImageElement, S: State, f
   const canvas = ren.domElement, map = new THREE.Texture(img); map.flipY = false; map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter; map.anisotropy = Math.min(8, ren.capabilities.getMaxAnisotropy()); map.needsUpdate = true;
   const U = { ...S, uMap: { value: map } };
   const geo = (part: keyof Head['draw']) => {
-    const g = new THREE.BufferGeometry(); g.setAttribute('aP', aP); g.setAttribute('aN', aN); g.setAttribute('aU', aU); g.setIndex(index); g.setDrawRange(m.head.draw[part][0], m.head.draw[part][1]); return g;
+    const g = new THREE.BufferGeometry(); g.setAttribute('aP', aP); g.setAttribute('aN', aN); g.setAttribute('aU', aU); g.setAttribute('aG', aG); g.setIndex(index); g.setDrawRange(m.head.draw[part][0], m.head.draw[part][1]); return g;
   };
-  const aP = new THREE.BufferAttribute(m.pos, 4), aN = new THREE.BufferAttribute(m.nrm, 4), aU = new THREE.BufferAttribute(m.uv, 2, true), index = new THREE.BufferAttribute(m.idx, 1);
+  const aP = new THREE.BufferAttribute(m.pos, 4), aN = new THREE.BufferAttribute(m.nrm, 4), aU = new THREE.BufferAttribute(m.uv, 2, true), aG = new THREE.BufferAttribute(m.glow ??= glowTable(m.head.n, m.pos, m.nrm, m.idx, m.head.draw), 4), index = new THREE.BufferAttribute(m.idx, 1);
   const trash: { dispose(): void }[] = [map];
-  const body = new THREE.Scene(), pick = new THREE.Scene();
-  const make = (part: keyof Head['draw'], side: 0 | 1, mode: number, pickable: boolean) => {
+  const body = new THREE.Scene(), pick = new THREE.Scene(), shine = new THREE.Scene();
+  const make = (part: keyof Head['draw'], side: 0 | 1, mode: number) => {
     const g = geo(part), own = { uM: { value: side ? -1 : 1 }, uMode: { value: mode }, ...fins[side] };
     const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: part === 'head' || part === 'veil' ? THREE.DoubleSide : THREE.FrontSide, uniforms: { ...U, ...own }, transparent: mode > 0, depthWrite: mode === 0 });
     const o = new THREE.Mesh(g, mat); o.frustumCulled = false; o.scale.z = side ? -1 : 1; body.add(o); trash.push(g, mat); // scale only tells three which way round the triangles are
-    if (pickable) { const pm = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: PICK, side: THREE.DoubleSide, uniforms: { ...U, ...own } }), q = new THREE.Mesh(g, pm); q.frustumCulled = false; q.scale.z = o.scale.z; pick.add(q); trash.push(pm); }
-    return o;
+    const twin = (to: THREE.Scene, frag: string, face: THREE.Side) => { const tm = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, side: face, uniforms: { ...U, ...own }, depthWrite: mode !== 1 }), q = new THREE.Mesh(g, tm); q.frustumCulled = false; q.scale.z = o.scale.z; q.renderOrder = mode; to.add(q); trash.push(tm); return q; };
+    return { o, seen: [twin(pick, PICK, THREE.DoubleSide), twin(shine, SHINE, mat.side)] };
   };
-  for (const side of [0, 1] as const) { make('head', side, 0, true); make('sym', side, 0, true); } make('one', 0, 0, true);
-  const veil = make('veil', 0, 1, true), fin = [make('fin', 0, 2, false), make('fin', 1, 2, false)];
+  for (const side of [0, 1] as const) { make('head', side, 0); make('sym', side, 0); } make('one', 0, 0);
+  const veil = make('veil', 0, 1).o, fin = [make('fin', 0, 2), make('fin', 1, 2)];
   body.children.forEach((o) => { o.renderOrder = o === veil ? 3 : 1; });
   // lights around the coloured bones: added to the water behind the skeleton
   const gg = new THREE.PlaneGeometry(2, 2), sprites = GLOWS.map(([u, v, r, c, k]) => {
@@ -154,16 +166,24 @@ function gpuPainter(ren: THREE.WebGLRenderer, img: HTMLImageElement, S: State, f
     const o = new THREE.Mesh(gg, mat); o.frustumCulled = false; o.renderOrder = -1; body.add(o); trash.push(mat); return { mat, k, p: unproject(u, v) };
   }); trash.push(gg);
 
+  // the light of a part that is pointed at in the water behind it: its shape, small, blurred twice (close and wide). The skeleton is drawn over it, so whatever is in front covers it
+  const halo = [3, 3, 3, 9, 9, 3].map((div) => ({ div, t: new THREE.WebGLRenderTarget(4, 4, { generateMipmaps: false }) })); halo.forEach((x) => trash.push(x.t));
+  const quad = (frag: string, uniforms: Record<string, THREE.IUniform>, add = false) => { const mat = new THREE.ShaderMaterial({ vertexShader: FLAT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false, ...(add ? { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor } : { blending: THREE.NoBlending }) }), o = new THREE.Mesh(gg, mat), sc = new THREE.Scene(); o.frustumCulled = false; sc.add(o); trash.push(mat); return sc; };
+  const bu = { m: { value: null as THREE.Texture | null }, d: { value: new THREE.Vector2() } }, blur = quad(BLUR, bu);
+  const lay = quad('uniform sampler2D a,b;uniform vec3 uEdge;uniform float uT;varying vec2 u;void main(){float ed=1.;if(uEdge.z>0.){vec2 e=min(gl_FragCoord.xy,uEdge.xy-gl_FragCoord.xy);ed=smoothstep(0.,uEdge.z,min(e.x,e.y));}vec3 h=texture2D(a,u).rgb*.55+texture2D(b,u).rgb*.95;float m=max(h.r,max(h.g,h.b));gl_FragColor=vec4(h*(m>.001?.62*(1.-exp(-1.5*m))/m:0.)*ed*(1.+.12*sin(uT*2.2)),0.);}', { a: { value: halo[0].t.texture }, b: { value: halo[4].t.texture }, uEdge: S.uEdge, uT: S.uT }, true);
+  const pass = (from: number, to: number, x: number, y: number) => { const t = halo[to].t; bu.m.value = halo[from].t.texture; bu.d.value.set(x / halo[from].t.width, y / halo[from].t.height); ren.setRenderTarget(t); ren.render(blur, cam); };
+
   const RT = 15, rt = new THREE.WebGLRenderTarget(RT, RT), px = new Uint8Array(RT * RT * 4); trash.push(rt);
   // the driver was reset: three starts again by itself when the browser gives the context back; if it does not, the processor takes over
   const gl = ren.getContext(); let wait = 0, over = false;
   canvas.addEventListener('webglcontextlost', () => { if (!over) wait = window.setTimeout(() => { if (!over && gl.isContextLost()) onLost(); }, 2500); });
   return {
-    size(w, h, r) { ren.setPixelRatio(r); ren.setSize(w, h, false); }, ratio: () => ren.getPixelRatio(), busy: () => false, shown: () => false,
+    size(w, h, r) { ren.setPixelRatio(r); ren.setSize(w, h, false); for (const x of halo) x.t.setSize(Math.max(4, Math.round(w * Math.min(r, 1.5) / x.div)), Math.max(4, Math.round(h * Math.min(r, 1.5) / x.div))); }, ratio: () => ren.getPixelRatio(), busy: () => false, shown: () => false,
     paint() {
-      const front = cam.position.z >= 0 ? 0 : 1, t = S.uT.value; fin[front].renderOrder = 4; fin[1 - front].renderOrder = 2;
+      const front = cam.position.z >= 0 ? 0 : 1, t = S.uT.value, lit = S.uHotK.value >= .005; fin[front].o.renderOrder = 4; fin[1 - front].o.renderOrder = 2; fin.forEach((f, i) => f.seen.forEach((q) => { q.visible = i === front; }));
       sprites.forEach((s, i) => { s.mat.uniforms.k.value = glow(i, t, S.uHotK.value); s.mat.uniforms.p.value.set(s.p[0], s.p[1], sway(s.p[0], t, S.uAmp.value)); });
-      ren.setRenderTarget(null); ren.setClearColor(0, 0); ren.render(body, cam);
+      if (lit) { ren.setRenderTarget(halo[5].t); ren.setClearColor(0, 1); ren.render(shine, cam); pass(5, 1, 1, 0); pass(1, 2, 0, 1); pass(2, 3, 2, 0); pass(3, 4, 0, 1.4); pass(4, 3, 1.4, 0); pass(3, 4, 0, 1); pass(2, 1, 1, 0); pass(1, 0, 0, 1); }
+      ren.setRenderTarget(null); ren.setClearColor(0, 0); if (lit) { ren.render(lay, cam); ren.autoClear = false; } ren.render(body, cam); ren.autoClear = true;
     },
     look(x, y, W, H, see) { // ids are drawn into a 15 x 15 window around the point
       const h = RT >> 1; cam.setViewOffset(W, H, x - h, y - h, RT, RT); ren.setRenderTarget(rt); ren.setClearColor(0, 0); ren.clear(); ren.render(pick, cam); ren.readRenderTargetPixels(rt, 0, 0, RT, RT, px); ren.setRenderTarget(null); cam.clearViewOffset();
@@ -189,30 +209,40 @@ async function cpuPainter(canvas: HTMLCanvasElement, img: HTMLImageElement, l: {
     wk.postMessage({ points: { n: m.head.n, pivot: m.head.pivot, farShift: m.head.farShift, pos: m.pos, nrm: m.nrm, uv: m.uv }, idx: l.idx, draw: l.draw, tex, tw: c.width, th: c.height });
   }))).catch((e) => { stop(); throw e; });
   const halo = GLOWS.map(([, , , rgb]) => { const e = document.createElement('canvas'), q = e.getContext('2d')!, k = Math.max(...rgb), d = q.createRadialGradient(32, 32, 0, 32, 32, 32); e.width = e.height = 64; for (let i = 0; i <= 8; i++) { const a = 1 - i / 8; d.addColorStop(i / 8, `rgba(${rgb.map((v) => Math.round(v / k * 255)).join()},${(a * a * (.6 + .4 * a)).toFixed(3)})`); } q.fillStyle = d; q.fillRect(0, 0, 64, 64); return e; });
+  // the light of a part that is pointed at in the water behind it, from the part numbers of the picture: its shape at a quarter of the size, blurred close and wide
+  const aura = document.createElement('canvas'), ag = aura.getContext('2d')!;
+  const soften = (a: Float32Array, w: number, h: number, r: number) => { const b = new Float32Array(a.length), k = 1 / (2 * r + 1); for (let n = 0; n < 3; n++) { for (let y = 0; y < h; y++) { let s = 0; for (let x = -r; x < w; x++) { s += (x + r < w ? a[y * w + x + r] : 0) - (x - r - 1 >= 0 ? a[y * w + x - r - 1] : 0); if (x >= 0) b[y * w + x] = s * k; } } for (let x = 0; x < w; x++) { let s = 0; for (let y = -r; y < h; y++) { s += (y + r < h ? b[(y + r) * w + x] : 0) - (y - r - 1 >= 0 ? b[(y - r - 1) * w + x] : 0); if (y >= 0) a[y * w + x] = s * k; } } } return a; };
+  const shine = (w: number, h: number) => {
+    const { heat, tint, hotK, t, w: sw, h: sh } = now[0]; if (hotK < .005) return; const iw = sw >> 2, aw = (iw >> 1) + 1, ah = (sh >> 3) + 1, a = new Float32Array(aw * ah), c = tint[heat.indexOf(Math.max(...heat))], most = Math.max(...c);
+    now.forEach((s, i) => { const d = ids[i], y0 = s.from >> 2; for (let j = 0, p = 0; p + iw <= d.length; j++) for (let x = 0; x < iw; x++, p++) { const id = d[p]; if (id > 1 && id < 16) a[((y0 + j) >> 1) * aw + (x >> 1)] += heat[id - 1] * .25; } });
+    const near = soften(a.slice(), aw, ah, Math.max(1, Math.round(aw / 260))), wide = soften(a.slice(), aw, ah, Math.max(2, Math.round(aw / 75))), pic = new ImageData(aw, ah), [R, G, B] = c.map((v) => (v / most) ** 1.5 * 255);
+    for (let i = 0; i < aw * ah; i++) { pic.data[i * 4] = R; pic.data[i * 4 + 1] = G; pic.data[i * 4 + 2] = B; pic.data[i * 4 + 3] = .62 * (1 - Math.exp(-1.5 * (near[i] * .55 + wide[i] * .95))) * (1 + .12 * Math.sin(t * 2.2)) * 255; }
+    aura.width = aw; aura.height = ah; ag.putImageData(pic, 0, 0); g.globalCompositeOperation = 'destination-over'; g.imageSmoothingQuality = 'high'; g.drawImage(aura, 0, 0, aw * 8 * w / sw, ah * 8 * h / sh); g.globalCompositeOperation = 'source-over';
+  };
   const show = () => {
     const w = now[0].w / 2, h = now[0].h / 2; if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     team.forEach((k, i) => { const d = k.done!, r = (now[i].to - now[i].from) / 2; if (r) g.putImageData(new ImageData(new Uint8ClampedArray(d.out, 0, w * r * 4), w, r), 0, now[i].from / 2); ids[i] = new Uint8Array(d.ids).slice(0, (w >> 1) * (r >> 1)); k.spare = [d.out, d.ids]; });
-    g.globalCompositeOperation = 'destination-over'; lights.forEach(([a, b, r, k], i) => { g.globalAlpha = Math.min(1, k * Math.max(...GLOWS[i][3])); g.drawImage(halo[i], a - r, b - r, r * 2, r * 2); }); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+    g.globalCompositeOperation = 'destination-over'; lights.forEach(([a, b, r, k], i) => { g.globalAlpha = Math.min(1, k * Math.max(...GLOWS[i][3])); g.drawImage(halo[i], a - r, b - r, r * 2, r * 2); }); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; shine(w, h);
     const took = team.map((k) => k.done!.ms), most = Math.max(...took); fresh = true;
     for (let i = 1; i < N; i++) cuts[i] = Math.max(cuts[i - 1] + .06, Math.min(1 - .06 * (N - i), cuts[i] + .04 * (took[i] - took[i - 1]) / (took[i] + took[i - 1] + .1)));
     // slow machine = fewer pixels, quick machine = as sharp as the screen
-    ms = ++n < 15 ? most : ms * .9 + most * .1; const crawl = n > 7 && ms > 200; if ((crawl || (n > 35 && ms > 40)) && want > .5) { want = Math.max(.5, want * (crawl ? .6 : .82)); fell = true; n = 0; } else if (n > 35 && ms < 18 && !fell && want < top) { want = Math.min(top, want * 1.2); n = 0; } // the first pictures are slower: not counted
+    ms = ++n < 15 ? most : ms * .9 + most * .1; const crawl = n > 7 && ms > 200; if ((crawl || (n > 35 && ms > (want > 1 ? 45 : 60))) && want > .6) { want = Math.max(.6, want * (crawl ? .6 : .82)); fell = true; n = 0; } else if (n > 35 && ms < 18 && !fell && want < top) { want = Math.min(top, want * 1.2); n = 0; } // the first pictures are slower: not counted
   };
   team.forEach((k) => { k.wk.onmessage = ({ data }: MessageEvent<Done>) => { k.done = data; if (!--left) show(); }; });
   const rows = ({ elements: e }: THREE.Matrix3) => [e[0], e[3], e[6], e[1], e[4], e[7], e[2], e[5], e[8]], v = new THREE.Vector3();
   return {
-    size(_w, _h, r) { ratio = r; top = Math.min(1.5, r); if (want > top) want = top; }, ratio: () => ratio, busy: () => left > 0, shown: () => { const f = fresh; fresh = false; return f; },
+    size(_w, _h, r) { ratio = r; top = Math.min(1.5, r); if (n < 3 && !fell) want = top; if (want > top) want = top; }, ratio: () => ratio, busy: () => left > 0, shown: () => { const f = fresh; fresh = false; return f; },
     paint(W, H) {
       const w = Math.max(2, Math.round(W * want / 2) * 2), h = Math.max(8, Math.round(H * want / 2) * 2), e = cam.matrixWorldInverse.elements, p = cam.projectionMatrix.elements, t = S.uT.value, a = S.uAz.value.elements;
       const shot: Shot = { w: w * 2, h: h * 2, from: 0, to: h * 2, t, amp: S.uAmp.value, turn: S.uTurn.value, near: cam.position.z >= 0 ? 0 : 1, cam: cam.position.toArray(), view: [e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]], fx: p[0] * w, fy: p[5] * h,
-        sun: [a[2], a[8]], fins: [fins[0].uF1.value, fins[1].uF1.value, S.uF2.value, S.uF3.value].map(rows), hot: S.uHot.value, hotK: S.uHotK.value < .005 ? 0 : S.uHotK.value, hotC: S.uHotC.value.toArray(), edge: S.uEdge.value.z / ratio * want };
+        sun: [a[2], a[8]], fins: [fins[0].uF1.value, fins[1].uF1.value, S.uF2.value, S.uF3.value].map(rows), heat: [...S.uHeat.value], tint: S.uTint.value.map((x) => x.toArray()), hotK: S.uHotK.value < .005 ? 0 : S.uHotK.value, edge: S.uEdge.value.z / ratio * want };
       const key = JSON.stringify(shot); if (key === last) return; last = key; // standing still: nothing to do
       lights = GLOWS.map(([gx, gy, r], i) => { const [X, Y] = unproject(gx, gy); v.set(X, Y, sway(X, t, S.uAmp.value)).project(cam); return [(v.x + 1) / 2 * w, (1 - v.y) / 2 * h, p[5] * h / 2 / D * r / 100, glow(i, t, S.uHotK.value)]; });
       now = team.map((_, i) => ({ ...shot, from: Math.round(cuts[i] * h / 2) * 4, to: Math.round(cuts[i + 1] * h / 2) * 4 })); left = N;
       team.forEach((k, i) => { const r = (now[i].to - now[i].from) / 2, big = w * r * 4; let [out, id] = k.spare; if (!out || out.byteLength < big || out.byteLength > big * 2 + 9e5) { out = new ArrayBuffer(big + w * 160); id = new ArrayBuffer(out.byteLength >> 4); } k.spare = []; k.wk.postMessage({ shot: now[i], out, ids: id }, [out, id]); });
     },
     look(px, py, W, _H, see) {
-      if (!now.length) return 0; const iw = now[0].w >> 2, k = iw / W, at = (dx: number, dy: number) => { const a = Math.round((px + dx) * k), b = Math.round((py + dy) * k), i = now.findIndex((s) => b * 4 >= s.from && b * 4 < s.to); return a < 0 || a >= iw || i < 0 ? 0 : ids[i]?.[(b - now[i].from / 4) * iw + a] ?? 0; };
+      if (!now.length) return 0; const iw = now[0].w >> 2, k = iw / W, at = (dx: number, dy: number) => { const a = Math.round((px + dx) * k), b = Math.round((py + dy) * k), i = now.findIndex((s) => b * 4 >= s.from && b * 4 < s.to); return a < 0 || a >= iw || i < 0 ? 0 : (ids[i]?.[(b - now[i].from / 4) * iw + a] ?? 0) & 15; };
       for (let dy = -7; dy <= 7; dy++) for (let dx = -7; dx <= 7; dx++) see(at(dx, dy), dx * dx + dy * dy); return at(0, 0);
     },
     dispose: stop,
@@ -222,11 +252,12 @@ async function cpuPainter(canvas: HTMLCanvasElement, img: HTMLImageElement, l: {
 /** cpu = draw without WebGL. onLost: the graphics card has stopped working for this page, make the scene again with cpu */
 export async function createBoneScene(canvas: HTMLCanvasElement, colors: Record<number, string>, cpu: boolean, onLost: () => void) {
   const ren = cpu ? null : openGpu(canvas); // before anything is fetched
-  const small = !ren || ren.capabilities.maxTextureSize < 4096 || Math.min(window.screen.width, window.screen.height) * Math.min(2, window.devicePixelRatio || 1) < 900;
+  const small = !ren || ren.capabilities.maxTextureSize < 4096 || !!window.matchMedia?.('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) * Math.min(2, window.devicePixelRatio || 1) < 900; // phones; a small laptop screen gets the full picture
   const [m, img, few] = await Promise.all([loadMesh(), loadPicture(`/bone3d/tuna${small ? '-s' : ''}.webp${VER}`), ren ? null : loadLite()]).catch((e) => { ren?.dispose(); throw e; });
   const U = makeState(m.head), FAR = new THREE.Matrix3().fromArray(m.head.far[0]); // fromArray reads columns: the file holds the transpose
   const fins: Fins = [0, 1].map((k) => ({ uF1: { value: new THREE.Matrix3() }, uS1: { value: new THREE.Vector3(k * m.head.farShift[0], k * m.head.farShift[1], 0) } }));
   const cam = new THREE.PerspectiveCamera(17, 1, 4, 40), v = new THREE.Vector3();
+  for (let i = 1; i < 11; i++) { const c = U.uTint.value[i].set(colors[i] ?? '#fff'); c.multiplyScalar(1 / (c.r * .35 + c.g * .45 + c.b * .2)); }
   let W = 1, H = 1, zoom = 1, spin = false, az = A0, el = 0, vaz = 0, vel = 0, amp = 0, lazy = -1, late = 0;
   let fly: { k: number; a: [number, number]; b: [number, number] } | null = null;
   const place = (t: number) => {
@@ -242,7 +273,7 @@ export async function createBoneScene(canvas: HTMLCanvasElement, colors: Record<
   return {
     setSize(w: number, h: number, ratio: number) {
       W = Math.max(1, w); H = Math.max(1, h); P.size(W, H, ratio); cam.aspect = W / H;
-      cam.fov = 2 * Math.atan(Math.max(VIEW_H / 2, VIEW_W / 2 / cam.aspect) / D) * 180 / Math.PI; cam.zoom = zoom; cam.updateProjectionMatrix(); U.uEdge.value.set(W * ratio, H * ratio, Math.max(0, Math.min(1, (zoom - 1.02) * 5)) * H * ratio * .07); U.uDetail.value = Math.max(0, Math.min(1, (zoom * ratio * W / 1150 - 1.8) / 2));
+      cam.fov = 2 * Math.atan(Math.max(VIEW_H / 2, VIEW_W / 2 / cam.aspect) / D) * 180 / Math.PI; cam.zoom = zoom; cam.updateProjectionMatrix(); U.uEdge.value.set(W * ratio, H * ratio, Math.max(0, Math.min(1, (zoom - 1.02) * 5)) * H * ratio * .07); U.uDetail.value = Math.max(0, Math.min(1, (zoom * ratio * W / 1150 - 1.1) / 1.6));
     },
     /** drag by px (screen) */
     drag(dx: number, dy: number) { fly = null; vaz = -dx * .0055; vel = dy * .0055; az += vaz; el += vel; },
@@ -281,7 +312,8 @@ export async function createBoneScene(canvas: HTMLCanvasElement, colors: Record<
       const up = .75 * Math.max(0, el - .3); // seen from above they spread out like the wings of a gliding tuna
       fins[0].uF1.value.copy(rotation(.10 * f1 + up, 0, .035 * f2)); fins[1].uF1.value.copy(rotation(.10 * f2 + up, 0, .035 * f1)).premultiply(FAR);
       U.uF2.value.copy(rotation(.05 * f2, 0, .05 * f1)); U.uF3.value.copy(rotation(-.05 * f1, 0, .05 * f2));
-      if (hot) { U.uHot.value = hot; U.uHotC.value.set(colors[hot] ?? '#fff'); } U.uHotK.value = ease(U.uHotK.value, hot ? 1 : 0, dt * 9 + .02);
+      // every part has its own heat, so going from one to the next one glow fades while the other comes
+      const heat = U.uHeat.value; for (let i = 1; i < 11; i++) heat[i] = ease(heat[i], hot === i ? 1 : 0, dt * (hot === i ? 9 : 6) + .02); U.uHotK.value = ease(U.uHotK.value, hot ? 1 : 0, dt * 8 + .02);
       P.paint(W, H); if (ren) onShown();
     },
     dispose() { P.dispose(); },
