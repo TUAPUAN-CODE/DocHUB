@@ -190,4 +190,67 @@ for (const c of service_3.CUSTOMERS) {
     strict_1.default.deepEqual((0, service_3.defaultPeriod)(null, '2026-12-17'), ['2026-11-01', '2026-12-17']);
     strict_1.default.deepEqual((0, service_3.defaultPeriod)(null, '2026-01-20'), ['2025-12-01', '2026-01-20']);
 });
+const V7 = seed('zz_defect_rate_v7_months.sql');
+/** the columns of a month sheet, with the ids the seed makes at run time (NEWID) replaced by test ids */
+function monthDefs() {
+    const id = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
+    const vars = { pd: 7, lnw: 8, ovf: 9, total: 10 };
+    return [...V7.matchAll(/^\s*\(@c(\d+), @sheet, N'([^']+)', N'(\w+)', \d+, \d+, 0, (NULL|N'.*?'), (NULL|N'\[.*?\]'), /gm)].map((m) => (0, cellValue_1.toColumnDef)({
+        column_id: id(+m[1]), column_name: m[2], data_type: m[3], is_required: false,
+        validation_rule: m[4] === 'NULL' ? null : m[4].slice(2, -1).replace(/' \+ @(\w+) \+ N'/g, (_, v) => id(vars[v])),
+        select_options: m[5] === 'NULL' ? null : m[5].slice(2, -1),
+    }));
+}
+(0, node_test_1.test)('month sheets (v7): Customer first, then the columns of the customer files; same formulas; the options are the customers', () => {
+    const defs = monthDefs();
+    strict_1.default.deepEqual(defs.map((d) => d.column_name), [service_3.CUSTOMER_COL, ...NAMES.map((n) => (n === 'ลูกค้า' ? 'ลูกค้าปลายทาง' : n))]);
+    strict_1.default.deepEqual(defs[0].options.map((o) => o.value), service_3.CUSTOMERS.map((c) => c.label));
+    for (const o of defs[0].options)
+        strict_1.default.equal((0, service_3.customerOf)(o.value), service_3.CUSTOMERS.find((c) => c.label === o.value).key);
+    const by = (n) => defs.find((d) => d.column_name === n);
+    const refs = defs.map((d) => ({ id: d.column_id, name: d.column_name, dataType: d.data_type }));
+    const cur = new Map([[by('PD Quantity').column_id, 2630], [by('LNW').column_id, 38]]);
+    for (const n of ['Total Defect', 'PPM', '%LNW', '%Over NW', '%Defect rate']) {
+        const d = by(n), r = (0, formula_1.evaluate)((0, formula_1.compileFormula)(d.validation.formula.expr, refs).ast, { get: (x) => cur.get(x) ?? null, tzOffsetMinutes: 420 });
+        const v = (0, cellValue_1.normalizeValue)(d, (0, service_2.fromF)(r, d.data_type), { skipRequired: true });
+        cur.set(d.column_id, v.ok ? v.value : null);
+    }
+    strict_1.default.equal(cur.get(by('Total Defect').column_id), 38);
+    strict_1.default.equal(cur.get(by('PPM').column_id), 14448.7);
+    strict_1.default.equal(+(Number(cur.get(by('%Defect rate').column_id)) * 100).toFixed(3), 1.445);
+    // years 2026 … 2030, the customer files go to the trash, nothing is deleted from the data tables
+    strict_1.default.ok(V7.includes('WHILE @y <= 2030') && V7.includes('WHILE @m <= 12'));
+    strict_1.default.ok(V7.includes('SET is_deleted = 1'));
+    strict_1.default.ok(!/DELETE FROM|DROP TABLE (?!#)/.test(V7));
+    for (const c of service_3.CUSTOMERS)
+        strict_1.default.ok(V7.includes(`'${c.sheetId}', N'${c.label}'`), c.key);
+    strict_1.default.ok('zz_defect_rate_v6_short_names.sql' < 'zz_defect_rate_v7_months.sql');
+});
+(0, node_test_1.test)('the column Customer → customer; rows are split by it, empty or unknown ones apart', () => {
+    for (const v of ['Soup Cup', 'soupcup', 'Sharejoy', 'Spread', 'WARW'])
+        strict_1.default.equal((0, service_3.customerOf)(v), 'soup', v);
+    strict_1.default.equal((0, service_3.customerOf)(' appetizer '), 'appetizer');
+    for (const v of [null, '', 'Mars', 'ลูกค้า'])
+        strict_1.default.equal((0, service_3.customerOf)(v), null, String(v));
+    const g = (customer) => ({ day: '2026-09-01', line: '2', pd: 100, lnw: 1, ovf: 0, n: 1, customer });
+    const parts = (0, service_3.byCustomerKey)([g('Trio'), g(null), g('Soup Cup'), g('Trio')]);
+    strict_1.default.deepEqual(parts.map((p) => [p.k, p.groups.length]), [['soup', 1], ['trio', 2], [null, 1]]);
+    const sum = (0, service_3.summaryOf)(parts, null, 'customer', '2026-09-01', '2026-09-30');
+    strict_1.default.deepEqual(sum.rows.map((r) => r.label), ['Soup Cup', 'Trio', 'ไม่ระบุลูกค้า']);
+    strict_1.default.equal(service_3.CUSTOMER_KEYS.length, 6);
+});
+(0, node_test_1.test)('which sheets are read: all the columns (and Customer, unless the sheet is one customer\'s); the file to type into is this month\'s', () => {
+    const cols = (sheet, names) => names.map((n, i) => ({ sheet_id: sheet, file_id: `F${sheet}`, file_name: sheet, column_id: `C${i}`, column_name: n }));
+    const all = [service_3.CUSTOMER_COL, ...Object.values(service_3.COLS)];
+    const found = (0, service_3.sourcesOf)([...cols('A', all), ...cols('B', Object.values(service_3.COLS)), ...cols('C', all.filter((n) => n !== 'Line'))]);
+    strict_1.default.deepEqual(found.map((s) => s.sheetId), ['a']);
+    strict_1.default.equal(found[0].cu, 'c0');
+    strict_1.default.deepEqual((0, service_3.sourcesOf)(cols('B', Object.values(service_3.COLS)), () => 'Trio').map((s) => [s.fixed, s.cu]), [['Trio', null]]);
+    const m = (y, mm) => ({ sheetId: `defec000-${y}-4${mm}0-a000-000000000002` });
+    const months = [m(2027, '01'), m(2026, '12'), m(2026, '01')];
+    strict_1.default.equal((0, service_3.entryFile)(months, '2026-12-24'), months[1]);
+    strict_1.default.equal((0, service_3.entryFile)(months, '2025-06-01'), months[2]);
+    strict_1.default.equal((0, service_3.entryFile)(months, '2031-06-01'), months[0]);
+    strict_1.default.equal((0, service_3.entryFile)([{ sheetId: 'x' }], '2026-12-24'), null);
+});
 //# sourceMappingURL=defectRate.test.js.map

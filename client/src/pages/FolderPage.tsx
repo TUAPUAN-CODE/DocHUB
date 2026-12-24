@@ -59,7 +59,7 @@ export default function FolderPage() {
     const folders = data.subfolders.filter((f) => !s || f.name.toLowerCase().includes(s));
     const files = data.files.filter((f) => (!s || f.name.toLowerCase().includes(s)) && (!docType || (f.docType ?? 'general') === docType));
     const cmp = (a: { name: string; updatedAt: string; lastActivityAt?: string | null }, b: typeof a) =>
-      sort === 'name' ? a.name.localeCompare(b.name, 'th') : +new Date(b.lastActivityAt ?? b.updatedAt) - +new Date(a.lastActivityAt ?? a.updatedAt);
+      sort === 'name' ? a.name.localeCompare(b.name, 'th', { numeric: true }) : +new Date(b.lastActivityAt ?? b.updatedAt) - +new Date(a.lastActivityAt ?? a.updatedAt);
     return [...folders.sort(cmp).map((d) => ({ kind: 'folder' as const, data: d })), ...files.sort(cmp).map((d) => ({ kind: 'file' as const, data: d }))];
   }, [data, filter, sort, docType]);
 

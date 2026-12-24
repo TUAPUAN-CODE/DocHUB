@@ -6,7 +6,7 @@ import { normalizeValue, toColumnDef } from '../../shared/cellValue';
 import { mergeDefectGroups, splitPeriod } from '../netweight/service';
 import { compileFormula, evaluate, FValue, topoOrder } from '../formula';
 import { fromF } from '../formula/service';
-import { COLS, CUSTOMERS, defaultPeriod, FILE, LINES, lineOf, OLD_CUP, options, spanOf, sumByDay, summaryOf } from './service';
+import { byCustomerKey, COLS, CUSTOMER_COL, CUSTOMER_KEYS, customerOf, CUSTOMERS, defaultPeriod, entryFile, sourcesOf, FILE, LINES, lineOf, OLD_CUP, options, spanOf, sumByDay, summaryOf } from './service';
 
 /** The columns of the customer files (zz_defect_rate_v5_customers.sql), read back out of the SQL; the older seeds are checked for history only */
 const seed = (f: string) => fs.readFileSync(path.resolve(__dirname, '../../../../database/seed', f), 'utf8');
@@ -188,4 +188,67 @@ test('no period chosen: every date the rows cover, at most 366 days, not pushed 
   assert.deepEqual(defaultPeriod(sp('2024-01-01', '2026-12-10'), '2026-12-17'), ['2025-12-10', '2026-12-10']);
   assert.deepEqual(defaultPeriod(null, '2026-12-17'), ['2026-11-01', '2026-12-17']);
   assert.deepEqual(defaultPeriod(null, '2026-01-20'), ['2025-12-01', '2026-01-20']);
+});
+
+const V7 = seed('zz_defect_rate_v7_months.sql');
+/** the columns of a month sheet, with the ids the seed makes at run time (NEWID) replaced by test ids */
+function monthDefs() {
+  const id = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
+  const vars: Record<string, number> = { pd: 7, lnw: 8, ovf: 9, total: 10 };
+  return [...V7.matchAll(/^\s*\(@c(\d+), @sheet, N'([^']+)', N'(\w+)', \d+, \d+, 0, (NULL|N'.*?'), (NULL|N'\[.*?\]'), /gm)].map((m) => toColumnDef({
+    column_id: id(+m[1]), column_name: m[2], data_type: m[3], is_required: false,
+    validation_rule: m[4] === 'NULL' ? null : m[4].slice(2, -1).replace(/' \+ @(\w+) \+ N'/g, (_, v: string) => id(vars[v])),
+    select_options: m[5] === 'NULL' ? null : m[5].slice(2, -1),
+  }));
+}
+
+test('month sheets (v7): Customer first, then the columns of the customer files; same formulas; the options are the customers', () => {
+  const defs = monthDefs();
+  assert.deepEqual(defs.map((d) => d.column_name), [CUSTOMER_COL, ...NAMES.map((n) => (n === 'ลูกค้า' ? 'ลูกค้าปลายทาง' : n))]);
+  assert.deepEqual(defs[0].options.map((o) => o.value), CUSTOMERS.map((c) => c.label));
+  for (const o of defs[0].options) assert.equal(customerOf(o.value), CUSTOMERS.find((c) => c.label === o.value)!.key);
+  const by = (n: string) => defs.find((d) => d.column_name === n)!;
+  const refs = defs.map((d) => ({ id: d.column_id, name: d.column_name, dataType: d.data_type }));
+  const cur = new Map<string, FValue>([[by('PD Quantity').column_id, 2630], [by('LNW').column_id, 38]]);
+  for (const n of ['Total Defect', 'PPM', '%LNW', '%Over NW', '%Defect rate']) {
+    const d = by(n), r = evaluate(compileFormula(d.validation.formula!.expr, refs).ast, { get: (x) => cur.get(x) ?? null, tzOffsetMinutes: 420 });
+    const v = normalizeValue(d, fromF(r, d.data_type), { skipRequired: true });
+    cur.set(d.column_id, v.ok ? (v.value as number) : null);
+  }
+  assert.equal(cur.get(by('Total Defect').column_id), 38);
+  assert.equal(cur.get(by('PPM').column_id), 14448.7);
+  assert.equal(+(Number(cur.get(by('%Defect rate').column_id)) * 100).toFixed(3), 1.445);
+  // years 2026 … 2030, the customer files go to the trash, nothing is deleted from the data tables
+  assert.ok(V7.includes('WHILE @y <= 2030') && V7.includes('WHILE @m <= 12'));
+  assert.ok(V7.includes('SET is_deleted = 1'));
+  assert.ok(!/DELETE FROM|DROP TABLE (?!#)/.test(V7));
+  for (const c of CUSTOMERS) assert.ok(V7.includes(`'${c.sheetId}', N'${c.label}'`), c.key);
+  assert.ok('zz_defect_rate_v6_short_names.sql' < 'zz_defect_rate_v7_months.sql');
+});
+
+test('the column Customer → customer; rows are split by it, empty or unknown ones apart', () => {
+  for (const v of ['Soup Cup', 'soupcup', 'Sharejoy', 'Spread', 'WARW']) assert.equal(customerOf(v), 'soup', v);
+  assert.equal(customerOf(' appetizer '), 'appetizer');
+  for (const v of [null, '', 'Mars', 'ลูกค้า']) assert.equal(customerOf(v), null, String(v));
+  const g = (customer: string | null) => ({ day: '2026-09-01', line: '2', pd: 100, lnw: 1, ovf: 0, n: 1, customer });
+  const parts = byCustomerKey([g('Trio'), g(null), g('Soup Cup'), g('Trio')]);
+  assert.deepEqual(parts.map((p) => [p.k, p.groups.length]), [['soup', 1], ['trio', 2], [null, 1]]);
+  const sum = summaryOf(parts, null, 'customer', '2026-09-01', '2026-09-30');
+  assert.deepEqual(sum.rows.map((r) => r.label), ['Soup Cup', 'Trio', 'ไม่ระบุลูกค้า']);
+  assert.equal(CUSTOMER_KEYS.length, 6);
+});
+
+test('which sheets are read: all the columns (and Customer, unless the sheet is one customer\'s); the file to type into is this month\'s', () => {
+  const cols = (sheet: string, names: string[]) => names.map((n, i) => ({ sheet_id: sheet, file_id: `F${sheet}`, file_name: sheet, column_id: `C${i}`, column_name: n }));
+  const all = [CUSTOMER_COL, ...Object.values(COLS)];
+  const found = sourcesOf([...cols('A', all), ...cols('B', Object.values(COLS)), ...cols('C', all.filter((n) => n !== 'Line'))]);
+  assert.deepEqual(found.map((s) => s.sheetId), ['a']);
+  assert.equal(found[0].cu, 'c0');
+  assert.deepEqual(sourcesOf(cols('B', Object.values(COLS)), () => 'Trio').map((s) => [s.fixed, s.cu]), [['Trio', null]]);
+  const m = (y: number, mm: string) => ({ sheetId: `defec000-${y}-4${mm}0-a000-000000000002` });
+  const months = [m(2027, '01'), m(2026, '12'), m(2026, '01')];
+  assert.equal(entryFile(months, '2026-12-24'), months[1]);
+  assert.equal(entryFile(months, '2025-06-01'), months[2]);
+  assert.equal(entryFile(months, '2031-06-01'), months[0]);
+  assert.equal(entryFile([{ sheetId: 'x' }], '2026-12-24'), null);
 });

@@ -14,8 +14,8 @@ interface Day { day: string; pd: number; lnw: number; ovf: number }
 interface Span { first: string; last: string; rows: number; future: number }
 interface SumCell { pd: number; lnw: number; ovf: number }
 interface Summary { by: 'line' | 'customer'; months: string[]; rows: { key: string; label: string; months: Record<string, SumCell>; days: Record<string, SumCell>; total: SumCell }[]; total: { months: Record<string, SumCell>; total: SumCell } }
-interface Result { lines?: string[]; from?: string; to?: string; summary?: Summary; byLine?: Summary; byCustomer?: Summary; rows: Day[]; fileId: string | null; sheetId: string | null; noLine: number; missing: string[]; span: Span | null }
-interface CustomerOpt { key: string; label: string; note: string; fileName: string }
+interface Result { lines?: string[]; from?: string; to?: string; summary?: Summary; byLine?: Summary; byCustomer?: Summary; rows: Day[]; fileId: string | null; sheetId: string | null; fileName: string | null; noLine: number; noCustomer: number; span: Span | null }
+interface CustomerOpt { key: string; label: string; note: string }
 interface LineOpt { line: string; label: string }
 interface Options { customers: CustomerOpt[]; lines: LineOpt[]; oldCup: Record<string, string> }
 /** the target line drawn on every chart (% of the base) */
@@ -374,7 +374,7 @@ export default function DefectRatePage() {
       <section className="space-y-3 rounded-2xl border border-line bg-surface p-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0 max-w-full text-xs font-medium text-muted">ลูกค้า (Customer)<div className="mt-1 max-w-full overflow-x-auto whitespace-nowrap">{opts ? <Segmented value={customer?.key ?? '-'} onChange={(v) => pick('customer', v)} options={[{ value: '-', label: 'All' }, ...opts.customers.map((c) => ({ value: c.key, label: c.label }))]} /> : <span className="inline-block h-10" />}</div></div>
-          {fileLink && <Link to={fileLink} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-sm font-medium hover:bg-primary/10"><FileSpreadsheet className="h-4 w-4" />เปิดตารางกรอกข้อมูล {customer?.label}</Link>}
+          {fileLink && <Link to={fileLink} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-sm font-medium hover:bg-primary/10"><FileSpreadsheet className="h-4 w-4" />เปิดตารางกรอกข้อมูล {res?.fileName}</Link>}
         </div>
         <div className="grid grid-cols-2 items-end gap-3 border-t border-line pt-3 sm:flex sm:flex-wrap">
           <label className="col-span-2 text-xs font-medium text-muted sm:col-span-1">ไลน์ผลิต
@@ -402,12 +402,12 @@ export default function DefectRatePage() {
           { key: 'Over NW', name: 'Over NW', color: '#F59E0B', width: 2 },
           { key: 'Total Defect', name: 'Total Defect', color: '#DC2626', width: 2.5 },
         ]} /></>)}
-        {!!picked.length && !!res?.noLine && <div className="mt-1 text-xs text-amber-700">มี {res.noLine.toLocaleString()} แถวในช่วงนี้ที่ช่อง Line ว่างหรือไม่ใช่ Cup1–Cup11 — ไม่ได้นับในไลน์ใด (ยังนับในกราฟของลูกค้านั้น) · แก้ช่อง Line ในไฟล์ลูกค้าให้เป็นเลขไลน์</div>}
+        {!!picked.length && !!res?.noLine && <div className="mt-1 text-xs text-amber-700">มี {res.noLine.toLocaleString()} แถวในช่วงนี้ที่ช่อง Line ว่างหรือไม่ใช่ Cup1–Cup11 — ไม่ได้นับในไลน์ใด (ยังนับในกราฟของลูกค้านั้น) · แก้ช่อง Line ในไฟล์เดือนนั้นให้เป็นเลขไลน์</div>}
         {!busy && !!res?.span && (rows.length
           ? <div className="mt-2 text-xs text-muted">ข้อมูลที่กรอกไว้ทั้งหมด{picked.length ? ` ของ ${linesLabel}` : ''}: <b>{dmy(res.span.first)} – {dmy(res.span.last)}</b> ({res.span.rows.toLocaleString()} แถว)</div>
           : <div className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">ไม่มีข้อมูลในช่วง {dmy(shownFrom)} – {dmy(shownTo)} · ข้อมูลที่กรอกไว้อยู่ช่วง <b>{dmy(res.span.first)} – {dmy(res.span.last)}</b> ({res.span.rows.toLocaleString()} แถว) <button type="button" className="ml-1 font-medium text-primary underline" onClick={() => { const [x, y] = spanPeriod(res.span!); setFrom(x); setTo(y); }}>ดูช่วงนี้</button></div>)}
         {!!res?.span?.future && <div className="mt-1 text-xs text-red-700">มี {res.span.future.toLocaleString()} แถวที่ช่อง Date เป็นวันในอนาคต (ล่าสุด {dmy(res.span.last)}) — น่าจะพิมพ์ปีผิด ตรวจช่อง Date ในไฟล์</div>}
-        {!!res?.missing?.length && <div className="mt-1 text-xs text-amber-700">ไม่พบไฟล์ {res.missing.join(', ')} — ข้อมูลของลูกค้าเหล่านี้ไม่ได้นับ</div>}
+        {!!res?.noCustomer && <div className="mt-1 text-xs text-amber-700">มี {res.noCustomer.toLocaleString()} แถวในช่วงนี้ที่ช่อง Customer ว่าง — นับเฉพาะตอนเลือกลูกค้า All · เลือกช่อง Customer ในไฟล์เดือนนั้นให้ครบ</div>}
         {noBase && <div className="mt-1 text-xs text-amber-700">บางวันไม่มี {baseName} จึงไม่มีจุดของวันนั้นในกราฟ{' — กรอก PD Quantity ของวันนั้นให้ครบ'}</div>}
       </section>
 
@@ -452,13 +452,13 @@ export default function DefectRatePage() {
                 </tr>
               );
             })}
-            {!data.length && <tr><td colSpan={10} className="p-4 text-center text-muted">{busy || !opts ? 'กำลังโหลด…' : err ? <span className="font-medium text-red-700">ดึงข้อมูลไม่สำเร็จ — {/50[234]/.test(err) ? 'เชื่อมต่อ server ไม่ได้ชั่วคราว (server อาจกำลังเริ่มใหม่) ลองกด "ดึงข้อมูล" อีกครั้ง' : err}</span> : res?.span ? 'ไม่มีข้อมูลในช่วงที่เลือก — ดูช่วงที่มีข้อมูลใต้กราฟ' : customer ? `ไม่พบข้อมูลในช่วงนี้ — กรอกข้อมูลในไฟล์ ${customer.fileName}` : `ไม่พบข้อมูลของ ${linesLabel} ในช่วงนี้ — ช่อง Line ในไฟล์ลูกค้าต้องเป็นเลขไลน์ เช่น ${picked[0]?.line ?? '1'} หรือ ${picked[0]?.label ?? 'Cup1'}`}</td></tr>}
+            {!data.length && <tr><td colSpan={10} className="p-4 text-center text-muted">{busy || !opts ? 'กำลังโหลด…' : err ? <span className="font-medium text-red-700">ดึงข้อมูลไม่สำเร็จ — {/50[234]/.test(err) ? 'เชื่อมต่อ server ไม่ได้ชั่วคราว (server อาจกำลังเริ่มใหม่) ลองกด "ดึงข้อมูล" อีกครั้ง' : err}</span> : res?.span ? 'ไม่มีข้อมูลในช่วงที่เลือก — ดูช่วงที่มีข้อมูลใต้กราฟ' : customer ? `ไม่พบข้อมูลในช่วงนี้ — กรอกข้อมูลในไฟล์ของเดือนนั้น และเลือกช่อง Customer เป็น ${customer.label}` : `ไม่พบข้อมูลของ ${linesLabel} ในช่วงนี้ — ช่อง Line ในไฟล์ต้องเป็นเลขไลน์ เช่น ${picked[0]?.line ?? '1'} หรือ ${picked[0]?.label ?? 'Cup1'}`}</td></tr>}
           </tbody>
         </table>
       </div>
       <p className="text-xs text-muted">
         Total Defect = LNW + OVF · %LNW = LNW ÷ {baseName} · %Over NW = OVF ÷ {baseName} · %Defect rate = Total Defect ÷ {baseName} · PPM = Total Defect ÷ {baseName} × 1,000,000 · เส้นประสีน้ำเงิน = Base Line 0.2% (%Defect rate ที่เกินเส้นแสดงเป็นสีแดง) · แถวสีเหลือง = วันล่าสุด · ลูกศร = เทียบ %Defect rate กับวันก่อนหน้า
-        {customer && picked.length ? ` · แถวในไฟล์ ${customer.label} ที่ช่อง Line เป็น ${linesLabel}${several ? ' (ตารางรายวันรวมไลน์ที่เลือก)' : ''}` : customer ? ` · ทุกแถวในไฟล์ ${customer.label} (ทุกไลน์ ทุก Code/กะ) รวมรายวัน` : picked.length ? ` · แถวที่ช่อง Line เป็น ${linesLabel} จากไฟล์ของทุกลูกค้า รวมรายวัน` : ''}
+        {customer && picked.length ? ` · แถวของ ${customer.label} ที่ช่อง Line เป็น ${linesLabel}${several ? ' (ตารางรายวันรวมไลน์ที่เลือก)' : ''}` : customer ? ` · ทุกแถวของ ${customer.label} (ทุกไลน์ ทุก Code/กะ) รวมรายวัน` : picked.length ? ` · แถวที่ช่อง Line เป็น ${linesLabel} ของทุกลูกค้า รวมรายวัน` : ''}
         {' · ติกไลน์ผลิต 2 ไลน์ขึ้นไป = กราฟเปรียบเทียบ %Defect rate รายวัน ไลน์ละสี · ปุ่ม "แยกตามไลน์" / "แยกตามลูกค้า" เหนือกราฟ = แยกเส้นตอนเลือก All · กดที่เส้นกราฟเพื่อเน้นเส้นนั้น'}
       </p>
     </div>
