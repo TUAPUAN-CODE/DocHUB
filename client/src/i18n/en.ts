@@ -43,6 +43,7 @@ export const en: Record<string, string> = {
  "ปิด": "Close",
  "เปิดโฟลเดอร์ไม่ได้": "Cannot open the folder",
  "กลับไปที่ไฟล์ทั้งหมด": "Back to all files",
+  "ย้อนกลับ": "Back",
  "โฟลเดอร์ระดับบนสุดขององค์กร": "Top-level folders of the organization",
  "แชร์": "Share",
  "สร้างใหม่": "Create new",

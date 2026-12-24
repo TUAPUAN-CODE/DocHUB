@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAiPanel } from '@/modules/ai/useAiPanel';
 import { canSee } from '@/lib/pages';
-import { Bell, Sparkles, CheckCheck, ChevronDown, FileSpreadsheet, Folder, Lock, LogOut, Menu, Minus, PanelLeft, PanelLeftClose, PanelLeftDashed, Palette, Plus, Search, UserCircle, X, ZoomIn } from 'lucide-react';
+import { ArrowLeft, Bell, Sparkles, CheckCheck, ChevronDown, FileSpreadsheet, Folder, Lock, LogOut, Menu, Minus, PanelLeft, PanelLeftClose, PanelLeftDashed, Palette, Plus, Search, UserCircle, X, ZoomIn } from 'lucide-react';
 import { searchApi, SearchResult } from '@/api/endpoints';
 import { useDebounce } from '@/hooks';
 import { cn } from '@/lib/cn';
@@ -220,6 +220,18 @@ function ZoomButton() {
   );
 }
 
+/** one step back, on every page reached from another page of the app (not on the first one: nothing of ours to go back to) */
+function BackButton() {
+  const t = useT();
+  const nav = useNavigate();
+  useLocation(); // re-render on every navigation
+  // react-router numbers the history entries it makes; 0 = the page this tab was opened on
+  if (!((window.history.state as { idx?: number } | null)?.idx ?? 0)) return null;
+  return (
+    <button onClick={() => nav(-1)} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl hover:bg-ink/5" aria-label={t('ย้อนกลับ')} title={t('ย้อนกลับ')}><ArrowLeft className="h-5 w-5" /></button>
+  );
+}
+
 export function TopBar() {
   // AI: admin + root by default; a root can give it to other roles (จัดการสิทธิ์)
   const aiAllowed = useAuth((s) => canSee(s.user, 'ai'));
@@ -237,6 +249,7 @@ export function TopBar() {
     <header className="ds-topbar print:hidden flex h-14 shrink-0 items-center gap-1.5 px-2 sm:h-16 sm:gap-3 sm:px-8">
       <button onClick={() => setMobile(true)} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl hover:bg-ink/5 lg:hidden" aria-label="เปิดเมนู"><Menu className="h-5 w-5" /></button>
       <NavModeButton />
+      <BackButton />
       <div className="hidden min-w-0 flex-1 sm:block"><GlobalSearch /></div>
       <button onClick={() => setSearching(true)} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl hover:bg-ink/5 sm:hidden" aria-label="ค้นหาไฟล์หรือโฟลเดอร์"><Search className="h-5 w-5" /></button>
       <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1.5">
