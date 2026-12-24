@@ -34,7 +34,8 @@ export type NavMode = 'full' | 'icons' | 'hidden';
 export const ZOOM_STEPS = [70, 80, 90, 100, 110, 125, 150];
 const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
-const applyZoom = (z: number) => { document.documentElement.style.zoom = z === 100 ? '' : String(z / 100); };
+// --ui-zoom: 100dvh is not zoomed with the page, so a page as tall as the window divides it by this (DashboardPage)
+const applyZoom = (z: number) => { const s = document.documentElement.style, k = z === 100 ? '' : String(z / 100); s.zoom = k; s.setProperty('--ui-zoom', k); };
 const savedNav = read('dsp.navMode');
 const savedZoom = Number(read('dsp.uiZoom')) || 100;
 applyZoom(savedZoom);

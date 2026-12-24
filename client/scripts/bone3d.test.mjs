@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createCpuPainter, A0, D } from '../src/components/dashboard/bone3d/cpu.ts';
 import { glowTable } from '../src/components/dashboard/bone3d/glow.ts';
 import { partSize } from '../src/components/dashboard/bone3d/parts.ts';
+import { fitFish, settle } from '../src/components/dashboard/bone3d/fit.ts';
 
 const at = (p) => new URL(p, import.meta.url);
 const open = (f) => { const b = readFileSync(at(`../public/bone3d/${f}`)), a = b.buffer.slice(b.byteOffset, b.byteOffset + b.length), len = new DataView(a).getUint32(0, true); return { a, o: 4 + len, head: JSON.parse(new TextDecoder().decode(new Uint8Array(a, 4, len))) }; };
@@ -25,6 +26,15 @@ test('the whole fish is on the picture and every counted part can be found', () 
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (out[y * W + x] >>> 24) { solid++; if (x < 2 || y < 2 || x > W - 3 || y > H - 3) edge++; }
   assert.ok(solid > W * H * .12 && solid < W * H * .5, `${solid} px`); assert.equal(edge, 0);
   for (let part = 1; part <= 10; part++) assert.ok(ids.includes(part + 1), `No.${part}`);
+});
+
+test('there is only water between the spines at the red light and under the second dorsal fin (dark patches and a clear sheet of the first model, asked to go 2026-12)', () => {
+  const rest = shot({ amp: 0 }), white = createCpuPainter(points, new Uint16Array(a, o + n * 16, head.i), head.draw, new Uint32Array(256 * 128).fill(0xffffffff), 256, 128), px = (u, v) => Math.round((v - 390) / 2 + H / 2) * W + Math.round((u - 685) / 2 + W / 2);
+  for (const [name, p] of [['all triangles', white], ['the reduced ones', painter()]]) {
+    const { out } = paint(p, rest);
+    for (const [u, v] of [[913, 352], [938, 350], [960, 354], [979, 359], [911, 399], [937, 403], [958, 401], [752, 288], [772, 303], [775, 278]]) assert.equal(out[px(u, v)] >>> 24, 0, `${name}: something at ${u}, ${v} of the picture`);
+    assert.equal(out[px(960, 382)] >>> 24, 255, `${name}: the back bone itself`);
+  }
 });
 
 test('bands put together are the same picture as one piece, also when the bands move', () => {
@@ -52,7 +62,7 @@ test('the part that is pointed at is lit in its colour: full in the shade, nearl
 
 test('the light of a part is softer towards its tips and a little of it falls on the bones beside it, never on far ones', () => {
   const own = Array.from({ length: 11 }, () => [255, 0]), beside = Array.from({ length: 11 }, () => new Set());
-  for (let i = 0; i < n; i++) { const [g, k, a, b] = points.glow.subarray(i * 4, i * 4 + 4), part = nrm[i * 4 + 3] & 15; own[part] = [Math.min(own[part][0], g), Math.max(own[part][1], g)]; assert.ok(a <= 153 && b <= a, `${a} ${b}`); if (a) { assert.notEqual(k & 15, part); beside[part].add(k & 15); } if (b) { assert.notEqual(k >> 4, part); beside[part].add(k >> 4); } }
+  for (let i = 0; i < n; i++) { const [g, k, a, b] = points.glow.subarray(i * 4, i * 4 + 4), part = nrm[i * 4 + 3] & 15; own[part] = [Math.min(own[part][0], g), Math.max(own[part][1], g)]; assert.ok(a <= 62 && b <= a, `${a} ${b}`); if (a) { assert.notEqual(k & 15, part); beside[part].add(k & 15); } if (b) { assert.notEqual(k >> 4, part); beside[part].add(k >> 4); } }
   assert.deepEqual(own[0], [0, 0]); for (let k = 1; k <= 10; k++) assert.ok(own[k][0] >= 107 && own[k][1] === 255, `No.${k}: ${own[k]}`);
   assert.ok(beside[10].has(1) && beside[10].has(3) && beside[1].has(10)); assert.ok(!beside[8].has(7) && !beside[7].has(8) && !beside[9].has(5));
 });
@@ -72,4 +82,31 @@ test('the same painter gives the same picture again (nothing is left from the pi
 
 test('the size of a part is read from the column name, decimals too', () => {
   assert.deepEqual(['No.2 ก้างข้างลำตัว 1-2 cm', 'No.3 ก้างท้อง >2 cm', 'No.2 ก้างข้างลำตัว <1.25 cm', 'No.3 ก้างท้อง >1.25 cm', 'No.4 ก้างลูกครีบ'].map(partSize), ['1-2 cm', '>2 cm', '<1.25 cm', '>1.25 cm', '']);
+});
+
+const box = (id, type, y, h, x = 24, w = 1232, style) => ({ id, type, x, y, w, h, z: 1, style, config: {} }), page = [box('date', 'slicer', 14, 96), box('sum', 'card', 122, 100), box('fish', 'bone3d', 234, 800), box('bars', 'bar', 1046, 380), box('table', 'table', 1438, 500)];
+const at_ = (ws, id) => ws.find((w) => w.id === id);
+
+test('viewing: the fish with its ten cards is never higher than the window, what is under it moves up by the same amount', () => {
+  for (const seen of [450, 500, 590, 640, 700]) { // the window without the filters: one scroll shows all of the fish
+    const { widgets, cut } = fitFish(page, seen), fish = at_(widgets, 'fish'); assert.ok(fish.h <= seen - 12 && fish.h >= 420, `${seen}: ${fish.h}`); assert.equal(cut, 800 - fish.h);
+    assert.deepEqual([at_(widgets, 'date').y, at_(widgets, 'sum').y, fish.y, at_(widgets, 'bars').y, at_(widgets, 'table').y], [14, 122, 234, 1046 - cut, 1438 - cut]);
+  }
+  for (const seen of [715, 760, 900]) { const fish = at_(fitFish(page, seen).widgets, 'fish'); assert.ok(fish.y + fish.h <= seen && fish.h >= 470, `${seen}: filters, totals and fish together`); }
+  assert.equal(at_(fitFish(page, 300).widgets, 'fish').h, 420); // a very low window: still readable
+  assert.equal(at_(page, 'fish').h, 800); // the saved layout is not touched
+});
+
+test('the made size stays: window high enough, not measured yet, no fish, a widget beside the fish', () => {
+  const beside = [...page, box('note', 'text', 300, 60, 1270, 200)];
+  for (const [ws, seen] of [[page, 1100], [page, 0], [page.filter((w) => w.id !== 'fish'), 500], [beside, 500]]) { const r = fitFish(ws, seen); assert.equal(r.widgets, ws); assert.equal(r.cut, 0); }
+  assert.ok(fitFish([...page, box('off', 'text', 300, 60, 1270, 200, { hidden: true })], 500).cut > 0); // a hidden one is no neighbour
+});
+
+test('a scroll that stops close to the fish goes the last bit, one that leaves it does not', () => {
+  const zoom = .9, height = 533, fish = at_(fitFish(page, Math.round(height / zoom)).widgets, 'fish'), to = settle(0, 180, fish, zoom, height);
+  assert.ok(to > 195 && to < 210, `${to}`); assert.ok(fish.y * zoom >= to && (fish.y + fish.h) * zoom <= to + height); // all of it is in the window there
+  assert.equal(settle(0, 100, fish, zoom, height), null); assert.equal(settle(to, to + 50, fish, zoom, height), null); assert.equal(settle(0, to, fish, zoom, height), null); // far away, leaving, there
+  assert.equal(settle(600, to + 40, fish, zoom, height), to); assert.equal(settle(0, to + 40, fish, zoom, height), to); // from below, and past it
+  assert.equal(settle(0, 180, { ...fish, h: 300 }, zoom, height), null); assert.equal(settle(0, 180, undefined, zoom, height), null);
 });

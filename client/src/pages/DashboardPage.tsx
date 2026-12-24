@@ -1,4 +1,4 @@
-import { DragEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { DragEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { todaySlicers } from '@/lib/today';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Rnd } from 'react-rnd';
@@ -9,6 +9,7 @@ import { dashboardsApi, uploadsApi } from '@/api/endpoints';
 import { DashCtx } from '@/components/dashboard/dashContext';
 import { LayersPanel } from '@/components/dashboard/LayersPanel';
 import { newWidget, WIDGET_GROUPS, WIDGETS, WidgetView } from '@/components/dashboard/widgets';
+import { fitFish, settle } from '@/components/dashboard/bone3d/fit';
 import { SeaBackdrop } from '@/components/dashboard/SeaBackdrop';
 import { WidgetConfigPanel } from '@/components/dashboard/WidgetConfigPanel';
 import { Button, IconButton } from '@/components/ui/Button';
@@ -44,7 +45,7 @@ const flowHeight = (w: Widget): number | string | undefined => {
   if (w.type === 'records') return 'calc(100dvh - 8.5rem)'; // the search stays on top, the results scroll under it
   if (w.type === 'text' || w.type === 'revision') return undefined; // as tall as the text / the change list
   if (w.type === 'image') return Math.round((window.innerWidth - 24) * (w.h / Math.max(1, w.w)));
-  if (w.type === 'bone3d') return 620;
+  if (w.type === 'bone3d') return 'clamp(440px, calc(100dvh / var(--ui-zoom, 1) - 198px), 620px)'; // the ten cards and the fish on one screen
   if (w.type === 'slicer') return Math.max(64, Math.min(w.h, 120));
   return Math.max(60, Math.min(w.h, 460));
 };
@@ -66,8 +67,6 @@ export default function DashboardPage() {
   const { data, loading, error, reload } = useLoad(() => dashboardsApi.get(dashId), [dashId]);
   const [meta, setMeta] = useState<DashboardMeta | null>(null);
   const [widgets, setWidgets] = useState<Widget[]>([]);
-  const widgetsRef = useRef<Widget[]>([]);
-  widgetsRef.current = widgets;
   const [selected, setSelected] = useState<string | null>(null);
   const [edit, setEdit] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -76,6 +75,7 @@ export default function DashboardPage() {
   const zoomRef = useRef(1);
   zoomRef.current = zoom;
   const [fit, setFit] = useState(true);
+  const [seen, setSeen] = useState(0); // height of the window in canvas units, at the zoom that fits the width
   const narrow = useNarrow();
   const [refreshKey, setRefreshKey] = useState(0);
   const [settings, setSettings] = useState(false);
@@ -131,16 +131,33 @@ export default function DashboardPage() {
     if (!viewport.current || !meta) return;
     const pad = full ? 0 : plain ? 0 : 48;
     const w = viewport.current.clientWidth - pad;
-    let z = w / meta.canvas.width;
-    setZoom(Math.max(0.2, Math.min(full ? 4 : 1.5, Math.round(z * 1000) / 1000)));
-  }, [meta, full, plain]);
+    const z = Math.max(0.2, Math.min(full ? 4 : 1.5, Math.round((w / meta.canvas.width) * 1000) / 1000));
+    setSeen(Math.round(viewport.current.offsetHeight / z));
+    if (fit) setZoom(z);
+  }, [meta, full, plain, fit]);
   useLayoutEffect(() => {
-    if (!fit) return;
     fitZoom();
     const ro = new ResizeObserver(fitZoom);
     if (viewport.current) ro.observe(viewport.current);
     return () => ro.disconnect();
-  }, [fit, fitZoom, edit, selected, full]);
+  }, [fitZoom, edit, selected, full]);
+  // viewing: the 3D fish with its ten cards fits into the window, what is under it moves up
+  const { widgets: placed, cut } = useMemo(() => (edit ? { widgets, cut: 0 } : fitFish(widgets, seen)), [widgets, seen, edit]);
+  const placedRef = useRef(placed);
+  placedRef.current = placed;
+  // … and a scroll that stops close to it goes the last bit by itself, so all of it is in view
+  useEffect(() => {
+    const vp = viewport.current;
+    if (!vp || edit || !cut) return;
+    let from = vp.scrollTop;
+    const end = () => {
+      const to = settle(from, vp.scrollTop, placedRef.current.find((w) => w.type === 'bone3d'), zoomRef.current, vp.clientHeight);
+      from = vp.scrollTop;
+      if (to !== null) vp.scrollTo({ top: to, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    };
+    vp.addEventListener('scrollend', end);
+    return () => vp.removeEventListener('scrollend', end);
+  }, [edit, cut, full, narrow]);
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } };
@@ -189,7 +206,7 @@ export default function DashboardPage() {
     const focus = (e: Event) => {
       const id = (e as CustomEvent<{ widgetId: string }>).detail?.widgetId; if (!id) return;
       clear();
-      const w = widgetsRef.current.find((x) => x.id === id);
+      const w = placedRef.current.find((x) => x.id === id);
       const el = document.querySelector(`[data-wid="${id}"]`);
       el?.classList.add('present-focus');
       const vp = viewport.current;
@@ -289,7 +306,7 @@ export default function DashboardPage() {
   const bg = meta.background ?? {};
   const g = meta.canvas.gridSize;
   // a widget placed below the canvas (added later, or the canvas was made shorter) must still be reachable: the page grows down to the last one
-  const canvasH = Math.max(meta.canvas.height, ...widgets.map((w) => w.y + w.h + 24));
+  const canvasH = Math.max(meta.canvas.height - cut, ...placed.map((w) => w.y + w.h + 24));
 
   const pad = full ? 0 : plain ? 0 : 48;
   const flow = narrow && !edit && !full;
@@ -297,7 +314,7 @@ export default function DashboardPage() {
   return (
     <DashCtx.Provider value={{ slicers, setSlicer, widgets, dashboardId: dashId, dark: sea }}>
     <MaybePortal on={immersive && !fullReal}>
-    <div ref={page} className={cn('dash-page flex flex-col', presenting && 'dash-presenting', immersive && !fullReal && 'fixed inset-0 z-[950]', !plain && !glassFull && 'bg-app', glassFull && !sea && 'dash-full', sea && 'dash-sea', full ? 'h-screen' : 'h-[calc(100dvh-3.5rem)] sm:h-[calc(100dvh-4rem)]')}>
+    <div ref={page} className={cn('dash-page flex flex-col', presenting && 'dash-presenting', immersive && !fullReal && 'fixed inset-0 z-[950]', !plain && !glassFull && 'bg-app', glassFull && !sea && 'dash-full', sea && 'dash-sea', full ? 'h-[calc(100vh/var(--ui-zoom,1))]' : 'h-[calc(100dvh/var(--ui-zoom,1)-3.5rem)] sm:h-[calc(100dvh/var(--ui-zoom,1)-4rem)]')}>
       {sea && <SeaBackdrop scroller={scroller} />}
       {full && <button onClick={() => void toggleFull()} className="absolute right-3 top-3 z-[60] inline-flex items-center gap-1.5 rounded-full bg-ink/70 px-3 py-1.5 text-xs font-medium text-white opacity-0 backdrop-blur transition-opacity hover:opacity-100 focus:opacity-100"><Shrink className="h-3.5 w-3.5" />ออกจากเต็มจอ (Esc)</button>}
       {caption && (
@@ -390,14 +407,14 @@ export default function DashboardPage() {
                 onMouseDown={(e) => { if (e.target === e.currentTarget) setSelected(null); }}
                 className={cn('absolute left-0 top-0 origin-top-left overflow-hidden', full || plain ? '' : 'rounded-[6px] shadow-[0_8px_30px_-12px_rgb(16_24_40/.35)]')}
                 style={{
-                  width: meta.canvas.width, height: canvasH, transform: `scale(${zoom})`,
+                  width: meta.canvas.width, height: canvasH, transform: `scale(${zoom})`, ['--zoom' as string]: zoom, ...(full ? { ['--cat-w' as string]: '0px', ['--cat-h' as string]: '0px' } : null),
                   backgroundColor: plain || glassFull ? 'transparent' : bg.theme === 'sea' ? '#A9DCEC' : bg.color ?? '#F4F6FB',
                   backgroundImage: [edit && meta.canvas.snap ? `radial-gradient(circle, rgb(var(--c-muted) / .28) 1px, transparent 1px)` : '', bg.imageUrl ? `url("${bg.imageUrl}")` : ''].filter(Boolean).join(', ') || undefined,
                   backgroundSize: [edit && meta.canvas.snap ? `${g * 2}px ${g * 2}px` : '', bg.imageUrl ? (bg.fit === 'repeat' ? 'auto' : bg.fit ?? 'cover') : ''].filter(Boolean).join(', ') || undefined,
                   backgroundRepeat: bg.fit === 'repeat' ? 'repeat' : edit && meta.canvas.snap ? 'repeat, no-repeat' : 'no-repeat',
                   backgroundPosition: 'center',
                 }}>
-                {[...widgets].sort((a, b) => a.z - b.z).map((w) =>
+                {[...placed].sort((a, b) => a.z - b.z).map((w) =>
                   edit ? (
                     <Rnd key={w.id} size={{ width: w.w, height: w.h }} position={{ x: w.x, y: w.y }} scale={zoom} bounds="parent"
                       dragGrid={meta.canvas.snap ? [g, g] : undefined} resizeGrid={meta.canvas.snap ? [g, g] : undefined}

@@ -255,9 +255,21 @@ export function CatAssistant() {
     onDrop,
   };
 
-  if (!user || panelOpen || !catVisible) return null;
+  // tells the page how much of the lower right corner is covered (index.css: the 3D fish keeps its cards and buttons out of it). Not while chatting: the page stays as it is
+  const corner = useRef<HTMLDivElement>(null), here = !!user && !panelOpen && catVisible;
+  useEffect(() => {
+    const el = corner.current, css = document.documentElement.style;
+    if (!here || !el) { css.removeProperty('--cat-w'); css.removeProperty('--cat-h'); return; }
+    if (open) return;
+    const tell = () => { const s = getComputedStyle(el); css.setProperty('--cat-w', `${(el.lastElementChild as HTMLElement).offsetWidth + parseFloat(s.right)}px`); css.setProperty('--cat-h', `${el.offsetHeight + parseFloat(s.bottom)}px`); };
+    const ro = new ResizeObserver(tell);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [here, open]);
+
+  if (!here) return null;
   return (
-    <div className="fixed bottom-2 right-2 z-[60] flex flex-col items-end gap-2 print:hidden sm:bottom-4 sm:right-4" {...dropProps}>
+    <div ref={corner} className="fixed bottom-2 right-2 z-[60] flex flex-col items-end gap-2 print:hidden sm:bottom-4 sm:right-4" {...dropProps}>
       {open && (
         <section className={cn('cat-chat flex flex-col overflow-hidden', big ? 'fixed inset-2 z-[70] mx-auto max-w-4xl sm:inset-6' : 'max-h-[min(70vh,560px)] w-[min(390px,calc(100vw-1rem))]')} aria-label="แชตกับน้องแมว AI">
           <header className="flex shrink-0 items-center gap-1.5 border-b border-line px-3 py-2">

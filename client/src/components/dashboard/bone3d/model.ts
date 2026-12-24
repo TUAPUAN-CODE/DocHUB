@@ -6,8 +6,9 @@
  * Two painters draw the same scene: the graphics card (gpuPainter, WebGL) and the processor (cpuPainter -> cpu.ts) for browsers that give no WebGL.
  */
 import * as THREE from 'three';
-import { A0, BONE, CA, D, FOG, SA, SW, sway, type Draw, type Shot, type V3 } from './cpu';
+import { A0, BONE, CA, D, FOG, LIT, SA, SW, sway, type Draw, type Shot, type V3 } from './cpu';
 import { glowTable } from './glow';
+import { VER } from './parts';
 
 interface Head { n: number; i: number; wide: boolean; draw: Draw; pivot: V3[]; far: number[][]; farShift: [number, number]; spot: Record<string, V3> }
 interface Mesh { head: Head; pos: Int16Array; nrm: Int8Array; uv: Uint16Array; idx: Uint16Array | Uint32Array; glow?: Uint8Array }
@@ -18,7 +19,6 @@ const unproject = (u: number, v: number): V3 => { const x = (u - 685) / 100, y =
 export const VIEWS: Record<string, [number, number]> = { tilt: [A0, 0], side: [0, 0], top: [0, 1.5], front: [-1.36, .10] };
 
 /* ---- files (read once, shared by every copy on the page) ---- */
-const VER = '?v=1'; // change it with the files, so no browser mixes an old mesh with a new picture
 let mesh: Promise<Mesh> | null = null;
 const loadMesh = () => (mesh ??= fetch(`/bone3d/tuna.bin${VER}`).then((r) => { if (!r.ok) throw new Error(`tuna.bin ${r.status}`); return r.arrayBuffer(); }).then((b) => {
   const len = new DataView(b).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, len))) as Head, n = head.n;
@@ -76,7 +76,7 @@ void main(){
  ca=1./(1.+ca*ca*2.2);c*=1.+(ca-.5)*.20*smoothstep(-.35,.9,N.y)*(1.-vEm);
  c=mix(c,uFog,(1.-exp(-vFar*.058))*(1.-.5*vEm));
  // a part that is pointed at is lit like the bones with painted lights: its shadows fill with the colour of its card, what is bright stays nearly white, the grain is kept. The other bones keep their colour and step back a little
- if(uHotK>.005){const vec3 bone=vec3(${BONE.map((x) => x.toFixed(3)).join()});float l=dot(c,vec3(.35,.45,.2));vec3 h=(l*.97+.10)*(1.+.05*sin(uT*2.2))*mix(bone,vHotC,.70-.52*smoothstep(.25,.92,l));
+ if(uHotK>.005){const vec3 bone=vec3(${BONE.map((x) => x.toFixed(3)).join()});float l=dot(c,vec3(.35,.45,.2));vec3 h=(l*${LIT.gain.toFixed(3)}+${LIT.lift.toFixed(3)})*(1.+${LIT.beat.toFixed(3)}*sin(uT*2.2))*mix(bone,vHotC,${LIT.deep.toFixed(3)}-${LIT.pale.toFixed(3)}*smoothstep(${LIT.from.toFixed(3)},${LIT.to.toFixed(3)},l));
   c=mix(c,mix(mix(c,l*bone,.75)*.86,h,vHot),uHotK);}
  float al=uMode<.5?1.:tx.a;if(uMode>1.5){float b=dot(normalize(vS),V);if(vPart>.5)al*=smoothstep(-.93,-.70,b);else{float q=smoothstep(.1,-.7,b);c=min(c*(1.+.95*q),mix(vec3(1.),vec3(.70,.72,.74),q));al=pow(al,1.-.45*q);}} // the pair of fins on the far side; teeth of the far jaw only when they can be seen
  // enlarged, the fish fades out towards the edge of its window instead of being cut off
@@ -91,7 +91,7 @@ const FLAT = 'varying vec2 u;void main(){u=position.xy*.5+.5;gl_Position=vec4(po
 const BLUR = 'uniform sampler2D m;uniform vec2 d;varying vec2 u;void main(){vec3 c=texture2D(m,u).rgb*.1964;c+=(texture2D(m,u+d*1.411).rgb+texture2D(m,u-d*1.411).rgb)*.2969;c+=(texture2D(m,u+d*3.294).rgb+texture2D(m,u-d*3.294).rgb)*.0945;c+=(texture2D(m,u+d*5.176).rgb+texture2D(m,u-d*5.176).rgb)*.0104;gl_FragColor=vec4(c,1.);}';
 /** soft lights around the coloured bones: px of the picture, radius px, colour */
 const GLOWS: [number, number, number, V3, number][] = [
-  [503, 298, 46, [.10, .62, .66], .30], [478, 515, 44, [.12, .60, .66], .26], [690, 330, 92, [.75, .42, .12], .16], [935, 376, 84, [.80, .16, .18], .20], [776, 286, 34, [.16, .44, .62], .20],
+  [503, 298, 46, [.10, .62, .66], .30], [478, 515, 44, [.12, .60, .66], .26], [690, 330, 92, [.75, .42, .12], .16], [935, 376, 84, [.80, .16, .18], .20],
   [915, 289, 26, [.18, .75, .80], .40], [946, 301, 26, [.85, .55, .16], .40], [977, 314, 25, [.86, .42, .16], .36], [1006, 329, 25, [.26, .26, .95], .42], [1035, 339, 19, [.24, .26, .75], .28], [1063, 349, 16, [.28, .30, .55], .18],
   [948, 462, 30, [.95, .25, .20], .42], [979, 447, 25, [.80, .24, .20], .28], [1008, 433, 25, [.26, .24, .95], .42], [1036, 420, 18, [.24, .26, .66], .22],
 ];
@@ -170,7 +170,7 @@ function gpuPainter(ren: THREE.WebGLRenderer, img: HTMLImageElement, S: State, f
   const halo = [3, 3, 3, 9, 9, 3].map((div) => ({ div, t: new THREE.WebGLRenderTarget(4, 4, { generateMipmaps: false }) })); halo.forEach((x) => trash.push(x.t));
   const quad = (frag: string, uniforms: Record<string, THREE.IUniform>, add = false) => { const mat = new THREE.ShaderMaterial({ vertexShader: FLAT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false, ...(add ? { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor } : { blending: THREE.NoBlending }) }), o = new THREE.Mesh(gg, mat), sc = new THREE.Scene(); o.frustumCulled = false; sc.add(o); trash.push(mat); return sc; };
   const bu = { m: { value: null as THREE.Texture | null }, d: { value: new THREE.Vector2() } }, blur = quad(BLUR, bu);
-  const lay = quad('uniform sampler2D a,b;uniform vec3 uEdge;uniform float uT;varying vec2 u;void main(){float ed=1.;if(uEdge.z>0.){vec2 e=min(gl_FragCoord.xy,uEdge.xy-gl_FragCoord.xy);ed=smoothstep(0.,uEdge.z,min(e.x,e.y));}vec3 h=texture2D(a,u).rgb*.55+texture2D(b,u).rgb*.95;float m=max(h.r,max(h.g,h.b));gl_FragColor=vec4(h*(m>.001?.62*(1.-exp(-1.5*m))/m:0.)*ed*(1.+.12*sin(uT*2.2)),0.);}', { a: { value: halo[0].t.texture }, b: { value: halo[4].t.texture }, uEdge: S.uEdge, uT: S.uT }, true);
+  const lay = quad(`uniform sampler2D a,b;uniform vec3 uEdge;uniform float uT;varying vec2 u;void main(){float ed=1.;if(uEdge.z>0.){vec2 e=min(gl_FragCoord.xy,uEdge.xy-gl_FragCoord.xy);ed=smoothstep(0.,uEdge.z,min(e.x,e.y));}vec3 h=texture2D(a,u).rgb*${LIT.near.toFixed(3)}+texture2D(b,u).rgb*${LIT.wide.toFixed(3)};float m=max(h.r,max(h.g,h.b));gl_FragColor=vec4(h*(m>.001?${LIT.aura.toFixed(3)}*(1.-exp(-1.5*m))/m:0.)*ed*(1.+${LIT.breath.toFixed(3)}*sin(uT*2.2)),0.);}`, { a: { value: halo[0].t.texture }, b: { value: halo[4].t.texture }, uEdge: S.uEdge, uT: S.uT }, true);
   const pass = (from: number, to: number, x: number, y: number) => { const t = halo[to].t; bu.m.value = halo[from].t.texture; bu.d.value.set(x / halo[from].t.width, y / halo[from].t.height); ren.setRenderTarget(t); ren.render(blur, cam); };
 
   const RT = 15, rt = new THREE.WebGLRenderTarget(RT, RT), px = new Uint8Array(RT * RT * 4); trash.push(rt);
@@ -216,7 +216,7 @@ async function cpuPainter(canvas: HTMLCanvasElement, img: HTMLImageElement, l: {
     const { heat, tint, hotK, t, w: sw, h: sh } = now[0]; if (hotK < .005) return; const iw = sw >> 2, aw = (iw >> 1) + 1, ah = (sh >> 3) + 1, a = new Float32Array(aw * ah), c = tint[heat.indexOf(Math.max(...heat))], most = Math.max(...c);
     now.forEach((s, i) => { const d = ids[i], y0 = s.from >> 2; for (let j = 0, p = 0; p + iw <= d.length; j++) for (let x = 0; x < iw; x++, p++) { const id = d[p]; if (id > 1 && id < 16) a[((y0 + j) >> 1) * aw + (x >> 1)] += heat[id - 1] * .25; } });
     const near = soften(a.slice(), aw, ah, Math.max(1, Math.round(aw / 260))), wide = soften(a.slice(), aw, ah, Math.max(2, Math.round(aw / 75))), pic = new ImageData(aw, ah), [R, G, B] = c.map((v) => (v / most) ** 1.5 * 255);
-    for (let i = 0; i < aw * ah; i++) { pic.data[i * 4] = R; pic.data[i * 4 + 1] = G; pic.data[i * 4 + 2] = B; pic.data[i * 4 + 3] = .62 * (1 - Math.exp(-1.5 * (near[i] * .55 + wide[i] * .95))) * (1 + .12 * Math.sin(t * 2.2)) * 255; }
+    for (let i = 0; i < aw * ah; i++) { pic.data[i * 4] = R; pic.data[i * 4 + 1] = G; pic.data[i * 4 + 2] = B; pic.data[i * 4 + 3] = LIT.aura * (1 - Math.exp(-1.5 * (near[i] * LIT.near + wide[i] * LIT.wide))) * (1 + LIT.breath * Math.sin(t * 2.2)) * 255; }
     aura.width = aw; aura.height = ah; ag.putImageData(pic, 0, 0); g.globalCompositeOperation = 'destination-over'; g.imageSmoothingQuality = 'high'; g.drawImage(aura, 0, 0, aw * 8 * w / sw, ah * 8 * h / sh); g.globalCompositeOperation = 'source-over';
   };
   const show = () => {

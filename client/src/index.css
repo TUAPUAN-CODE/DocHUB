@@ -448,48 +448,60 @@ html.dark .ws-rail { --ws-bg: #0E1320; }
 .slicer-range input::-webkit-calendar-picker-indicator { width: 1.15em; height: 1.15em; margin: 0 0 0 .15em; padding: 0; }
 
 /* ================= dashboards · 3D fish (widget "ก้างปลา 3D") ================= */
-.bone-fish { position: relative; display: flex; height: 100%; flex-direction: column; gap: 10px; color: #fff; container-type: inline-size; user-select: none; }
+.bone-fish { position: relative; display: flex; height: 100%; flex-direction: column; color: #fff; container-type: inline-size; user-select: none; }
 /* without the sea behind it (edit mode, another theme) the fish brings its own dark water */
 .dash-page:not(.dash-sea) .bone-fish { border-radius: 14px; background: linear-gradient(#083246, #03182a); }
-.bone-row { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: start; gap: 16px; flex: none; }
-/* a part's card looks like the number cards of the dashboard (white glass, dark title, red number); the dot has the colour of its bone and line */
-.bone-card { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; padding: 8px 10px; text-align: left; border: 1px solid transparent; border-radius: 12px; color: #eaf7fb; transition: background .15s, border-color .15s; }
+/* the fish and all ten cards are on one screen (bone3d/fit.ts): the cards are low, the sizes of a part stand beside its number. The dot has the colour of the bone and its line */
+.bone-row { position: relative; z-index: 2; display: flex; flex: none; gap: 9px; }
+.bone-card { display: grid; min-width: 0; flex: 1 1 0; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 9px; padding: 5px 8px; text-align: left; border: 1px solid transparent; border-radius: 11px; color: #eaf7fb; transition: background .15s, border-color .15s; }
+.bone-stage ~ .bone-row .bone-card { flex-basis: auto; } /* the lower row holds the cards with sizes: each gets the width its text needs, the rest is shared */
 .bone-card:hover, .bone-card[data-on] { border-color: color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 10%, transparent); }
-.bone-card .nm { display: flex; min-width: 0; grid-column: 1 / -1; align-items: center; gap: 6px; font-size: 14px; line-height: 1.35; font-weight: 600; }
+.bone-card .nm { display: flex; min-width: 0; grid-column: 1 / 3; align-items: center; gap: 6px; font-size: 13.5px; line-height: 18px; font-weight: 600; }
+.bone-card:not([data-sizes]) .nm { grid-column-end: -1; }
 .bone-card .nm::before { content: ''; width: 10px; height: 10px; flex: none; border-radius: 50%; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 45%, #04182a); box-shadow: 0 0 8px color-mix(in srgb, var(--c) 60%, transparent); }
 .bone-card .nm > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bone-card em, .bone-card i { font-style: normal; }
-.bone-card b { font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -.01em; font-variant-numeric: tabular-nums; color: var(--c); text-shadow: 0 0 16px color-mix(in srgb, var(--c) 45%, transparent); }
-.bone-card img { width: 68px; height: 44px; object-fit: contain; filter: drop-shadow(0 2px 5px rgb(0 0 0 / .6)); }
+.bone-card b { font-size: 24px; line-height: 28px; font-weight: 600; letter-spacing: -.01em; font-variant-numeric: tabular-nums; color: var(--c); text-shadow: 0 0 14px color-mix(in srgb, var(--c) 40%, transparent); }
+.bone-card img { width: 58px; min-width: 0; max-width: 100%; height: 28px; justify-self: end; object-fit: contain; object-position: right; filter: drop-shadow(0 2px 4px rgb(0 0 0 / .6)); }
 /* sizes of a part (<1 / 1-2 / >2 cm) */
-.bone-card .sz { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(3, 1fr); gap: 4px; border-top: 1px solid rgb(150 215 230 / .28); padding-top: 5px; }
-.bone-card .sz > span { display: flex; min-width: 0; flex-direction: column; }
-.bone-card .sz i { font-size: 13px; line-height: 1.3; white-space: nowrap; }
-.bone-card .sz strong { font-size: 18px; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; color: #ff7b85; }
-.bone-stage { position: relative; min-height: 0; flex: 1 1 0; }
+.bone-card .sz { display: grid; grid-area: 1 / 3 / 3 / 4; grid-auto-flow: column; gap: 9px; border-left: 1px solid rgb(150 215 230 / .28); padding-left: 9px; }
+.bone-card .sz > span { display: flex; flex-direction: column; }
+.bone-card .sz i { font-size: 12.5px; line-height: 17px; white-space: nowrap; }
+.bone-card .sz strong { font-size: 17px; line-height: 22px; font-weight: 600; font-variant-numeric: tabular-nums; color: #ff7b85; }
+/* the water reaches under the cards: the fish keeps its size, only the tips of its fins pass behind the glass */
+.bone-stage { position: relative; min-height: 0; flex: 1 1 0; margin: -32px 0; }
 .bone-stage > canvas, .bone-stage > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .bone-canvas { cursor: grab; touch-action: pan-y; }
 .bone-canvas:active { cursor: grabbing; }
 .bone-lines { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; }
-/* under the tail there is free water: the buttons do not take height away from the fish */
-.bone-view { position: absolute; right: 138px; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
-.bone-view button { min-width: 36px; height: 34px; padding: 0 10px; border: 1px solid rgb(124 197 220 / .34); border-radius: 9px; background: rgb(16 48 66 / .78); font-size: 14px; font-weight: 500; }
+/* the app's cat covers the lower right corner of the window (CatAssistant): the lower row ends before it, the buttons above it: in one column, or in two of four when there is no room for one (--rows, BoneFishBody) */
+.bone-stage ~ .bone-row { margin-right: max(0px, (var(--cat-w, 0px) - 30px) / var(--zoom, 1) - 24px); }
+.bone-view { position: absolute; top: 40px; right: 0; bottom: max(40px, var(--cat-h, 0px) / var(--zoom, 1) - 18px); z-index: 2; display: grid; --b: 32px; grid-template-rows: repeat(var(--rows, 8), var(--b)); grid-auto-flow: column; align-content: safe center; gap: 5px; direction: rtl; pointer-events: none; }
+.bone-view button { position: relative; display: grid; width: var(--b); height: var(--b); place-items: center; border: 1px solid rgb(124 197 220 / .28); border-radius: 9px; background: rgb(4 26 40 / .55); color: #d8eef5; direction: ltr; pointer-events: auto; transition: background .15s; }
+.bone-view svg { width: 60%; height: 60%; }
+@media (pointer: coarse) { .bone-view { --b: calc(38px / min(1, var(--zoom, 1))); } } /* a finger needs 38 px, however small the dashboard is shown */
 .bone-view button:hover, .bone-view button[aria-pressed=true] { background: rgb(74 122 143 / .85); color: #fff; }
+/* the name of the button, beside it */
+.bone-view button::after { content: attr(aria-label); position: absolute; top: 50%; right: calc(100% + 7px); padding: 2px 9px; border-radius: 8px; background: rgb(2 18 30 / .92); font-size: 13px; line-height: 20px; white-space: nowrap; opacity: 0; pointer-events: none; transform: translateY(-50%); transition: opacity .12s; }
+.bone-view button:focus-visible::after { opacity: 1; }
+@media (hover: hover) { .bone-view button:hover::after { opacity: 1; } }
 .bone-wait { position: absolute; inset: 45% 0 auto; text-align: center; font-size: 15px; text-shadow: 0 1px 6px #02273f; pointer-events: none; }
 @container (max-width: 760px) {
-  .bone-row { gap: 6px; }
-  .bone-card { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 5px 6px; border-radius: 11px; }
+  .bone-row, .bone-stage ~ .bone-row { margin-right: 0; gap: 6px; }
+  .bone-card, .bone-stage ~ .bone-row .bone-card { display: flex; flex: 1 1 0; flex-direction: column; align-items: stretch; padding: 5px 6px; }
   .bone-card .nm { gap: 4px; font-size: 13px; }
   .bone-card .nm::before { width: 8px; height: 8px; }
   .bone-card .nm em, .bone-card .sz em { display: none; }
-  .bone-card img { order: -1; width: 100%; height: 38px; }
-  .bone-card b { font-size: 17px; }
-  .bone-card .sz { grid-template-columns: 1fr; gap: 1px; padding-top: 3px; }
+  .bone-card img { order: -1; width: 100%; height: 32px; object-position: center; }
+  .bone-card b { font-size: 17px; line-height: 22px; }
+  .bone-card .sz { grid-auto-flow: row; gap: 0; border-width: 1px 0 0; padding: 3px 0 0; }
   .bone-card .sz > span { flex-direction: row; justify-content: space-between; }
   .bone-card .sz i { font-size: 12px; }
-  .bone-card .sz strong { font-size: 13px; }
-  .bone-view { left: 0; right: 0; justify-content: center; gap: 6px; }
-  .bone-view button { height: 40px; padding: 0 10px; }
+  .bone-card .sz strong { font-size: 13px; line-height: 17px; }
+  .bone-stage { margin: 0; }
+  .bone-view { inset: auto 0 4px; display: flex; justify-content: center; direction: ltr; }
+  .bone-view button { width: 36px; height: 38px; }
+  .bone-view svg { width: 20px; height: 20px; }
 }
 .ds-modal.bone-dialog { max-width: 390px; background: #fff !important; }
 

@@ -14,6 +14,9 @@ export interface Shot { w: number; h: number; from: number; to: number; t: numbe
 export const A0 = -18 * Math.PI / 180, D = 20, SA = Math.sin(A0), CA = Math.cos(A0), FOG: V3 = [.030, .150, .215];
 /** the colour of bone, measured on the picture (as bright as white) */
 export const BONE: V3 = [1.02, 1.015, .93];
+/** a part that is pointed at, the same numbers for both painters. The bone takes the colour of its card: `deep` of it in its shadows, `pale` less where the bone is bright (from .. to); brightness = its own x gain + lift.
+ * The light in the water around it is only a thin edge: `aura` at most, from its shape blurred close (near) and wider (wide); beat = how much both breathe */
+export const LIT = { gain: .97, lift: .035, deep: .74, pale: .36, from: .34, to: 1.02, beat: .015, aura: .26, near: 1.1, wide: .30, breath: .06 };
 /* ---- swimming: a wave runs through the body to the tail (the same formula here and in the shader) ---- */
 export const SW = { head: .035, tail: .50, k: .56, w: 2.7 };
 export const sway = (x: number, t: number, amp: number) => { const s = Math.max(0, (x + 5.6) / 11.2); return amp * (SW.head + SW.tail * s * s) * Math.sin(x * SW.k - t * SW.w); };
@@ -45,7 +48,7 @@ export function createCpuPainter(m: Points, idx: Uint16Array, draw: Draw, tex: U
   });
   const TN = ix.length / 3, TC = new Float32Array(TN * 8), tp = new Uint8Array(TN);
   for (let t = 0; t < TN; t++) { const i = ix[t * 3], j = ix[t * 3 + 1], k = ix[t * 3 + 2]; TC.set([tu[i], tu[j] - tu[i], tu[k] - tu[i], tv[i], tv[j] - tv[i], tv[k] - tv[i], (calm[i] + calm[j] + calm[k]) / 3, (grain[i] + grain[j] + grain[k]) / 3], t * 8); tp[t] = part[i]; }
-  const full = new Float32Array(512); for (let i = 0; i < 512; i++) full[i] = .70 - .52 * smooth(.25, .92, i / 255); // colour of a glowing bone: full in its shadows, nearly white where it is bright
+  const full = new Float32Array(512); for (let i = 0; i < 512; i++) full[i] = LIT.deep - LIT.pale * smooth(LIT.from, LIT.to, i / 255); // how much of the colour of its card a lit bone takes
   // the fine lines of the picture a little stronger: it is shown without the filters of a graphics card
   { const src = tex.slice(), up = (c: number, b: number) => { const v = c + (c - b) * .55; return v < 0 ? 0 : v > 255 ? 255 : v; }; for (let y = 2; y < TH - 2; y++) for (let p = y * TW + 2, e = p + TW - 4; p < e; p++) { const c = src[p], a = src[p - 2], b = src[p + 2], d = src[p - 2 * TW], f = src[p + 2 * TW]; tex[p] = up(c & 255, ((a & 255) + (b & 255) + (d & 255) + (f & 255)) / 4) | up(c >> 8 & 255, ((a >> 8 & 255) + (b >> 8 & 255) + (d >> 8 & 255) + (f >> 8 & 255)) / 4) << 8 | up(c >> 16 & 255, ((a >> 16 & 255) + (b >> 16 & 255) + (d >> 16 & 255) + (f >> 16 & 255)) / 4) << 16 | c & 0xff000000; } }
   // a blurred copy of the picture, for bones seen from where the picture has no detail
@@ -90,7 +93,7 @@ export function createCpuPainter(m: Points, idx: Uint16Array, draw: Draw, tex: U
 
   /** mode 0 = solid, 1 = veil, 2 = the pair of breast fins (both see-through). The loops are written out: this runs 60,000 times per picture */
   function triangles([from, to]: [number, number], side: number, mode: 0 | 1 | 2, inside: boolean, s: Shot) {
-    const O = V[side], flip = side ? -1 : 1, FR = FOG[0] * 255, FG = FOG[1] * 255, FB = FOG[2] * 255, K = s.hotK, WW = W, T0 = top, T1 = end, C = col, Z = zb, I = own, beat = 1 + .05 * Math.sin(s.t * 2.2), covers = mode === 1 || side === s.near;
+    const O = V[side], flip = side ? -1 : 1, FR = FOG[0] * 255, FG = FOG[1] * 255, FB = FOG[2] * 255, K = s.hotK, LG = LIT.gain, LL = LIT.lift * 255, WW = W, T0 = top, T1 = end, C = col, Z = zb, I = own, beat = 1 + LIT.beat * Math.sin(s.t * 2.2), covers = mode === 1 || side === s.near;
     for (let t = from; t < to; t++) {
       const i = ix[t * 3] * 8, j = ix[t * 3 + 1] * 8, k = ix[t * 3 + 2] * 8, ax = O[i], ay = O[i + 1], bx = O[j] - ax, by = O[j + 1] - ay, qx = O[k] - ax, qy = O[k + 1] - ay, area = bx * qy - by * qx, front = area * flip < 0;
       if ((!front && !inside) || area === 0) continue;
@@ -116,7 +119,7 @@ export function createCpuPainter(m: Points, idx: Uint16Array, draw: Draw, tex: U
           if (gr > 0) { const q = blur[(v >> 3) * BW + (u >> 3)]; r = r * sharp + (q & 255) * gr; g = g * sharp + (q >> 8 & 255) * gr; b = b * sharp + (q >> 16 & 255) * gr; }
           r = r * mR + aR; g = g * mG + aG; b = b * mB + aB;
           if (tone) { // lit like the bones with painted lights / steps back a little (the same formula as the shader)
-            const m = r * .35 + g * .45 + b * .2, he = h0 + w1 * h1 + w2 * h2, a = K * he * (m * .97 + 25.5) * beat, d = K * (1 - he) * .86, e = d * .25 + 1 - K, f = d * .75 * m, q = full[m > 511 ? 511 : m | 0];
+            const m = r * .35 + g * .45 + b * .2, he = h0 + w1 * h1 + w2 * h2, a = K * he * (m * LG + LL) * beat, d = K * (1 - he) * .86, e = d * .25 + 1 - K, f = d * .75 * m, q = full[m > 511 ? 511 : m | 0];
             r = r * e + f * BONE[0] + (BONE[0] + H0 * q) * a; g = g * e + f * BONE[1] + (BONE[1] + H1 * q) * a; b = b * e + f * BONE[2] + (BONE[2] + H2 * q) * a;
           }
           if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;

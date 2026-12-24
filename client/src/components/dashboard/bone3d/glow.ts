@@ -32,7 +32,7 @@ export function glowTable(n: number, pos: Int16Array, nrm: Int8Array, idx: Array
     const mine: number[] = []; for (let i = 0; i < n; i += 3) if (part[i] === k) mine.push(light(i)); mine.sort((a, b) => a - b); const full = 1 / (mine[Math.floor(mine.length * .8)] || 1), soft = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
     for (let i = 0; i < n; i++) {
       const v = light(i) * full; if (part[i] === k) { out[i * 4] = 255 * (.42 + .58 * soft(.08, .95, v)); continue; }
-      const e = .60 * soft(.10, .95, v), o = i * 4, m = i * 2; if (e < .02) continue;
+      const e = .24 * soft(.10, .95, v), o = i * 4, m = i * 2; if (e < .02) continue;
       if (e > best[m]) { best[m + 1] = best[m]; out[o + 3] = out[o + 2]; best[m] = e; out[o + 2] = 255 * e; out[o + 1] = k | (out[o + 1] & 15) << 4; } else if (e > best[m + 1]) { best[m + 1] = e; out[o + 3] = 255 * e; out[o + 1] = out[o + 1] & 15 | k << 4; }
     }
   }
