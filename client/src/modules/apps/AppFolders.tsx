@@ -28,7 +28,7 @@ export function FolderTile({ folder, apps, size, admin, onOpen, onEdit, onDropAp
   return (
     <div className="group relative flex flex-col items-center" {...drop}>
       <button type="button" onClick={onOpen} title={`โฟลเดอร์ ${folder.name} · ${apps.length} แอป`}
-        className={cn('app-tile flex w-full flex-col items-center gap-2.5 rounded-3xl px-2 pb-4 pt-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary', over && 'ring-2 ring-primary')}>
+        className={cn('app-tile flex w-full flex-1 flex-col items-center gap-2.5 rounded-3xl px-2 pb-4 pt-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary', over && 'ring-2 ring-primary')}>
         <span className="grid shrink-0 grid-cols-2 content-start rounded-[22%]" style={{ width: size, height: size, padding: pad, gap, background: `${color}38`, boxShadow: `inset 0 0 0 1.5px ${color}80` }}>
           {apps.slice(0, 4).map((a) => <AppIcon key={a.key} app={a} size={mini} />)}
         </span>

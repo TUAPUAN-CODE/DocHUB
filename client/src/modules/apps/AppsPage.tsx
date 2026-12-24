@@ -122,14 +122,15 @@ export default function AppsPage() {
       {!apps ? <div className="grid grid-cols-3 gap-6 sm:grid-cols-5 lg:grid-cols-7">{Array.from({ length: 10 }, (_, i) => <Skeleton key={i} className="mx-auto h-24 w-20 rounded-2xl" />)}</div>
         : !list.length && !tiles.length ? <div className="ds-card"><EmptyState icon={<AppWindow />} title={q ? 'ไม่พบแอปที่ค้นหา' : folder ? 'ยังไม่มีแอปในโฟลเดอร์นี้' : 'ยังไม่มีแอป'} description={admin && !q && folder ? 'กด แก้ไขโฟลเดอร์ เพื่อเลือกแอปเข้ามา' : admin && !q ? 'กด เพิ่ม App เพื่อสร้างไอคอนไปยังไฟล์ โฟลเดอร์ แดชบอร์ด หรือลิงก์เว็บ' : undefined} /></div>
         : (
-          <div className="grid gap-3 sm:gap-4" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(${size + 70}px, calc(50% - 8px)), 1fr))` }}>
+          <div className="grid auto-rows-fr gap-3 sm:gap-4" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(${size + 70}px, calc(50% - 8px)), 1fr))` }}>
             {tiles.map(({ f, items }) => <FolderTile key={f.id} folder={f} apps={items} size={size} admin={admin} onOpen={() => openFolder(f.id)} onEdit={() => setFolderDlg({ open: true, folder: f })} onDropApp={(k) => moveTo(k, f.id)} />)}
             {list.map((a) => (
               <div key={a.key} className={cn('group relative flex flex-col items-center', a.hidden && 'opacity-50', a.locked && 'opacity-80')}>
-                <button type="button" onClick={() => open(a)} draggable onDragStart={(e) => { if (admin) e.dataTransfer.setData(APP_DRAG_MIME, a.key); const it = aiItemFromPath(a.to, a.name); if (it) setAiItem(e, it); }} className="app-tile flex w-full flex-col items-center gap-2.5 rounded-3xl px-2 pb-4 pt-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" title={a.description ?? a.source}>
+                <button type="button" onClick={() => open(a)} draggable onDragStart={(e) => { if (admin) e.dataTransfer.setData(APP_DRAG_MIME, a.key); const it = aiItemFromPath(a.to, a.name); if (it) setAiItem(e, it); }} className="app-tile flex w-full flex-1 flex-col items-center gap-2.5 rounded-3xl px-2 pb-4 pt-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" title={a.description ?? a.source}>
                   <AppIcon app={a} size={size} />
                   <span className="line-clamp-2 w-full break-words text-center font-medium leading-tight" style={{ fontSize: size >= 88 ? 15 : size <= 48 ? 12 : 13 }}>{a.name}</span>
                   {s && !folder && folderOf(a) && <span className="-mt-1.5 inline-flex max-w-full items-center gap-1 text-[11px] text-muted"><Folder className="h-3 w-3 shrink-0" /><span className="truncate">{folderOf(a)!.name}</span></span>}
+                  {admin && (a.roles.length > 0 || a.tagIds.length > 0) && <span className="-mt-1.5 text-[10px] text-muted">จำกัดผู้เห็น</span>}
                 </button>
                 <button type="button" onClick={() => setInfo(a)} aria-label={`รายละเอียด ${a.name}`} title="รายละเอียด"
                   className="absolute right-1 top-0 grid h-7 w-7 place-items-center rounded-full bg-surface text-muted shadow ring-1 ring-line hover:text-primary sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100">
@@ -137,7 +138,6 @@ export default function AppsPage() {
                 </button>
                 {a.hidden && <span className="absolute left-2 top-1 rounded-full bg-ink/70 p-1 text-white" title="ซ่อนอยู่"><EyeOff className="h-3 w-3" /></span>}
                 {a.locked && <span className="pointer-events-none absolute left-2 top-1 grid h-6 w-6 place-items-center rounded-full bg-warning text-white shadow ring-2 ring-white" title="ยังไม่มีสิทธิ์เปิด — กดเพื่อขอสิทธิ์"><Lock className="h-3 w-3" /></span>}
-                {admin && (a.roles.length > 0 || a.tagIds.length > 0) && <span className="mt-0.5 text-[10px] text-muted">จำกัดผู้เห็น</span>}
               </div>
             ))}
           </div>
