@@ -1,4 +1,4 @@
-import { AIR, CLEAR, CN, DEPTH, ETA, F, GH, GW, HAZE, HOR, LC, LS, N, ROUGH, SUN, SUNS, SX, VMAX, clouds, createDrift, createLight, createWaves, pass, type View } from './ocean';
+import { AIR, BRIGHT, CLEAR, CN, DEPTH, ETA, F, GH, GW, HAZE, HOR, LC, LS, N, ROUGH, SUN, SUNS, SX, VMAX, clouds, createDrift, createLight, createWaves, pass, type View } from './ocean';
 
 /** The sea of ocean.ts drawn by the graphics card: the waves, the light in the water and the specks are worked out there, this is the same formula per pixel as the processor painter uses */
 const f = (x: number) => x.toFixed(5), v3 = (a: readonly number[]) => `vec3(${a.map(f).join()})`;
@@ -25,7 +25,7 @@ void main(){
    c+=t*far*((vec3(.12,.33,.68)+vec3(.80,.73,.54)*g)*texture(C,(up*21.+vec2(T*.21,T*.35))/${f(CN)}).r+vec3(1.,.96,.90)*(${SUNS.map(([a, b]) => `${f(a)}*exp(-m/${f(b)})`).join('+')}));
   }
  }
- c=pow(c/pow(1.+pow(max(c,0.),vec3(2.4)),vec3(1./2.4)),vec3(1./2.2));o=vec4(c+(grain(gl_FragCoord.xy+fract(T))-.5)/255.,1.);
+ c*=${f(BRIGHT)};c=pow(c/pow(1.+pow(max(c,0.),vec3(2.4)),vec3(1./2.4)),vec3(1./2.2));o=vec4(c+(grain(gl_FragCoord.xy+fract(T))-.5)/255.,1.);
 }`;
 const DOTS = `#version 300 es
 in vec4 a;in float k;uniform vec2 R;uniform vec3 B;out float r,l,b;void main(){float q=a.z*B.z;r=max(.7,q);l=a.w*min(1.,pow(q/.7,1.5));b=k;vec2 p=(a.xy*B.z+B.xy)/R*2.-1.;gl_Position=vec4(p.x,-p.y,0.,l<.02?-2.:1.);gl_PointSize=2.*r+2.;}`;

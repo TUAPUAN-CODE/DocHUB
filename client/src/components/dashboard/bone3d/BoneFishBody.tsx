@@ -144,18 +144,18 @@ export function BoneFishBody({ w, refreshKey, editing }: { w: Widget; refreshKey
         {/* the same view as a still picture while the model loads */}
         {!ready && <img src={`/bone3d/tuna-still.webp${VER}`} alt="โครงกระดูกปลา" draggable={false} />}
         {!failed && <canvas key={cpu ? 'cpu' : 'gpu'} ref={canvas} className="bone-canvas" aria-label="โครงกระดูกปลา 3 มิติ ลากเพื่อหมุน แตะก้างเพื่อดูจำนวน" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { press.current = null; }} onPointerLeave={() => { if (!press.current) setHot(null); }} />}
-        {!failed && (
-          <div ref={bar} className="bone-view" role="toolbar" aria-label="มุมมองปลา">
-            {VIEW_BUTTONS.map(([k, l]) => btn(k, l, <FishView of={k} />, () => { setSpin(false); scene.current?.view(k); }))}
-            {btn('spin', spin ? 'หยุดหมุน' : 'หมุนรอบตัว', <Rotate3d />, () => { scene.current?.setSpin(!spin); setSpin(!spin); }, spin)}
-            {btn('swim', play ? 'หยุดว่าย' : 'ว่ายต่อ', play ? <Pause /> : <Play />, () => setPlay(!play))}
-            {btn('out', 'ซูมออก', <Minus />, () => scene.current?.zoomBy(1 / 1.25))}
-            {btn('in', 'ซูมเข้า', <Plus />, () => scene.current?.zoomBy(1.25))}
-          </div>
-        )}
       </div>
       {error && <p className="bone-wait">{error}</p>}
       <div className="bone-row">{BONE_PARTS.filter((p) => !p.top).map(card)}</div>
+      {!failed && (
+        <div ref={bar} className="bone-view" role="toolbar" aria-label="มุมมองปลา">
+          {VIEW_BUTTONS.map(([k, l]) => btn(k, l, <FishView of={k} />, () => { setSpin(false); scene.current?.view(k); }))}
+          {btn('spin', spin ? 'หยุดหมุน' : 'หมุนรอบตัว', <Rotate3d />, () => { scene.current?.setSpin(!spin); setSpin(!spin); }, spin)}
+          {btn('swim', play ? 'หยุดว่าย' : 'ว่ายต่อ', play ? <Pause /> : <Play />, () => setPlay(!play))}
+          {btn('out', 'ซูมออก', <Minus />, () => scene.current?.zoomBy(1 / 1.25))}
+          {btn('in', 'ซูมเข้า', <Plus />, () => scene.current?.zoomBy(1.25))}
+        </div>
+      )}
       <canvas ref={lines} className="bone-lines" aria-hidden />
       <PartDialog w={w} part={open} count={open ? counts[open.n] : undefined} all={Object.values(counts).reduce((t, c) => t + c.total, 0)} carts={data?.totalRows ?? 0} refreshKey={refreshKey} onClose={() => setOpen(null)} />
     </div>

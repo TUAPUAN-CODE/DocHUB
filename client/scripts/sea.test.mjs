@@ -30,6 +30,10 @@ test('the sun stands in the surface, turquoise water lies under it, the deep is 
   let sky = 0, mirror = 0; for (let i = 0; i < W * H * .3; i++) { const v = l(i); if (v > 150) sky++; else if (v < 90) mirror++; } assert.ok(sky > W * H * .02 && mirror > W * H * .1, `sky ${sky}, mirror ${mirror}`); // seen through in some places, a mirror in the others
 });
 
+test('the steepest waves have the colour of water too: no red dots on the surface', () => {
+  const p = createSeaPainter(); let red = 0; for (let t = 0; t < 4; t += .1) red += paint(p, view({ t })).subarray(0, W * H / 2).filter((c) => (c & 255) > (c >> 8 & 255) + 25).length; assert.equal(red, 0);
+});
+
 test('water and light move: a little from picture to picture, much in a few seconds', () => {
   const p = createSeaPainter(); for (let t = 13.5; t < 14; t += .1) paint(p, view({ t })); const a = paint(p, view({ t: 14 })), b = paint(p, view({ t: 14.033 })); let c = b; for (let t = 14.5; t <= 18; t += .5) c = paint(p, view({ t }));
   const near = change(a, b), far = change(a, c, 0, H * .4), shafts = change(a, c, H * .5, H * .85);

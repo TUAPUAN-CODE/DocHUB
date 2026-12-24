@@ -87,6 +87,8 @@ export const pass = (() => {
 export const SUNS: [number, number][] = [[40, .0016], [4.5, .010], [.60, .08]];
 /** the water below as the surface mirrors it, by the height of the mirrored ray (-1 = straight down .. 1): bright towards the horizon, dark below. Green, blue */
 export const deep = (() => { const t = new Float32Array(1026 * 2); for (let i = 0; i <= 1025; i++) { const y = Math.min(0, i / 512 - 1), v = (HOR - F * y / Math.sqrt(Math.max(.04, 1 - y * y))) / .5625, a = Math.exp(-.312 * Math.log(1 + Math.exp((v - .60) / .03))); t[i * 2] = .062 * a; t[i * 2 + 1] = .092 * a ** .77; } return t; })();
+/** how bright the whole picture is (1 = as the light is worked out). A little less: the figures of the dashboard stand straight on the water */
+export const BRIGHT = .68;
 /** how much of red, green and blue a metre of water takes away */
 export const CLEAR = [.066, .038, .032];
 /** the part of the light in the water that lies behind the surface, where the surface is near */
@@ -187,7 +189,7 @@ export function createSeaPainter() {
   const suns = table(2048, (i) => SUNS.reduce((v, [a, w]) => v + a * Math.exp(-i / 4096 / w), 0)), fog = CLEAR.map((c) => table(2049, (i) => Math.exp(-c * i / 16))), deepG = table(1026, (i) => deep[i * 2]), deepB = table(1026, (i) => deep[i * 2 + 1]);
   let q = 5; const noise = table(4096, () => (q = q * 16807 % 2147483647) / 2147483647), grainy = Int32Array.from(noise, (v) => v * 65536), wide = table(LC, (i) => { const c = i / (LC - 1); return Math.sqrt(Math.max(0, 1 - ETA * ETA * (1 - c * c))) - ETA * c; }); // how a ray turns on its way out
   const least = Array.from({ length: LS }, (_, s) => { let i = 0; while (pass[s * LC + i] < .004) i++; return i / LC; }); // steeper than this, light comes through
-  const shown = table(4097, (i) => { const x = i / 1024, l = x * x; return 255 * (l / (1 + l ** 2.4) ** (1 / 2.4)) ** (1 / 2.2); }), show = (v: number) => shown[Math.min(4096, Math.sqrt(v) * 1024 | 0)]; // light -> 0...255
+  const shown = table(4097, (i) => { const x = i / 1024, l = x * x * BRIGHT; return 255 * (l / (1 + l ** 2.4) ** (1 / 2.4)) ** (1 / 2.2); }), show = (v: number) => shown[Math.min(4096, Math.sqrt(v) * 1024 | 0)]; // light -> 0...255
   /** the slopes of a tile along one row of the picture: the mean over the strip of sea the row covers (in points of the tile), so far waves do not flicker and near ones stay sharp */
   const strip = (b: number, from: number, width: number) => {
     const l = lines[b], T = B[b].s, fa = Math.floor(from), ka = from - fa, ra = (fa & 127) * N * 2;
@@ -221,7 +223,7 @@ export function createSeaPainter() {
     for (let c = 0, i = 0; i < W; c++) {
       const e = i + STEP < W ? i + STEP : W, first = i, ro = RO[c] | 0, lut = ro * LC, low = least[ro], len = (LEN[c] + LEN[c + 1]) * .5, l5 = len * 512, hg = HG[c], hb = HB[c], dx = (X[c + 1] - X[c]) * z, dr = (DR[c + 1] - DR[c]) * z, dg = (DG[c + 1] - DG[c]) * z, db = (DB[c + 1] - DB[c]) * z; let x = X[c], r = DR[c], g = DG[c], b = DB[c];
       for (; i < e; i++, m++, x += dx, r += dr, g += dg, b += db) {
-        const sx = S0[i], sz = S1[i], s2 = sx * sx + sz * sz, n = 1 - s2 * (.5 - s2 * (.375 - s2 * .29)), lean = yy - sx * x - sz, k = lean * len * n, back = (yy - 2 * lean * n * n) * l5 + 512 | 0, d = noise[m & 4095];
+        const sx = S0[i], sz = S1[i], s2 = sx * sx + sz * sz, n = 1 - s2 * (.5 - s2 * (.375 - s2 * .29)), lean = yy - sx * x - sz, k = lean * len * n, bk = (yy - 2 * lean * n * n) * l5 + 512, back = bk > 1025 ? 1025 : bk < 0 ? 0 : bk | 0, d = noise[m & 4095]; // a very steep wave can point past the end of the table: no green and blue there = a red dot
         if (k < low) { out[p + i] = r + d | (g + hg * deepG[back] + d | 0) << 8 | (b + hb * deepB[back] + d | 0) << 16 | 0xff000000; continue; } // a mirror for the deep
         // through the surface: sky, thin clouds and the sun
         const ki = k > .999 ? 511 : k * 511 | 0, T = pass[lut + ki], M = 1 - T, w = wide[ki] * n, ox = ETA * x * len - w * sx, oz = ETA * len - w * sz, cl = C[((oz * 21 + shift & 63) << 6) + (ox * 21 + shift * .6 & 63)] * T, j = (i - first) * z, ex = sx - RX[c] - (RX[c + 1] - RX[c]) * j, ez = sz - RZ[c] - (RZ[c + 1] - RZ[c]) * j, q = ex * ex + ez * ez, S = q < .5 ? suns[(q * 4096) | 0] * T : 0;

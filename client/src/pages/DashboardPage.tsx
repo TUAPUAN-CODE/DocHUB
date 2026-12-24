@@ -9,7 +9,7 @@ import { dashboardsApi, uploadsApi } from '@/api/endpoints';
 import { DashCtx } from '@/components/dashboard/dashContext';
 import { LayersPanel } from '@/components/dashboard/LayersPanel';
 import { newWidget, WIDGET_GROUPS, WIDGETS, WidgetView } from '@/components/dashboard/widgets';
-import { fitFish, settle } from '@/components/dashboard/bone3d/fit';
+import { fishAt, fitFish, settle } from '@/components/dashboard/bone3d/fit';
 import { SeaBackdrop } from '@/components/dashboard/SeaBackdrop';
 import { WidgetConfigPanel } from '@/components/dashboard/WidgetConfigPanel';
 import { Button, IconButton } from '@/components/ui/Button';
@@ -86,6 +86,8 @@ export default function DashboardPage() {
   const full = fullReal || immersive;
   const [caption, setCaption] = useState<{ text: string; i: number; n: number } | null>(null);
   const presenting = caption !== null;
+  const [byAi, setByAi] = useState(false); // full screen opened by the AI for its presentation
+  useEffect(() => { if (!full) setByAi(false); }, [full]);
   const [panel, setPanel] = useState<'props' | 'layers'>('props');
   const page = useRef<HTMLDivElement>(null);
   const settingsBtn = useRef<HTMLButtonElement>(null);
@@ -141,18 +143,28 @@ export default function DashboardPage() {
     if (viewport.current) ro.observe(viewport.current);
     return () => ro.disconnect();
   }, [fitZoom, edit, selected, full]);
-  // viewing: the 3D fish with its ten cards fits into the window, what is under it moves up
-  const { widgets: placed, cut } = useMemo(() => (edit ? { widgets, cut: 0 } : fitFish(widgets, seen)), [widgets, seen, edit]);
+  // viewing: the 3D fish with its ten cards fits into the window, what is under it moves up. In full screen it is as large as it can be (not when the AI presents: its captions lie over the lower edge)
+  const large = full && !byAi;
+  const { widgets: placed, cut } = useMemo(() => (edit ? { widgets, cut: 0 } : fitFish(widgets, seen, large)), [widgets, seen, edit, large]);
   const placedRef = useRef(placed);
   placedRef.current = placed;
+  // full screen opens at the fish. While the fish fills the window it also stays there when the window changes its size (and when full screen is left)
+  const atFish = useRef(false);
+  const fishTop = () => fishAt(placedRef.current.find((w) => w.type === 'bone3d'), zoomRef.current, viewport.current?.clientHeight ?? 0);
+  useLayoutEffect(() => { if (large) atFish.current = true; }, [large]);
+  useLayoutEffect(() => {
+    const to = atFish.current && !edit ? fishTop() : null;
+    if (to !== null && viewport.current) viewport.current.scrollTop = to;
+  }, [placed, zoom, seen, large, edit]);
   // … and a scroll that stops close to it goes the last bit by itself, so all of it is in view
   useEffect(() => {
     const vp = viewport.current;
-    if (!vp || edit || !cut) return;
+    if (!vp || edit) return;
     let from = vp.scrollTop;
     const end = () => {
-      const to = settle(from, vp.scrollTop, placedRef.current.find((w) => w.type === 'bone3d'), zoomRef.current, vp.clientHeight);
+      const to = cut ? settle(from, vp.scrollTop, placedRef.current.find((w) => w.type === 'bone3d'), zoomRef.current, vp.clientHeight) : null, home = fishTop();
       from = vp.scrollTop;
+      atFish.current = home !== null && Math.abs(from - home) < 3;
       if (to !== null) vp.scrollTo({ top: to, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     };
     vp.addEventListener('scrollend', end);
@@ -178,6 +190,7 @@ export default function DashboardPage() {
     if (!presentWanted || !meta || started.current === dashId) return;
     started.current = dashId;
     setEdit(false);
+    setByAi(true);
     // the cat was asked for a period / filter ("เมื่อวาน", กะ DS): set the dashboard's slicers first so only that data is presented
     try {
       const pf = JSON.parse(sp.get('pf') || 'null') as { from?: string; to?: string; slicers?: { name: string; values: string[] }[] } | null;
@@ -316,14 +329,15 @@ export default function DashboardPage() {
     <MaybePortal on={immersive && !fullReal}>
     <div ref={page} className={cn('dash-page flex flex-col', presenting && 'dash-presenting', immersive && !fullReal && 'fixed inset-0 z-[950]', !plain && !glassFull && 'bg-app', glassFull && !sea && 'dash-full', sea && 'dash-sea', full ? 'h-[calc(100vh/var(--ui-zoom,1))]' : 'h-[calc(100dvh/var(--ui-zoom,1)-3.5rem)] sm:h-[calc(100dvh/var(--ui-zoom,1)-4rem)]')}>
       {sea && <SeaBackdrop scroller={scroller} />}
-      {full && <button onClick={() => void toggleFull()} className="absolute right-3 top-3 z-[60] inline-flex items-center gap-1.5 rounded-full bg-ink/70 px-3 py-1.5 text-xs font-medium text-white opacity-0 backdrop-blur transition-opacity hover:opacity-100 focus:opacity-100"><Shrink className="h-3.5 w-3.5" />ออกจากเต็มจอ (Esc)</button>}
+      {/* small and in the outer corner: it must not lie over a card or a filter, where a click would leave full screen by mistake */}
+      {full && <button onClick={() => void toggleFull()} aria-label="ออกจากเต็มจอ (Esc)" className="group absolute right-[13px] top-0.5 z-[60] grid h-[22px] w-[22px] place-items-center rounded-full bg-slate-900/80 text-white opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100"><Shrink className="h-3 w-3" /><span className="pointer-events-none absolute right-full top-0 mr-1.5 whitespace-nowrap rounded-full bg-slate-900 px-2.5 py-0.5 text-xs font-medium">ออกจากเต็มจอ (Esc)</span></button>}
       {caption && (
         <div className="pointer-events-none absolute inset-x-0 bottom-5 z-[70] flex justify-center px-4" role="status" aria-live="polite">
           <div className="pointer-events-auto flex max-w-3xl items-center gap-3 rounded-2xl border border-white/80 bg-white/90 px-5 py-3 shadow-[0_20px_50px_-20px_rgb(80_90_190/.6)] backdrop-blur-xl">
             <span className="text-2xl" aria-hidden>🐱</span>
-            <p className="text-base leading-snug text-ink sm:text-lg">{caption.text}</p>
-            <span className="shrink-0 text-xs tabular-nums text-muted">{caption.i}/{caption.n}</span>
-            <button onClick={() => window.dispatchEvent(new CustomEvent('cat:present-stop'))} className="shrink-0 rounded-full bg-ink/80 px-3 py-1 text-xs font-medium text-white hover:bg-ink" aria-label="หยุดนำเสนอ">หยุด</button>
+            <p className="text-base leading-snug text-slate-900 sm:text-lg">{caption.text}</p>
+            <span className="shrink-0 text-xs tabular-nums text-slate-600">{caption.i}/{caption.n}</span>
+            <button onClick={() => window.dispatchEvent(new CustomEvent('cat:present-stop'))} className="shrink-0 rounded-full bg-slate-800 px-3 py-1 text-xs font-medium text-white hover:bg-slate-900" aria-label="หยุดนำเสนอ">หยุด</button>
           </div>
         </div>
       )}

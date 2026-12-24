@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createCpuPainter, A0, D } from '../src/components/dashboard/bone3d/cpu.ts';
 import { glowTable } from '../src/components/dashboard/bone3d/glow.ts';
 import { partSize } from '../src/components/dashboard/bone3d/parts.ts';
-import { fitFish, settle } from '../src/components/dashboard/bone3d/fit.ts';
+import { fishAt, fitFish, settle } from '../src/components/dashboard/bone3d/fit.ts';
 
 const at = (p) => new URL(p, import.meta.url);
 const open = (f) => { const b = readFileSync(at(`../public/bone3d/${f}`)), a = b.buffer.slice(b.byteOffset, b.byteOffset + b.length), len = new DataView(a).getUint32(0, true); return { a, o: 4 + len, head: JSON.parse(new TextDecoder().decode(new Uint8Array(a, 4, len))) }; };
@@ -95,6 +95,18 @@ test('viewing: the fish with its ten cards is never higher than the window, what
   for (const seen of [715, 760, 900]) { const fish = at_(fitFish(page, seen).widgets, 'fish'); assert.ok(fish.y + fish.h <= seen && fish.h >= 470, `${seen}: filters, totals and fish together`); }
   assert.equal(at_(fitFish(page, 300).widgets, 'fish').h, 420); // a very low window: still readable
   assert.equal(at_(page, 'fish').h, 800); // the saved layout is not touched
+});
+
+test('full screen: the fish gets the whole window, unless it is as large as the width allows and filters and totals fit in as well', () => {
+  for (const seen of [700, 720, 726, 800, 850]) { const { widgets } = fitFish(page, seen, true), fish = at_(widgets, 'fish'); assert.equal(fish.h, Math.min(800, seen - 12), `${seen}`); const there = at_(fitFish(page, seen).widgets, 'fish').h; assert.ok(seen > 710 ? fish.h > there : fish.h === there, `${seen}: ${fish.h}, on the page ${there}`); }
+  for (const seen of [900, 960, 1024]) { const fish = at_(fitFish(page, seen, true).widgets, 'fish'); assert.ok(fish.y + fish.h <= seen && fish.h >= 660, `${seen}: ${fish.h}`); } // 4:3, 5:4: all on one screen and the fish as wide as the window
+  assert.deepEqual(fitFish(page, 1100, true), { widgets: page, cut: 0 });
+});
+
+test('full screen opens at the fish; at the top of the page where filters and totals share the window with it', () => {
+  const zoom = .992, low = at_(fitFish(page, Math.round(720 / zoom), true).widgets, 'fish'), to = fishAt(low, zoom, 720);
+  assert.ok(to > 220 && to < 232, `${to}`); assert.ok(low.y * zoom >= to && (low.y + low.h) * zoom <= to + 720); // fish and cards, nothing cut off
+  assert.equal(fishAt(at_(fitFish(page, 1032, true).widgets, 'fish'), zoom, 1024), 0); assert.equal(fishAt(undefined, zoom, 720), null);
 });
 
 test('the made size stays: window high enough, not measured yet, no fish, a widget beside the fish', () => {
