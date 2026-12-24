@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react';
 import { ChevronRight, Maximize2 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { BoneFishBody } from './bone3d/BoneFishBody';
@@ -97,21 +97,35 @@ function KpiBody({ w, data, onOpen }: { w: Widget; data: WidgetData; onOpen?: ()
   const text = `${c.prefix ?? ''}${v === null || v === undefined ? '–' : fmtNumber(v, c.decimals ?? 0)}${c.suffix ?? ''}`;
   // size from the card height / width, then shrunk so the whole number fits the card (a long number or suffix used to be cut at the edge)
   const room = Math.max(40, w.w - 32);
-  const size = Math.max(14, Math.min(Math.max(20, Math.min(w.h * 0.34, w.w * 0.16)), 72, room / (Math.max(1, text.length) * 0.6)));
+  const wanted = Math.max(14, Math.min(Math.max(20, Math.min(w.h * 0.34, w.w * 0.16)), 72, room / (Math.max(1, text.length) * 0.6)));
+  // what is left under the title (measured: padding, title size and the phone layout differ). A low card used to cut the line "จาก … แถว" in half:
+  // there the line moves closer and the number gives way a little; with no room for both only the number stays
+  const box = useRef<HTMLDivElement>(null);
+  const [left, setLeft] = useState(0);
+  useLayoutEffect(() => {
+    const el = box.current; if (!el) return;
+    const read = () => setLeft(el.clientHeight);
+    read();
+    const ro = new ResizeObserver(read); ro.observe(el); return () => ro.disconnect();
+  }, []);
+  const wantNote = target !== null || !c.hideRows;
+  const tight = wantNote && left > 0 && wanted + 24 > left;            // 24 = gap 8 + line 16
+  const note = wantNote && (!tight || left - 17 >= 14);                // 17 = gap 2 + line 15
+  const size = left > 0 ? Math.max(12, Math.min(wanted, tight && note ? left - 17 : left)) : wanted;
   const body = (
     <>
       <p className="overflow-visible whitespace-nowrap font-semibold leading-none tracking-tight tabular-nums" style={{ color: c.color || primary, fontSize: `${Math.floor(size)}px` }}>
         {text}
       </p>
-      {(target !== null || !c.hideRows) && <p className="mt-2 truncate text-xs opacity-70">
+      {note && <p className="shrink-0 truncate text-xs opacity-70" style={tight ? { marginTop: 2, lineHeight: '15px' } : { marginTop: 8 }}>
         {target !== null ? <span style={{ color: hit ? 'rgb(var(--c-success))' : 'rgb(var(--c-danger))' }}>{hit ? '▲ ถึงเป้า' : '▼ ต่ำกว่าเป้า'} {fmtNumber(target, c.decimals ?? 0)}</span> : `จาก ${data.totalRows.toLocaleString()} แถว`}
       </p>}
     </>
   );
   // with config.drill, tapping the card lists the rows behind the number (DrillDialog)
-  return onOpen
+  return <div ref={box} className="h-full">{onOpen
     ? <button type="button" onClick={onOpen} onMouseDown={(e) => e.stopPropagation()} title="ดูแต่ละรายการ" className="flex h-full w-full cursor-pointer flex-col justify-center text-left">{body}</button>
-    : <div className="flex h-full flex-col justify-center">{body}</div>;
+    : <div className="flex h-full flex-col justify-center">{body}</div>}</div>;
 }
 
 /**
