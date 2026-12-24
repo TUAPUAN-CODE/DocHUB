@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { AppWindow, ExternalLink, EyeOff, FileSpreadsheet, Folder, Globe, ImagePlus, Info, LayoutDashboard, Lock, PanelLeft, Plus, Search, ShieldCheck, Trash2, X } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { AppWindow, ArrowLeft, ExternalLink, EyeOff, FileSpreadsheet, Folder, FolderOpen, FolderPlus, Globe, ImagePlus, Info, LayoutDashboard, Lock, PanelLeft, Pencil, Plus, Search, ShieldCheck, Trash2, X } from 'lucide-react';
 import { workspaceApi } from '@/modules/workspace/api';
 import { dashboardsApi, DashboardListItem, tagsApi, uploadsApi } from '@/api/endpoints';
 import { Page } from '@/components/layout/AppShell';
@@ -17,27 +17,18 @@ import { ROLE_LABEL } from '@/lib/format';
 import { useAuth } from '@/store/auth';
 import { confirmDialog, toast } from '@/store/ui';
 import { LV, type TagRef } from '@/types';
-import { AppDetails, AppEdit, AppItem, appsApi, type OpenMode } from './api';
+import { AppDetails, AppEdit, type AppFolder, AppItem, appsApi, type OpenMode } from './api';
+import { APP_DRAG_MIME, FolderDialog, FolderTile } from './AppFolders';
+import { AppIcon } from './AppIcon';
 import { aiItemFromPath, setAiItem } from '@/modules/ai/dragItem';
 
-const KIND_ICON = { dashboard: LayoutDashboard, page: FileSpreadsheet, file: FileSpreadsheet, folder: Folder, url: Globe } as const;
 const KIND_LABEL = { dashboard: 'แดชบอร์ด', page: 'หน้าในระบบ', file: 'ไฟล์', folder: 'โฟลเดอร์', url: 'ลิงก์เว็บ' } as const;
 const ROLES = ['viewer', 'user', 'master', 'admin'] as const;
-
-/** The square icon of an app: the uploaded picture, or the kind's symbol on the app's colour */
-function AppIcon({ app, size = 64 }: { app: Pick<AppItem, 'iconUrl' | 'color' | 'kind' | 'name'>; size?: number }) {
-  const Glyph = KIND_ICON[app.kind] ?? AppWindow;
-  if (app.iconUrl) return <img src={app.iconUrl} alt="" className="shrink-0 rounded-[22%] object-cover shadow-sm" style={{ width: size, height: size }} />;
-  return (
-    <span className="grid shrink-0 place-items-center rounded-[22%] text-white shadow-sm" style={{ width: size, height: size, background: `linear-gradient(140deg, ${app.color}, ${app.color}cc)` }}>
-      <Glyph style={{ width: size * 0.46, height: size * 0.46 }} strokeWidth={1.8} />
-    </span>
-  );
-}
 
 /**
  * "Application": every dashboard, the plan import (แผนผลิต) and the apps an admin added, as icons. Tap to open; ⓘ shows where the
  * app takes its data from and who can open it. Admins rename an app, upload its icon, hide it or limit it to roles / tags.
+ * Folders (made by an admin, the same for everyone) group apps: ?folder=<id> shows one, so the browser's back button closes it.
  */
 export default function AppsPage() {
   const nav = useNavigate();
@@ -57,17 +48,37 @@ export default function AppsPage() {
   const setSize = (v: string) => { const n = Number(v); setSizeState(n); try { localStorage.setItem('apps.iconSize', String(n)); } catch { /* private mode */ } };
   const [info, setInfo] = useState<AppItem | null>(null);
   const [adding, setAdding] = useState(false);
-  const load = () => appsApi.list().then(setApps).catch((e) => { toast.error(e, 'โหลดแอปไม่สำเร็จ'); setApps([]); });
+  const [folders, setFolders] = useState<AppFolder[]>([]);
+  const [folderDlg, setFolderDlg] = useState<{ open: boolean; folder: AppFolder | null }>({ open: false, folder: null });
+  // folders first, so the grouped apps do not flash on the page before they go into their folder
+  const load = async () => {
+    const f = appsApi.folders().catch(() => [] as AppFolder[]);
+    try { const a = await appsApi.list(); setFolders(await f); setApps(a); } catch (e) { toast.error(e, 'โหลดแอปไม่สำเร็จ'); setApps((x) => x ?? []); }
+  };
+  const [params, setParams] = useSearchParams();
+  const folder = folders.find((f) => f.id === params.get('folder')) ?? null;
+  const openFolder = (id: string) => { setQ(''); setParams({ folder: id }); };
+  const closeFolder = () => { setQ(''); setParams({}); };
   useEffect(() => { void load(); }, []);
 
   const types = useMemo(() => [...new Set((apps ?? []).filter((a) => showHidden || !a.hidden).map((a) => a.type).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, 'th')), [apps, showHidden]);
   const untyped = (apps ?? []).some((a) => (showHidden || !a.hidden) && !a.type);
   // a default type no app has (yet) shows everything
   const activeType = type && (types.includes(type) || type === '-') ? type : '';
-  const list = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    return (apps ?? []).filter((a) => (s || !activeType || (activeType === '-' ? !a.type : a.type === activeType)) && (showHidden || !a.hidden) && (!s || a.name.toLowerCase().includes(s) || a.source.toLowerCase().includes(s) || a.defaultName.toLowerCase().includes(s)));
-  }, [apps, q, showHidden, activeType]);
+  const folderById = useMemo(() => new Map(folders.map((f) => [f.id, f])), [folders]);
+  const folderOf = (a: AppItem) => (a.folderId ? folderById.get(a.folderId) ?? null : null);
+  const s = q.trim().toLowerCase();
+  const visible = (apps ?? []).filter((a) => showHidden || !a.hidden);
+  const ofType = (a: AppItem) => !activeType || (activeType === '-' ? !a.type : a.type === activeType);
+  const found = (a: AppItem) => [a.name, a.source, a.defaultName, folderOf(a)?.name ?? ''].some((x) => x.toLowerCase().includes(s));
+  // in a folder: its apps · searching: every app, in a folder or not · else the apps that are in no folder
+  const list = visible.filter((a) => (folder ? a.folderId === folder.id && (!s || found(a)) : s ? found(a) : ofType(a) && !folderOf(a)));
+  // an empty folder shows only to an admin (to fill or delete it)
+  const tiles = folder || s ? [] : folders.map((f) => ({ f, items: visible.filter((a) => a.folderId === f.id) })).filter(({ items }) => (items.length ? items.some(ofType) : admin && !activeType));
+  const moveTo = (key: string, folderId: string | null) => {
+    if ((apps ?? []).find((a) => a.key === key)?.folderId === folderId) return;
+    void appsApi.move(key, folderId).then(() => { toast.success(folderId ? `ย้ายเข้าโฟลเดอร์ ${folderById.get(folderId)?.name ?? ''} แล้ว` : 'ย้ายออกมาหน้ารวมแล้ว'); void load(); }).catch((e) => toast.error(e, 'ย้ายแอปไม่สำเร็จ'));
+  };
   const open = (a: AppItem) => {
     // a built-in page the role cannot open: say so (the page itself would only send the user back to the home page)
     if (a.locked && a.kind === 'page') { toast.info('หน้านี้ role ของคุณยังเปิดไม่ได้ — ติดต่อผู้ดูแลระบบเพื่อขอสิทธิ์'); return; }
@@ -77,18 +88,24 @@ export default function AppsPage() {
 
   return (
     <Page>
-      <PageHeader icon={<AppWindow />} title={title} subtitle={apps ? `${apps.filter((a) => !a.hidden).length} แอป${apps.some((a) => a.locked) ? ` · เปิดได้ ${apps.filter((a) => !a.hidden && !a.locked).length} (ที่เหลือกด 🔒 เพื่อขอสิทธิ์)` : ''}` : 'กำลังโหลด…'}
-        actions={<div className="flex flex-wrap gap-2">
+      {folder && (
+        <button type="button" onClick={closeFolder} className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink/80 hover:border-primary hover:text-primary">
+          <ArrowLeft className="h-4 w-4" />{title}
+        </button>
+      )}
+      <PageHeader icon={folder ? <FolderOpen /> : <AppWindow />} title={folder ? folder.name : title} subtitle={folder ? `${visible.filter((a) => a.folderId === folder.id).length} แอป` : apps ? `${apps.filter((a) => !a.hidden).length} แอป${apps.some((a) => a.locked) ? ` · เปิดได้ ${apps.filter((a) => !a.hidden && !a.locked).length} (ที่เหลือกด 🔒 เพื่อขอสิทธิ์)` : ''}${tiles.length ? ` · ${tiles.length} โฟลเดอร์` : ''}` : 'กำลังโหลด…'}
+        actions={folder ? admin && <Button variant="secondary" icon={<Pencil className="h-4 w-4" />} onClick={() => setFolderDlg({ open: true, folder })}>แก้ไขโฟลเดอร์</Button> : <div className="flex flex-wrap gap-2">
           <Button variant="secondary" icon={<PanelLeft className="h-4 w-4" />} onClick={() => nav('/w')} title="ทุกแอปในหน้าต่างเดียว แถบไอคอนด้านซ้าย">เปิด Workspace</Button>
+          {admin && <Button variant="secondary" icon={<FolderPlus className="h-4 w-4" />} onClick={() => setFolderDlg({ open: true, folder: null })}>สร้างโฟลเดอร์</Button>}
           {admin && <Button icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)} className="accent-orange">เพิ่ม App</Button>}
         </div>} />
       <div className="mb-6 flex flex-wrap items-center gap-3">
-        <TextInput icon={<Search />} value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาแอป…" className="!h-11 min-w-[220px] flex-1" />
+        <TextInput icon={<Search />} value={q} onChange={(e) => setQ(e.target.value)} placeholder={folder ? `ค้นหาใน ${folder.name}…` : 'ค้นหาแอป…'} className="!h-11 min-w-[220px] flex-1" />
         <Segmented size="sm" value={String(size)} onChange={setSize} options={[{ value: '48', label: 'เล็ก' }, { value: '64', label: 'กลาง' }, { value: '88', label: 'ใหญ่' }, { value: '120', label: 'ใหญ่มาก' }]} />
         {admin && hiddenCount > 0 && <Toggle checked={showHidden} onChange={setShowHidden} label={`แสดงแอปที่ซ่อน (${hiddenCount})`} />}
-        {admin && <Toggle checked={showAll} onChange={(v) => { setShowAllState(v); void appsApi.setShowAll(v).then(() => { toast.success(v ? 'ทุกบัญชีเห็นทุกแอปแล้ว' : 'กลับไปเห็นตามสิทธิ์ไฟล์ / role / Tag ของแต่ละแอป'); void load(); }).catch((e) => { setShowAllState(!v); toast.error(e); }); }} label="ทุกบัญชีเห็นทุกแอป" />}
+        {admin && !folder && <Toggle checked={showAll} onChange={(v) => { setShowAllState(v); void appsApi.setShowAll(v).then(() => { toast.success(v ? 'ทุกบัญชีเห็นทุกแอปแล้ว' : 'กลับไปเห็นตามสิทธิ์ไฟล์ / role / Tag ของแต่ละแอป'); void load(); }).catch((e) => { setShowAllState(!v); toast.error(e); }); }} label="ทุกบัญชีเห็นทุกแอป" />}
       </div>
-      {(types.length > 0) && (
+      {types.length > 0 && !folder && (
         <div className="-mt-3 mb-5 flex flex-wrap items-center gap-1.5">
           {[{ v: '', l: 'ทั้งหมด' }, ...types.map((t) => ({ v: t, l: t })), ...(untyped ? [{ v: '-', l: 'ไม่มีประเภท' }] : [])].map((o) => (
             <button key={o.v || 'all'} type="button" aria-pressed={activeType === o.v} onClick={() => setType(o.v)}
@@ -103,14 +120,16 @@ export default function AppsPage() {
         </div>
       )}
       {!apps ? <div className="grid grid-cols-3 gap-6 sm:grid-cols-5 lg:grid-cols-7">{Array.from({ length: 10 }, (_, i) => <Skeleton key={i} className="mx-auto h-24 w-20 rounded-2xl" />)}</div>
-        : !list.length ? <div className="ds-card"><EmptyState icon={<AppWindow />} title={q ? 'ไม่พบแอปที่ค้นหา' : 'ยังไม่มีแอป'} description={admin && !q ? 'กด เพิ่ม App เพื่อสร้างไอคอนไปยังไฟล์ โฟลเดอร์ แดชบอร์ด หรือลิงก์เว็บ' : undefined} /></div>
+        : !list.length && !tiles.length ? <div className="ds-card"><EmptyState icon={<AppWindow />} title={q ? 'ไม่พบแอปที่ค้นหา' : folder ? 'ยังไม่มีแอปในโฟลเดอร์นี้' : 'ยังไม่มีแอป'} description={admin && !q && folder ? 'กด แก้ไขโฟลเดอร์ เพื่อเลือกแอปเข้ามา' : admin && !q ? 'กด เพิ่ม App เพื่อสร้างไอคอนไปยังไฟล์ โฟลเดอร์ แดชบอร์ด หรือลิงก์เว็บ' : undefined} /></div>
         : (
           <div className="grid gap-3 sm:gap-4" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(${size + 70}px, calc(50% - 8px)), 1fr))` }}>
+            {tiles.map(({ f, items }) => <FolderTile key={f.id} folder={f} apps={items} size={size} admin={admin} onOpen={() => openFolder(f.id)} onEdit={() => setFolderDlg({ open: true, folder: f })} onDropApp={(k) => moveTo(k, f.id)} />)}
             {list.map((a) => (
               <div key={a.key} className={cn('group relative flex flex-col items-center', a.hidden && 'opacity-50', a.locked && 'opacity-80')}>
-                <button type="button" onClick={() => open(a)} draggable onDragStart={(e) => { const it = aiItemFromPath(a.to, a.name); if (it) setAiItem(e, it); }} className="app-tile flex w-full flex-col items-center gap-2.5 rounded-3xl px-2 pb-4 pt-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" title={a.description ?? a.source}>
+                <button type="button" onClick={() => open(a)} draggable onDragStart={(e) => { if (admin) e.dataTransfer.setData(APP_DRAG_MIME, a.key); const it = aiItemFromPath(a.to, a.name); if (it) setAiItem(e, it); }} className="app-tile flex w-full flex-col items-center gap-2.5 rounded-3xl px-2 pb-4 pt-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" title={a.description ?? a.source}>
                   <AppIcon app={a} size={size} />
                   <span className="line-clamp-2 w-full break-words text-center font-medium leading-tight" style={{ fontSize: size >= 88 ? 15 : size <= 48 ? 12 : 13 }}>{a.name}</span>
+                  {s && !folder && folderOf(a) && <span className="-mt-1.5 inline-flex max-w-full items-center gap-1 text-[11px] text-muted"><Folder className="h-3 w-3 shrink-0" /><span className="truncate">{folderOf(a)!.name}</span></span>}
                 </button>
                 <button type="button" onClick={() => setInfo(a)} aria-label={`รายละเอียด ${a.name}`} title="รายละเอียด"
                   className="absolute right-1 top-0 grid h-7 w-7 place-items-center rounded-full bg-surface text-muted shadow ring-1 ring-line hover:text-primary sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100">
@@ -124,6 +143,8 @@ export default function AppsPage() {
           </div>
         )}
       <AppInfoDialog app={info} admin={admin} types={types} onClose={() => setInfo(null)} onChanged={() => { setInfo(null); void load(); }} onOpen={open} />
+      {admin && <FolderDialog open={folderDlg.open} folder={folderDlg.folder} folders={folders} apps={apps ?? []} onClose={() => setFolderDlg((d) => ({ ...d, open: false }))}
+        onDone={(deleted) => { setFolderDlg((d) => ({ ...d, open: false })); if (deleted && folder) closeFolder(); void load(); }} />}
       {admin && <AddAppDialog types={types} open={adding} onClose={() => setAdding(false)} onDone={() => { setAdding(false); void load(); }} />}
     </Page>
   );
@@ -226,7 +247,7 @@ function AppInfoDialog({ app, admin, onClose, onChanged, onOpen, types }: { app:
   };
   const remove = async () => {
     const custom = app.custom;
-    if (!(await confirmDialog({ title: custom ? 'ลบแอปนี้?' : 'คืนค่าแอปนี้?', message: custom ? `ลบไอคอน "${app.name}" (ไฟล์/โฟลเดอร์ต้นทางไม่ถูกลบ)` : `ล้างชื่อ ไอคอน การซ่อน และการจำกัดของ "${app.name}" กลับเป็นค่าเริ่มต้น`, danger: custom }))) return;
+    if (!(await confirmDialog({ title: custom ? 'ลบแอปนี้?' : 'คืนค่าแอปนี้?', message: custom ? `ลบไอคอน "${app.name}" (ไฟล์/โฟลเดอร์ต้นทางไม่ถูกลบ)` : `ล้างชื่อ ไอคอน โฟลเดอร์ การซ่อน และการจำกัดของ "${app.name}" กลับเป็นค่าเริ่มต้น`, danger: custom }))) return;
     try { await appsApi.remove(app.key); toast.success(custom ? 'ลบแอปแล้ว' : 'คืนค่าแล้ว'); onChanged(); } catch (e) { toast.error(e); }
   };
   return (

@@ -13,7 +13,12 @@ export interface AppItem {
   proxied?: string | null;
   /** ทุกบัญชีเห็นทุกแอป — แอปนี้บัญชีนี้ยังเปิดไม่ได้ (ไม่มีสิทธิ์อ่านไฟล์ / หน้าของ role) กดเปิดแล้วส่งคำขอสิทธิ์ได้ */
   locked?: boolean;
+  /** โฟลเดอร์ที่จัดกลุ่มไว้; null = อยู่หน้ารวม */
+  folderId?: string | null;
 }
+/** โฟลเดอร์จัดกลุ่มแอปในหน้า Application (ไม่เกี่ยวกับสิทธิ์) */
+export interface AppFolder { id: string; name: string; color: string | null; sortOrder: number | null }
+export interface AppFolderEdit { name: string; color: string | null; sortOrder: number | null; keys: string[] }
 export interface AppDetails {
   app: AppItem;
   source: { kind: string; path: string; link: string | null; fileId: string | null; folderId: string | null };
@@ -35,5 +40,10 @@ export const appsApi = {
   setDefaultType: (defaultType: string) => put<{ defaultType: string; showAll: boolean }>('/apps/settings', { defaultType }),
   /** Admin: ทุกบัญชีเห็นทุกแอป (ปิด = กลับไปเห็นตามสิทธิ์ไฟล์ / role / Tag ของแต่ละแอป) */
   setShowAll: (showAll: boolean) => put<{ defaultType: string; showAll: boolean }>('/apps/settings', { showAll }),
+  folders: () => get<AppFolder[]>('/apps/folders'),
+  addFolder: (b: AppFolderEdit) => post<{ id: string }>('/apps/folders', b),
+  updateFolder: (id: string, b: AppFolderEdit) => put<{ id: string }>(`/apps/folders/${id}`, b),
+  removeFolder: (id: string) => del(`/apps/folders/${id}`),
+  move: (key: string, folderId: string | null) => put<{ moved: boolean }>('/apps/move', { key, folderId }),
   remove: (key: string) => del(`/apps/item?key=${encodeURIComponent(key)}`),
 };

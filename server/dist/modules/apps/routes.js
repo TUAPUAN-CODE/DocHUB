@@ -109,7 +109,7 @@ async function listApps(u) {
         out.push({ ...b, name: o?.app_name || b.defaultName, iconUrl: o?.icon_url ?? null, color: o?.color || b.color, description: o?.description ?? b.description,
             hidden, roles, tagIds, sortOrder: o?.sort_order ?? null, type: o?.app_type?.trim() || null,
             openMode: o?.open_mode === 'embed' || o?.open_mode === 'proxy' || o?.open_mode === 'window' ? o.open_mode : 'auto',
-            proxied: b.kind === 'url' ? (0, proxy_1.proxiedPath)(b.external) : null });
+            proxied: b.kind === 'url' ? (0, proxy_1.proxiedPath)(b.external) : null, folderId: o?.folder_id ? lower(o.folder_id) : null });
     }
     return out.sort((a, b) => (a.sortOrder ?? 1e9) - (b.sortOrder ?? 1e9) || a.name.localeCompare(b.name, 'th'));
 }
@@ -214,6 +214,8 @@ const editBody = zod_1.z.object({
     openMode: zod_1.z.enum(['auto', 'embed', 'proxy', 'window']).nullish(),
 });
 const keyOk = (k) => /^(dash:[0-9a-f-]{36}|page:[A-Za-z]{1,40}|custom:[0-9a-f-]{36})$/i.test(k);
+/** dashboard id / page key of an automatic app (a custom app already has its row) */
+const refOf = (key) => (/^(dash|page):/i.test(key) ? key.slice(5) : null);
 async function saveOverride(u, key, kind, refId, url, b) {
     await (0, db_1.q)(`MERGE Apps AS t USING (SELECT @k AS app_key) s ON t.app_key = s.app_key
     WHEN MATCHED THEN UPDATE SET app_name = @n, icon_url = @i, color = @c, description = @d, roles_json = @r, tags_json = @t, is_hidden = @h, sort_order = @o, app_type = @ty, open_mode = @om, updated_by = @u, updated_at = SYSUTCDATETIME()
@@ -233,7 +235,7 @@ router.put('/apps/item', (0, http_1.ah)(async (req, res) => {
     const app = (await listApps(u)).find((a) => lower(a.key) === lower(key));
     if (!app)
         throw (0, http_1.notFound)('ไม่พบแอป');
-    await saveOverride(u, key, app.kind, key.startsWith('dash:') ? key.slice(5) : key.startsWith('page:') ? key.slice(5) : null, null, b);
+    await saveOverride(u, key, app.kind, refOf(key), null, b);
     await (0, audit_1.audit)({ userId: u.id, action: 'app_update', entityType: 'system', entityId: key, newValue: b }, req);
     (0, socket_1.emitToAll)('apps:changed', {});
     (0, http_1.ok)(res, (await listApps(u)).find((a) => lower(a.key) === lower(key)));
@@ -277,6 +279,98 @@ router.delete('/apps/item', (0, http_1.ah)(async (req, res) => {
     await (0, audit_1.audit)({ userId: u.id, action: 'app_delete', entityType: 'system', entityId: key }, req);
     (0, socket_1.emitToAll)('apps:changed', {});
     (0, http_1.ok)(res, { deleted: true });
+}));
+const zKey = zod_1.z.string().max(80).refine(keyOk, 'รหัสแอปไม่ถูกต้อง');
+const folderBody = zod_1.z.object({
+    name: zod_1.z.string().trim().min(1, 'ใส่ชื่อโฟลเดอร์').max(100),
+    color: zod_1.z.string().max(20).regex(/^#[0-9A-Fa-f]{3,8}$/).nullish(),
+    sortOrder: zod_1.z.number().int().min(0).max(100000).nullish(),
+    /** every app in the folder (the ones left out go back to the page) */
+    keys: zod_1.z.array(zKey).max(500),
+});
+/** Puts apps in a folder (null = back on the page). An automatic app without a settings row gets one. */
+async function moveApps(u, apps, folderId, tx) {
+    for (const a of apps) {
+        await (0, db_1.q)(`MERGE Apps WITH (HOLDLOCK) AS t USING (SELECT @k AS app_key) s ON t.app_key = s.app_key
+      WHEN MATCHED THEN UPDATE SET folder_id = @f, updated_by = @u, updated_at = SYSUTCDATETIME()
+      WHEN NOT MATCHED THEN INSERT (app_key, kind, ref_id, folder_id, created_by, updated_by) VALUES (@k, @kind, @ref, @f, @u, @u);`, { k: a.key, kind: a.kind, ref: db_1.T.text(refOf(a.key)), f: db_1.T.uuid(folderId), u: db_1.T.uuid(u.id) }, tx);
+    }
+}
+/** the apps behind the keys, as this admin sees them (an app deleted meanwhile is skipped) */
+async function appsOf(u, keys) {
+    const want = new Set(keys.map(lower));
+    return (await listApps(u)).filter((a) => want.has(lower(a.key)));
+}
+const folderExists = (id, tx) => (0, db_1.q1)(`SELECT folder_id FROM AppFolders WHERE folder_id = @f`, { f: db_1.T.uuid(id) }, tx);
+/** Folders with an app this account sees; admins also get the empty ones */
+router.get('/apps/folders', (0, http_1.ah)(async (req, res) => {
+    const u = req.user;
+    const rows = await (0, db_1.q)(`SELECT folder_id, folder_name, color, sort_order FROM AppFolders`);
+    const used = (0, auth_1.isAdminRole)(u.role) || !rows.length ? null : new Set((await listApps(u)).map((a) => a.folderId));
+    const out = rows.map((r) => ({ id: lower(r.folder_id), name: r.folder_name, color: r.color, sortOrder: r.sort_order }));
+    (0, http_1.ok)(res, out.filter((f) => !used || used.has(f.id)).sort((a, b) => (a.sortOrder ?? 1e9) - (b.sortOrder ?? 1e9) || a.name.localeCompare(b.name, 'th')));
+}));
+router.post('/apps/folders', (0, http_1.ah)(async (req, res) => {
+    const u = req.user;
+    adminOnly(u);
+    const b = (0, http_1.parse)(folderBody, req.body);
+    const apps = await appsOf(u, b.keys);
+    const id = await (0, db_1.withTx)(async (tx) => {
+        const r = await (0, db_1.q1)(`INSERT INTO AppFolders (folder_name, color, sort_order, created_by, updated_by) OUTPUT INSERTED.folder_id VALUES (@n, @c, @o, @u, @u)`, { n: b.name, c: db_1.T.text(b.color ?? null), o: b.sortOrder ?? null, u: db_1.T.uuid(u.id) }, tx);
+        const fid = lower(r.folder_id);
+        await moveApps(u, apps, fid, tx);
+        return fid;
+    });
+    await (0, audit_1.audit)({ userId: u.id, action: 'app_folder_create', entityType: 'system', entityId: id, newValue: b }, req);
+    (0, socket_1.emitToAll)('apps:changed', {});
+    (0, http_1.ok)(res, { id }, 201);
+}));
+router.put('/apps/folders/:id', (0, http_1.ah)(async (req, res) => {
+    const u = req.user;
+    adminOnly(u);
+    const id = lower((0, http_1.parse)(http_1.zId, req.params.id));
+    const b = (0, http_1.parse)(folderBody, req.body);
+    const apps = await appsOf(u, b.keys);
+    await (0, db_1.withTx)(async (tx) => {
+        if (!(await folderExists(id, tx)))
+            throw (0, http_1.notFound)('ไม่พบโฟลเดอร์');
+        await (0, db_1.q)(`UPDATE AppFolders SET folder_name = @n, color = @c, sort_order = @o, updated_by = @u, updated_at = SYSUTCDATETIME() WHERE folder_id = @f`, { n: b.name, c: db_1.T.text(b.color ?? null), o: b.sortOrder ?? null, u: db_1.T.uuid(u.id), f: db_1.T.uuid(id) }, tx);
+        await (0, db_1.q)(`UPDATE Apps SET folder_id = NULL WHERE folder_id = @f`, { f: db_1.T.uuid(id) }, tx);
+        await moveApps(u, apps, id, tx);
+    });
+    await (0, audit_1.audit)({ userId: u.id, action: 'app_folder_update', entityType: 'system', entityId: id, newValue: b }, req);
+    (0, socket_1.emitToAll)('apps:changed', {});
+    (0, http_1.ok)(res, { id });
+}));
+/** The folder goes, its apps return to the page */
+router.delete('/apps/folders/:id', (0, http_1.ah)(async (req, res) => {
+    const u = req.user;
+    adminOnly(u);
+    const id = lower((0, http_1.parse)(http_1.zId, req.params.id));
+    await (0, db_1.withTx)(async (tx) => {
+        await (0, db_1.q)(`UPDATE Apps SET folder_id = NULL WHERE folder_id = @f`, { f: db_1.T.uuid(id) }, tx);
+        await (0, db_1.q)(`DELETE FROM AppFolders WHERE folder_id = @f`, { f: db_1.T.uuid(id) }, tx);
+    });
+    await (0, audit_1.audit)({ userId: u.id, action: 'app_folder_delete', entityType: 'system', entityId: id }, req);
+    (0, socket_1.emitToAll)('apps:changed', {});
+    (0, http_1.ok)(res, { deleted: true });
+}));
+/** One app into a folder / back on the page (drag and drop) */
+router.put('/apps/move', (0, http_1.ah)(async (req, res) => {
+    const u = req.user;
+    adminOnly(u);
+    const b = (0, http_1.parse)(zod_1.z.object({ key: zKey, folderId: http_1.zId.nullable() }), req.body);
+    const apps = await appsOf(u, [b.key]);
+    if (!apps.length)
+        throw (0, http_1.notFound)('ไม่พบแอป');
+    await (0, db_1.withTx)(async (tx) => {
+        if (b.folderId && !(await folderExists(b.folderId, tx)))
+            throw (0, http_1.notFound)('ไม่พบโฟลเดอร์');
+        await moveApps(u, apps, b.folderId, tx);
+    });
+    await (0, audit_1.audit)({ userId: u.id, action: 'app_move', entityType: 'system', entityId: b.key, newValue: b }, req);
+    (0, socket_1.emitToAll)('apps:changed', {});
+    (0, http_1.ok)(res, { moved: true });
 }));
 exports.default = router;
 //# sourceMappingURL=routes.js.map
