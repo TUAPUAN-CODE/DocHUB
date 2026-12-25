@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CloudFog, Home, Maximize, Minus, Minimize, Pause, Play, Plus, Rotate3d, Search, Settings2, Snowflake, Tag, Thermometer, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, CloudFog, Home, Maximize, Minus, Minimize, Pause, Play, Plus, Rotate3d, Search, Settings2, Snowflake, Tag, Thermometer, X } from 'lucide-react';
 import { http } from '@/api/client';
 import { cn } from '@/lib/cn';
 import { type Rooms, xwebApi } from '@/modules/xweb/api';
 import { usePoll } from '@/modules/xweb/shared';
 import { useAuth } from '@/store/auth';
 import { isAdminRole } from '@/types';
+import { createFilmScene, hasCard } from './film';
 import type { LayoutScene, Room, View } from './model';
+import { around, cloudsAt, COLD, LAST, namesAt, Tour, tourStops, tourView } from './tour';
 import { isFresh, MatchDialog, RoomDevices, toneOf, ValueLine, valuesByRoom } from './RoomValues';
 
 /** raise by one after changing any file in server/assets/layout3d (browsers keep the old ones otherwise) */
@@ -15,6 +17,9 @@ const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').mat
 const phone = () => !!window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 700;
 /** a new label stays hidden until it has its place (not a style prop: React would set it again at every new value) */
 const hide = (n: HTMLElement | null) => { if (n && !n.style.transform) n.style.visibility = 'hidden'; };
+/** a presentation runs without anybody scrolling: it starts at the whole factory and turns, as before */
+const showing = () => new URLSearchParams(window.location.search).get('present') === '1';
+const STAGES = ['ท้องฟ้า', 'ทั้งโรงงาน', 'ห้องเย็น'];
 const area = (r: Room) => (r[3] - r[1]) * (r[4] - r[2]);
 const ease = (t: number) => (t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
@@ -30,14 +35,18 @@ const bitmap = (name: string, k?: (n: number) => void) => file(name, 'blob', k).
 /** Widget "ผังโรงงาน 3D": the whole factory in 3D with people, belts, steam, fans and lorries moving. docs/layout.md */
 export function LayoutBody({ editing }: { editing?: boolean }) {
   const box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), tags = useRef<HTMLDivElement>(null);
-  const scene = useRef<LayoutScene | null>(null), act = useRef<{ fly: (v: View, ms?: number) => void; draw: () => void } | null>(null);
+  /** the real scene, or its pictures (film.ts) when the browser gives no WebGL2 */
+  const [film, setFilm] = useState(() => !hasCard());
+  const scene = useRef<(Omit<LayoutScene, 'info' | 'rooms'> & { rooms: Room[]; film?: (p: number) => void }) | null>(null), act = useRef<{ fly: (v: View, ms?: number) => void; draw: () => void; stage: (k: number) => void } | null>(null);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [part, setPart] = useState(0);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState('');
   const [still, setStill] = useState('');
   const [play, setPlay] = useState(() => !calm());
-  const [spin, setSpin] = useState(() => !calm());
+  const [spin, setSpin] = useState(() => showing() && !calm());
+  /** the place of the opening flight; null = the user moves the camera */
+  const [stage, setStage] = useState<number | null>(showing() ? null : 0);
   const [names, setNames] = useState(true);
   const [steam, setSteam] = useState(true);
   const [full, setFull] = useState(false);
@@ -53,13 +62,14 @@ export function LayoutBody({ editing }: { editing?: boolean }) {
   /** labels are placed in this order, a later one gives way: rooms in alarm, rooms with a value, then large rooms */
   const order = useMemo(() => { const k = (i: number) => { const v = temps ? values.get(rooms[i][0]) : undefined; return !v ? 2 : v.state === 'alarm' || v.state === 'nolink' ? 0 : 1; }; return rooms.map((_, i) => i).sort((a, b) => k(a) - k(b) || area(rooms[b]) - area(rooms[a])); }, [rooms, values, temps]);
   const withValue = useMemo(() => new Set(temps ? rooms.flatMap((r, i) => (values.has(r[0]) ? [i] : [])) : []), [rooms, values, temps]);
-  const live = useRef({ play, spin, names, editing, sel, order, withValue }); live.current = { play, spin, names, editing, sel, order, withValue };
+  const cold = useMemo(() => { const v = rooms.filter((x) => values.has(x[0])); return v.length ? v : rooms.filter((x) => COLD.test(x[0])); }, [rooms, values]);
+  const live = useRef({ play, spin, names, editing, sel, order, withValue, cold }); live.current = { play, spin, names, editing, sel, order, withValue, cold };
 
   useEffect(() => { let url = '', dead = false; file('still.webp', 'blob').then((b: Blob) => { if (!dead) setStill(url = URL.createObjectURL(b)); }).catch(() => undefined); return () => { dead = true; if (url) URL.revokeObjectURL(url); }; }, []);
 
   useEffect(() => {
     let dead = false, raf = 0, last = 0, t = 4, seen = true, dirty = true, cap = 2, slow = 0, fast = 0, W = 0, H = 0, lost = false;
-    let trip: { a: View; b: View; t: number; ms: number } | null = null, list: Room[] = [];
+    let trip: { a: View; b: View; t: number; ms: number; then?: number } | null = null, list: Room[] = [], tour: Tour | null = !showing() ? new Tour(0) : film ? new Tour(1) : null, told = 0;
     const root = box.current!, cv = canvas.current!, low = phone(), clean: (() => void)[] = [];
     const scale = () => root.getBoundingClientRect().width / (root.clientWidth || 1) || 1; // the dashboard canvas is zoomed with CSS
     const size = () => { const s = scene.current; if (!s || !root.clientWidth) return; W = root.clientWidth; H = root.clientHeight; s.setSize(W, H, Math.min(cap, Math.max(.6, (window.devicePixelRatio || 1) * scale()))); dirty = true; };
@@ -71,11 +81,22 @@ export function LayoutBody({ editing }: { editing?: boolean }) {
         n.style.visibility = show ? 'visible' : 'hidden';
       }
     };
+    /** the three places of the flight, for the present shape of the window */
+    const stops = () => tourStops(scene.current!.frame, live.current.cold);
+    const free = () => { if (!tour || film) return; tour = null; const s = scene.current; if (s) { s.view.roll = 0; s.setClouds(0); } if (tags.current) tags.current.style.opacity = ''; setStage(null); };
+    const toStage = (k: number) => { const s = scene.current; if (!s) return; if (live.current.spin) setSpin(false); if (tour) { tour.go(k); wake(); return; } fly(stops()[k], 1300); if (trip) trip.then = k; };
     const frame = (now: number) => {
       raf = 0; const s = scene.current; if (dead || !s || lost || !seen || document.hidden) return;
       const dt = Math.min(.1, (now - (last || now)) / 1000), l = live.current; last = now;
       if (l.play) { t += dt; dirty = true; }
-      if (trip) { trip.t += dt * 1000; const k = ease(Math.min(1, trip.t / trip.ms)), { a, b } = trip; for (const q of ['x', 'y', 'z', 'az', 'el'] as const) s.view[q] = a[q] + (b[q] - a[q]) * k; s.view.d = Math.exp(Math.log(a.d) + (Math.log(b.d) - Math.log(a.d)) * k); if (trip.t >= trip.ms) trip = null; dirty = true; }
+      if (trip) { trip.t += dt * 1000; const k = ease(Math.min(1, trip.t / trip.ms)), { a, b } = trip; for (const q of ['x', 'y', 'z', 'az', 'el'] as const) s.view[q] = a[q] + (b[q] - a[q]) * k; s.view.d = Math.exp(Math.log(a.d) + (Math.log(b.d) - Math.log(a.d)) * k); if (trip.t >= trip.ms) { const n = trip.then; trip = null; if (n !== undefined) { tour = new Tour(n); setStage(told = n); } } dirty = true; }
+      else if (tour) {
+        if (!tour.resting) { tour.step(dt, now, held.size > 0); if (calm() && !held.size) tour.p = tour.to; dirty = true; }
+        if (dirty) {
+          const sway = l.play && !calm() ? Math.sin(t * .22) * .035 : 0, v = tourView(tour.p, stops()); // it never stands quite still
+          if (s.film) s.film(tour.p); else Object.assign(s.view, v, { az: v.az + sway }); s.setClouds(cloudsAt(tour.p)); if (tags.current) tags.current.style.opacity = String(namesAt(tour.p)); if (tour.stage !== told) setStage(told = tour.stage);
+        }
+      }
       else if (l.spin && !held.size) { s.view.az += dt * .035; dirty = true; }
       if (dirty) {
         dirty = false; s.move(t); s.render(); place();
@@ -85,18 +106,25 @@ export function LayoutBody({ editing }: { editing?: boolean }) {
     };
     const wake = () => { if (!raf && !dead) { last = 0; raf = requestAnimationFrame(frame); } };
     const redraw = () => { dirty = true; wake(); };
-    const fly = (b: View, ms = 1100) => { const s = scene.current; if (!s) return; const a = { ...s.view }; b = { ...b, az: a.az + ((b.az - a.az + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI }; trip = { a, b, t: 0, ms: calm() ? 1 : ms }; wake(); };
-    act.current = { fly, draw: redraw };
+    const fly = (b: View, ms = 1100) => { const s = scene.current; if (!s || film) return; free(); const a = { ...s.view }; b = { ...b, az: a.az + ((b.az - a.az + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI }; trip = { a, b, t: 0, ms: calm() ? 1 : ms }; wake(); };
+    act.current = { fly, draw: redraw, stage: toStage };
 
     // ---- one finger / left button turns, two fingers / right button (or Shift) moves, wheel / pinch zooms at the pointer
-    const held = new Map<number, [number, number]>(); let moved = 0, downAt = 0, lastTap = 0;
+    const held = new Map<number, [number, number]>(); let moved = 0, downAt = 0, lastTap = 0, swipe: boolean | null = null;
     const at = (e: { clientX: number; clientY: number }): [number, number] => { const r = cv.getBoundingClientRect(), k = cv.clientWidth / r.width || 1; return [(e.clientX - r.left) * k, (e.clientY - r.top) * k]; };
     const zoomAt = (p: [number, number], k: number) => { const s = scene.current!, g = s.ground(...p); s.view.d *= k; if (g) { const h = s.ground(...p); if (h) { s.view.x += g[0] - h[0]; s.view.y += g[1] - h[1]; } } dirty = true; };
     const shift = (a: [number, number], b: [number, number]) => { const s = scene.current!, g = s.ground(...a), h = s.ground(...b); if (g && h) { const lim = s.view.d * .5; s.view.x += Math.max(-lim, Math.min(lim, g[0] - h[0])); s.view.y += Math.max(-lim, Math.min(lim, g[1] - h[1])); } dirty = true; };
     const stop = () => { trip = null; if (live.current.spin) setSpin(false); };
-    const down = (e: PointerEvent) => { if (live.current.editing || !scene.current) return; e.stopPropagation(); cv.setPointerCapture(e.pointerId); if (!held.size) { moved = 0; downAt = e.timeStamp; } held.set(e.pointerId, at(e)); wake(); };
+    const down = (e: PointerEvent) => { if (live.current.editing || !scene.current) return; e.stopPropagation(); cv.setPointerCapture(e.pointerId); if (!held.size) { moved = 0; downAt = e.timeStamp; swipe = null; } else if (film) return; else free(); held.set(e.pointerId, at(e)); wake(); };
     const drag = (e: PointerEvent) => {
-      const a = held.get(e.pointerId), s = scene.current; if (!a || !s) return; const b = at(e), dx = b[0] - a[0], dy = b[1] - a[1]; moved += Math.abs(dx) + Math.abs(dy); if (moved > 5) stop();
+      const a = held.get(e.pointerId), s = scene.current; if (!a || !s) return; const b = at(e), dx = b[0] - a[0], dy = b[1] - a[1]; moved += Math.abs(dx) + Math.abs(dy);
+      if (tour && held.size === 1) { // during the flight a finger up / down goes on or back; sideways, or the mouse button, takes the camera over
+        if (moved <= 5) return;
+        if (swipe === null) swipe = film || e.pointerType === 'touch' && Math.abs(dy) >= Math.abs(dx);
+        if (swipe) { held.set(e.pointerId, b); tour.push(-dy / Math.max(240, H * .55), performance.now()); wake(); return; }
+        free();
+      }
+      if (moved > 5) stop();
       if (held.size === 1) { held.set(e.pointerId, b); if (moved <= 5) return; if (e.buttons & 6 || e.shiftKey) shift(a, b); else { s.view.az += dx * .005; s.view.el += dy * .004; dirty = true; } }
       else { const o = [...held].find(([i]) => i !== e.pointerId)![1], m0: [number, number] = [(a[0] + o[0]) / 2, (a[1] + o[1]) / 2], m1: [number, number] = [(b[0] + o[0]) / 2, (b[1] + o[1]) / 2], l0 = Math.hypot(a[0] - o[0], a[1] - o[1]), l1 = Math.hypot(b[0] - o[0], b[1] - o[1]); held.set(e.pointerId, b); shift(m0, m1); zoomAt(m1, l0 / Math.max(10, l1)); }
     };
@@ -104,35 +132,40 @@ export function LayoutBody({ editing }: { editing?: boolean }) {
       const had = held.delete(e.pointerId), s = scene.current; if (!had || !s || e.type !== 'pointerup' || held.size || moved > 6 || e.timeStamp - downAt > 450) return;
       const g = s.ground(...at(e)), i = g ? list.findIndex((r) => g[0] > r[1] && g[0] < r[3] && g[1] > r[2] && g[1] < r[4]) : -1, twice = e.timeStamp - lastTap < 380; lastTap = e.timeStamp; stop(); setSel(i < 0 ? null : i); if (i >= 0 && twice) fly(s.frame(list[i])); redraw();
     };
-    const wheel = (e: WheelEvent) => { if (live.current.editing || !scene.current) return; e.preventDefault(); e.stopPropagation(); stop(); zoomAt(at(e), Math.exp(Math.max(-60, Math.min(60, e.deltaMode ? e.deltaY * 30 : e.deltaY)) * .0022)); wake(); };
+    const wheel = (e: WheelEvent) => { if (live.current.editing || !scene.current) return; e.preventDefault(); e.stopPropagation(); if (tour && (film || !e.ctrlKey)) { const n = e.deltaMode ? e.deltaY * 30 : e.deltaY; tour.push(Math.max(-100, Math.min(100, n)) * .0022, performance.now()); wake(); return; } free(); stop(); zoomAt(at(e), Math.exp(Math.max(-60, Math.min(60, e.deltaMode ? e.deltaY * 30 : e.deltaY)) * .0022)); wake(); };
     const menu = (e: Event) => { if (!live.current.editing) e.preventDefault(); };
     const on = (el: any, n: string, f: any, o?: any) => { el.addEventListener(n, f, o); clean.push(() => el.removeEventListener(n, f, o)); };
     on(cv, 'pointerdown', down); on(cv, 'pointermove', drag); on(cv, 'pointerup', up); on(cv, 'pointercancel', up); on(cv, 'wheel', wheel, { passive: false }); on(cv, 'contextmenu', menu); on(document, 'visibilitychange', wake);
-    on(cv, 'webglcontextlost', (e: Event) => { e.preventDefault(); lost = true; setReady(false); setFailed('การ์ดจอหยุดทำงานชั่วคราว — เปิดหน้านี้ใหม่เพื่อดูแบบ 3 มิติ'); });
+    on(cv, 'webglcontextlost', (e: Event) => { e.preventDefault(); lost = true; setReady(false); setFilm(true); }); // the graphics card stopped: go on with the pictures
     on(document, 'fullscreenchange', () => { setFull(document.fullscreenElement === root); setTimeout(size, 60); });
     const ro = new ResizeObserver(() => { size(); wake(); }); ro.observe(root); const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; wake(); }); io.observe(root); clean.push(() => { ro.disconnect(); io.disconnect(); });
 
     (async () => {
       try {
+        if (film) {
+          const b: ArrayBuffer = await file('film.bin', 'arraybuffer', (n) => { if (!dead) setPart(n); }); if (dead) return;
+          const s = scene.current = createFilmScene(cv, b, redraw); list = s.rooms; setRooms(list); size(); s.film(tour!.p); setStage(told = tour!.stage); if (tags.current) tags.current.style.opacity = String(namesAt(tour!.p)); setReady(true); redraw(); return;
+        }
         const k = [0, 0], tell = (i: number) => (n: number) => { k[i] = n; if (!dead) setPart(k[0] * .5 + k[1] * .5); };
         const [m, model, floor, signs, steamPic] = await Promise.all([import('./model'), file('layout.bin', 'arraybuffer', tell(0)), bitmap(low ? 'floor-m.webp' : 'floor.webp', tell(1)), bitmap('signs.webp'), bitmap('steam.webp')]);
         if (dead) return;
-        const s = scene.current = m.createLayoutScene(cv, { model, floor, signs, steam: steamPic }, low); if (localStorage.getItem('layout3d') === 'debug') (window as any).__layout = s; // for support and the picture script
+        const s = scene.current = m.createLayoutScene(cv, { model, floor, signs, steam: steamPic }, low); if (/debug|gpu/.test(localStorage.getItem('layout3d') ?? '')) (window as any).__layout = s; // for support and the picture script
         list = s.rooms as Room[]; setRooms(list); size();
-        const h = s.home(); Object.assign(s.view, { ...h, d: h.d * 1.25, el: h.el + .25 }); s.move(t); s.render(); setReady(true); fly(h, 1800);
-      } catch (e: any) { console.error('layout3d:', e); if (!dead) setFailed(e?.response ? 'โหลดโมเดลไม่สำเร็จ — ตรวจการเชื่อมต่อแล้วเปิดหน้านี้ใหม่' : 'เครื่องนี้แสดงภาพ 3 มิติไม่ได้ (ต้องมี WebGL2) — แสดงภาพนิ่งแทน'); }
+        if (tour) { Object.assign(s.view, stops()[0]); s.setClouds(1); if (tags.current) tags.current.style.opacity = '0'; s.move(t); s.render(); setReady(true); redraw(); }
+        else { const h = s.home(); Object.assign(s.view, { ...h, d: h.d * 1.25, el: h.el + .25 }); s.move(t); s.render(); setReady(true); fly(h, 1800); }
+      } catch (e: any) { console.error('layout3d:', e); if (dead) return; if (!e?.response && !film) setFilm(true); else setFailed('โหลดโมเดลไม่สำเร็จ — ตรวจการเชื่อมต่อแล้วเปิดหน้านี้ใหม่'); }
     })();
     return () => { dead = true; cancelAnimationFrame(raf); clean.forEach((f) => f()); scene.current?.dispose(); scene.current = null; act.current = null; };
-  }, []);
+  }, [film]);
 
   useEffect(() => { const s = scene.current; if (!s) return; s.highlight(sel === null ? null : rooms[sel]); s.setSteam(steam); act.current?.draw(); }, [sel, steam, names, play, spin, rooms, order, withValue]);
 
-  const go = (i: number) => { const s = scene.current; if (!s) return; setSpin(false); setSel(i); setList(false); act.current?.fly(s.frame(rooms[i])); };
+  const go = (i: number) => { const s = scene.current; if (!s) return; if (film) { setSel(i); setList(false); act.current?.stage(COLD.test(rooms[i][0]) ? LAST : 1); return; } setSpin(false); setSel(i); setList(false); act.current?.fly(s.frame(rooms[i])); };
   /** a view that holds all of these rooms */
-  const goAll = (rs: Room[]) => { const s = scene.current; if (!s || !rs.length) return; const m = (k: number, f: (...n: number[]) => number) => f(...rs.map((x) => x[k] as number)); setSpin(false); setSel(null); act.current?.fly(s.frame(['', m(1, Math.min), m(2, Math.min), m(3, Math.max), m(4, Math.max)], .95, 0)); };
+  const goAll = (rs: Room[]) => { const s = scene.current; if (!s || !rs.length) return; if (film) { setSel(null); act.current?.stage(rs.every((x) => COLD.test(x[0])) ? LAST : 1); return; } setSpin(false); setSel(null); act.current?.fly(s.frame(around(rs), .95, 0)); };
   const measured = rooms.filter((x) => values.has(x[0])), bad = measured.filter((x) => ['alarm', 'nolink'].includes(values.get(x[0])!.state));
   const zoom = (k: number) => { const s = scene.current; if (!s) return; setSpin(false); act.current?.fly({ ...s.view, d: s.view.d * k }, 280); };
-  const home = () => { const s = scene.current; if (!s) return; setSel(null); act.current?.fly(s.home()); };
+  const toStage = (k: number) => { setSel(null); act.current?.stage(k); };
   const screen = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await box.current?.requestFullscreen(); } catch { /* not offered on this phone */ } };
   const btn = (label: string, icon: JSX.Element, onClick: () => void, on?: boolean) => (
     <button type="button" title={label} aria-label={label} aria-pressed={on} onClick={onClick} className={cn('grid h-10 w-10 place-items-center rounded-xl border border-white/15 text-white backdrop-blur transition-colors [&_svg]:h-[18px] [&_svg]:w-[18px]', on ? 'bg-sky-600/80 hover:bg-sky-600' : 'bg-slate-900/70 hover:bg-slate-700/80')}>{icon}</button>
@@ -143,7 +176,7 @@ export function LayoutBody({ editing }: { editing?: boolean }) {
   return (
     <div ref={box} className="relative h-full w-full select-none overflow-hidden bg-[#0d131b] text-white" style={{ borderRadius: full ? 0 : 'var(--widget-radius)' }} onMouseDown={(e) => !editing && e.stopPropagation()}>
       {!ready && still && <img src={still} alt="ผังโรงงาน 3 มิติ" className={cn('absolute inset-0 h-full w-full object-contain', !failed && 'opacity-60')} />}
-      <canvas ref={canvas} className={cn('absolute inset-0 h-full w-full cursor-grab touch-none transition-opacity duration-500 active:cursor-grabbing', ready ? 'opacity-100' : 'pointer-events-none opacity-0', editing && 'pointer-events-none')} />
+      <canvas key={film ? 'film' : 'gpu'} ref={canvas} className={cn('absolute inset-0 h-full w-full touch-none transition-opacity duration-500', !film && 'cursor-grab active:cursor-grabbing', ready ? 'opacity-100' : 'pointer-events-none opacity-0', editing && 'pointer-events-none')} />
       <div ref={tags} className={cn('pointer-events-none absolute inset-0 overflow-hidden', !ready && 'hidden')}>
         {rooms.map((x, i) => { const v = temps ? values.get(x[0]) : undefined; return <span key={i} ref={hide} className={cn('absolute left-0 top-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-center text-[11px] font-semibold leading-4 text-white shadow', v ? toneOf(v.state) : i === sel ? 'bg-sky-600' : 'bg-slate-900/75', i === sel && 'z-10 ring-2 ring-sky-400')}>{(names || !v) && x[0]}{v && <ValueLine v={v} />}</span>; })}
       </div>
@@ -151,16 +184,16 @@ export function LayoutBody({ editing }: { editing?: boolean }) {
       {failed && !ready && <p className="absolute inset-x-3 bottom-4 mx-auto max-w-md rounded-xl bg-slate-900/85 px-4 py-2 text-center text-xs">{failed}</p>}
       {ready && !editing && <>
         <div className="absolute right-2 top-2 flex flex-col gap-1.5">
-          {btn(play ? 'หยุดภาพเคลื่อนไหว' : 'เล่นภาพเคลื่อนไหว', play ? <Pause /> : <Play />, () => setPlay(!play))}
-          {btn('หมุนรอบโรงงาน', <Rotate3d />, () => setSpin(!spin), spin)}
+          {!film && btn(play ? 'หยุดภาพเคลื่อนไหว' : 'เล่นภาพเคลื่อนไหว', play ? <Pause /> : <Play />, () => setPlay(!play))}
+          {!film && btn('หมุนรอบโรงงาน', <Rotate3d />, () => { if (!spin && scene.current && stage !== null) act.current?.fly(scene.current.home()); setSpin(!spin); }, spin)}
           {btn('ชื่อห้อง', <Tag />, () => setNames(!names), names)}
           {values.size > 0 && btn('ค่าจาก XWEB', <Thermometer />, () => setTemps(!temps), temps)}
-          {measured.length > 0 && btn('ดูห้องเย็นทั้งหมด', <Snowflake />, () => goAll(measured))}
+          {measured.length > 0 && btn('ดูห้องเย็นทั้งหมด', <Snowflake />, () => toStage(LAST))}
           {xweb.data?.canEdit && btn('จับคู่อุปกรณ์ XWEB กับห้อง', <Settings2 />, () => { if (document.fullscreenElement) void document.exitFullscreen(); setMatch(true); })}
-          {btn('ไอน้ำ', <CloudFog />, () => setSteam(!steam), steam)}
-          {btn('ขยาย', <Plus />, () => zoom(.62))}
-          {btn('ย่อ', <Minus />, () => zoom(1.6))}
-          {btn('ดูทั้งโรงงาน', <Home />, home)}
+          {!film && btn('ไอน้ำ', <CloudFog />, () => setSteam(!steam), steam)}
+          {!film && btn('ขยาย', <Plus />, () => zoom(.62))}
+          {!film && btn('ย่อ', <Minus />, () => zoom(1.6))}
+          {btn('ดูทั้งโรงงาน', <Home />, () => toStage(1))}
           {!!document.fullscreenEnabled && btn(full ? 'ออกจากเต็มจอ' : 'เต็มจอ', full ? <Minimize /> : <Maximize />, () => void screen())}
         </div>
         <div className="absolute left-2 top-2 w-60 max-w-[calc(100%-4.5rem)]">
@@ -171,7 +204,11 @@ export function LayoutBody({ editing }: { editing?: boolean }) {
             </div>)}
         </div>
         {bad.length > 0 && !list && <button type="button" onClick={() => (bad.length === 1 ? go(rooms.indexOf(bad[0])) : goAll(bad))} className="absolute left-2 top-14 flex max-w-[min(20rem,calc(100%-4.5rem))] items-start gap-2 rounded-xl bg-red-600 px-3 py-2 text-left text-xs font-medium hover:bg-red-700"><AlertTriangle className="h-4 w-4 shrink-0" /><span className="min-w-0">ผิดปกติ {bad.length} ห้อง: {bad.map((x) => x[0]).join(', ')}</span></button>}
-        {notice && !r && <p role="status" className="absolute bottom-2 left-2 max-w-[calc(100%-1rem)] rounded-xl bg-slate-900/85 px-3 py-2 text-xs">{notice}</p>}
+        {!r && <div className="pointer-events-none absolute inset-x-0 bottom-3 flex flex-col items-center gap-2">
+          {stage === 0 && <p className="flex flex-col items-center text-sm font-medium [text-shadow:0_1px_6px_rgba(15,23,42,.8)]">เลื่อนลงเพื่อบินลงไปที่โรงงาน{film && <span className="text-xs font-normal">เครื่องนี้ไม่ได้ใช้การ์ดจอ (WebGL2) จึงดูตามมุมกล้องที่เตรียมไว้</span>}<ChevronDown className="h-6 w-6 animate-bounce motion-reduce:animate-none" /></p>}
+          <div role="group" aria-label="มุมกล้อง" className="pointer-events-auto flex rounded-xl border border-white/15 bg-slate-900/80 p-1 backdrop-blur">{STAGES.map((x, i) => <button key={x} type="button" aria-pressed={stage === i} onClick={() => toStage(i)} className={cn('h-9 rounded-lg px-3 text-xs font-medium transition-colors', stage === i ? 'bg-sky-600' : 'hover:bg-white/10')}>{x}</button>)}</div>
+        </div>}
+        {notice && !r && stage !== 0 && <p role="status" className="absolute bottom-16 left-2 max-w-[calc(100%-1rem)] rounded-xl bg-slate-900/85 px-3 py-2 text-xs">{notice}</p>}
         {r && <div className={cn('absolute bottom-2 left-2 max-w-[calc(100%-1rem)] rounded-xl border border-white/15 bg-slate-900/90 py-2 pl-3 pr-1 backdrop-blur', rv && 'w-80')}>
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{r[0]}</p><p className="text-xs text-white/70">ประมาณ {(r[3] - r[1]).toFixed(1)} × {(r[4] - r[2]).toFixed(1)} ม. ในแบบจำลอง</p></div>

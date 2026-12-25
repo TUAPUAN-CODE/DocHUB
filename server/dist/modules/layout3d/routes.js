@@ -16,6 +16,7 @@ exports.ASSET_DIR = path_1.default.resolve(__dirname, '../../../assets/layout3d'
 exports.FILES = {
     'layout.bin': { type: 'application/octet-stream', gzip: true },
     'floor.webp': { type: 'image/webp' }, 'floor-m.webp': { type: 'image/webp' }, 'signs.webp': { type: 'image/webp' }, 'steam.webp': { type: 'image/webp' }, 'still.webp': { type: 'image/webp' },
+    'film.bin': { type: 'application/octet-stream' }, // pictures of the camera flight, for browsers without WebGL2
 };
 exports.router = (0, express_1.Router)();
 exports.router.get('/layout3d/:file', (0, http_1.ah)(async (req, res) => {
