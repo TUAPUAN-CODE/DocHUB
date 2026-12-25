@@ -1,4 +1,4 @@
-import { ReactNode } from 'react';
+import { CSSProperties, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useIsPresent } from 'framer-motion';
 import { X } from 'lucide-react';
@@ -8,12 +8,14 @@ import { useT } from '@/i18n';
 const SIZES = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-3xl', xl: 'max-w-5xl', full: 'max-w-[1400px]' };
 
 export function Modal({
-  open, onClose, title, description, children, footer, size = 'md', icon, className, bodyClassName, floating,
+  open, onClose, title, description, children, footer, size = 'md', icon, className, bodyClassName, floating, style,
 }: {
   open: boolean; onClose: () => void; title?: ReactNode; description?: ReactNode; children?: ReactNode; footer?: ReactNode;
   size?: keyof typeof SIZES; icon?: ReactNode; className?: string; bodyClassName?: string;
   /** a window that only shows something: the page behind is not darkened or blurred and can still be used */
   floating?: boolean;
+  /** where a floating window stands (margins) */
+  style?: CSSProperties;
 }) {
   const t = useT();
   return createPortal(
@@ -22,7 +24,7 @@ export function Modal({
         <ModalLayer through={floating}>
           {/* closes only from its own buttons (✕ / ยกเลิก …): a tap outside or Esc must not throw away what was typed */}
           {!floating && <div className="modal-scrim fixed inset-0 bg-slate-900/40" />}
-          <motion.div role="dialog" aria-modal={!floating}
+          <motion.div role="dialog" aria-modal={!floating} style={style}
             className={cn('ds-modal relative my-6 flex w-full flex-col', SIZES[size], className)}
             initial={{ opacity: 0, y: 14, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.98 }}
             transition={{ type: 'spring', stiffness: 420, damping: 34 }}>

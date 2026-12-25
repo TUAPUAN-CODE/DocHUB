@@ -249,6 +249,13 @@ async function cpuPainter(canvas: HTMLCanvasElement, img: HTMLImageElement, l: {
   };
 }
 
+/** middle and size (x, y) of what belongs to each part, seen from the side */
+function partBoxes(m: Mesh) {
+  const b = Array.from({ length: 11 }, () => [1e9, 1e9, -1e9, -1e9]);
+  for (let i = 0; i < m.head.n; i++) { const q = b[m.nrm[i * 4 + 3] & 15], x = m.pos[i * 4] / 3200, y = m.pos[i * 4 + 1] / 3200; if (q) { q[0] = Math.min(q[0], x); q[1] = Math.min(q[1], y); q[2] = Math.max(q[2], x); q[3] = Math.max(q[3], y); } }
+  return b.map(([x0, y0, x1, y1]) => [(x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0]);
+}
+
 /** cpu = draw without WebGL. onLost: the graphics card has stopped working for this page, make the scene again with cpu */
 export async function createBoneScene(canvas: HTMLCanvasElement, colors: Record<number, string>, cpu: boolean, onLost: () => void) {
   const ren = cpu ? null : openGpu(canvas); // before anything is fetched
@@ -260,10 +267,23 @@ export async function createBoneScene(canvas: HTMLCanvasElement, colors: Record<
   for (let i = 1; i < 11; i++) { const c = U.uTint.value[i].set(colors[i] ?? '#fff'); c.multiplyScalar(1 / (c.r * .35 + c.g * .45 + c.b * .2)); }
   let W = 1, H = 1, zoom = 1, spin = false, az = A0, el = 0, vaz = 0, vel = 0, amp = 0, lazy = -1, late = 0;
   let fly: { k: number; a: [number, number]; b: [number, number] } | null = null;
+  // looking closely at one part (focus): seven values glide to their goals and arrive without a jolt (critically damped springs), also when the goal changes on the way:
+  // 0 size (log) · 1-3 the point looked at · 4-5 where on the canvas it is held (-1 … 1) · 6 how close the look is (0 = whole fish)
+  const S = new Float64Array(7), V_ = new Float64Array(7), GOAL = new Float64Array(7), quick = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 60 : 4.4;
+  const glide = (dt: number) => { const e = Math.exp(-quick * dt); for (let i = 0; i < 7; i++) { const y = S[i] - GOAL[i], q = (V_[i] + quick * y) * dt; S[i] = GOAL[i] + (y + q) * e; V_[i] = (V_[i] - quick * q) * e; if (Math.abs(S[i] - GOAL[i]) < 2e-4 && Math.abs(V_[i]) < 2e-4) { S[i] = GOAL[i]; V_[i] = 0; } } };
+  let near = 0, wide = 1, more = 1; // the part looked at · size of the whole fish chosen with + / − · the same for the part
+  const box = partBoxes(m), right = new THREE.Vector3(), upw = new THREE.Vector3(), dir = new THREE.Vector3(), at = new THREE.Vector3();
+  const lens = () => { const ratio = P.ratio(); U.uEdge.value.set(W * ratio, H * ratio, Math.max(0, Math.min(1, (zoom - 1.02) * 5)) * H * ratio * .07); U.uDetail.value = Math.max(0, Math.min(1, (zoom * ratio * W / 1150 - 1.1) / 1.6)); };
   const place = (t: number) => {
-    el = Math.max(-1.1, Math.min(1.54, el)); const a = az + Math.max(0, lazy) * .040 * Math.sin(t * .33), e = Math.max(-1.2, Math.min(1.55, el + Math.max(0, lazy) * .016 * Math.sin(t * .27 + 1)));
+    el = Math.max(-1.1, Math.min(1.54, el)); const a = az + Math.max(0, lazy) * (1 - .8 * S[6]) * .040 * Math.sin(t * .33), e = Math.max(-1.2, Math.min(1.55, el + Math.max(0, lazy) * (1 - .8 * S[6]) * .016 * Math.sin(t * .27 + 1)));
     cam.position.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(D); const off = Math.min(1, Math.hypot(Math.atan2(Math.sin(a - A0), Math.cos(a - A0)), e) / .32), k = off * off * (3 - 2 * off); U.uTurn.value = k; v.set(.64 * k, 0, 0); cam.position.add(v); cam.up.set(0, 1, 0); cam.lookAt(v); cam.updateMatrixWorld();
     if (Math.abs(cam.zoom - zoom * (1 - .09 * k)) > 1e-4) { cam.zoom = zoom * (1 - .09 * k); cam.updateProjectionMatrix(); }
+    if (S[6]) { // slide the camera sideways only (never nearer: the water between stays as it was) until the part, which swims, is where it is wanted
+      const [, x, y, z, ox, oy, f] = S, b = Math.atan((sway(x + .05, t, amp) - sway(x - .05, t, amp)) / .1), side = Math.max(-1, Math.min(1, cam.position.z / D * 5));
+      at.set(x - Math.sin(b) * z * side, y, sway(x, t, amp) * Math.min(1, f) + Math.cos(b) * z * side).addScaledVector(v, -f);
+      cam.matrixWorld.extractBasis(right, upw, dir); const half = Math.tan(cam.fov * Math.PI / 360) / cam.zoom * (D - at.dot(dir));
+      cam.position.addScaledVector(right, at.dot(right) - ox * half * cam.aspect).addScaledVector(upw, at.dot(upw) - oy * half); cam.updateMatrixWorld();
+    }
     U.uCam.value.copy(cam.position); const q = a - A0, c = Math.cos(q), s = Math.sin(q); U.uAz.value.set(c, 0, -s, 0, 1, 0, s, 0, c); // the light turns with the viewer, so the fish is lit like in the picture from every side
   };
   /** px of the canvas of a point that swims with the body */
@@ -273,12 +293,22 @@ export async function createBoneScene(canvas: HTMLCanvasElement, colors: Record<
   return {
     setSize(w: number, h: number, ratio: number) {
       W = Math.max(1, w); H = Math.max(1, h); P.size(W, H, ratio); cam.aspect = W / H;
-      cam.fov = 2 * Math.atan(Math.max(VIEW_H / 2, VIEW_W / 2 / cam.aspect) / D) * 180 / Math.PI; cam.zoom = zoom; cam.updateProjectionMatrix(); U.uEdge.value.set(W * ratio, H * ratio, Math.max(0, Math.min(1, (zoom - 1.02) * 5)) * H * ratio * .07); U.uDetail.value = Math.max(0, Math.min(1, (zoom * ratio * W / 1150 - 1.1) / 1.6));
+      cam.fov = 2 * Math.atan(Math.max(VIEW_H / 2, VIEW_W / 2 / cam.aspect) / D) * 180 / Math.PI; cam.zoom = zoom; cam.updateProjectionMatrix(); lens();
     },
     /** drag by px (screen) */
     drag(dx: number, dy: number) { fly = null; vaz = -dx * .0055; vel = dy * .0055; az += vaz; el += vel; },
     view(name: string) { const [a, e] = VIEWS[name] ?? VIEWS.tilt; let to = a; while (to - az > Math.PI) to -= 2 * Math.PI; while (to - az < -Math.PI) to += 2 * Math.PI; fly = { k: 0, a: [az, el], b: [to, e] }; vaz = vel = 0; spin = false; },
-    zoomBy(k: number) { zoom = Math.max(.8, Math.min(4, zoom * k)); this.setSize(W, H, P.ratio()); },
+    zoomBy(k: number) { if (near) more = Math.max(.4, Math.min(2.5, more * k)); else { wide = Math.max(.8, Math.min(4, wide * k)); GOAL[0] = Math.log(wide); } },
+    /** glide to a part and hold it in the middle of the free piece of the canvas (0 … 1 from the top left corner); 0 = back to the whole fish. May be called again and again */
+    focus(n: number, free = { x: 0, y: 0, w: 1, h: 1 }) {
+      if (n !== near) { near = n; more = 1; if (n) { spin = false; if (Math.abs(Math.cos(az)) < .75 || Math.abs(el) > .6) this.view('tilt'); } }
+      if (!n) { GOAL.fill(0); GOAL[0] = Math.log(wide); return; }
+      const [x, y, w, h] = box[n], high = 2 * D * Math.tan(cam.fov * Math.PI / 360), fit = Math.min(free.w * high * cam.aspect / (w * 1.35), free.h * high / (h * 1.35));
+      const [sx, sy] = m.head.spot[n], long = Math.max(0, 1 - fit / 2); // a part along the whole body does not fit at a size that shows it well: more towards the point of its line
+      GOAL.set([Math.log(Math.min(5, Math.max(2, Math.min(3.4, fit)) * more)), x + (sx - x) * long, y + (sy - y) * long, m.head.spot[n][2], 2 * (free.x + free.w / 2) - 1, 1 - 2 * (free.y + free.h / 2), 1]);
+    },
+    /** 0 = the whole fish, 1 = close to one part */
+    close() { return Math.min(1, Math.max(0, S[6])); },
     setSpin(on: boolean) { spin = on; fly = null; },
     /** 1 = seen from the side the cards are laid out for, 0 = turned round (the leader lines would cross) */
     facing() { return Math.max(0, Math.min(1, (Math.cos(az - A0 / 2) + .25) / .5)); },
@@ -302,11 +332,12 @@ export async function createBoneScene(canvas: HTMLCanvasElement, colors: Record<
     /** onShown: a new picture is on the page; lines and rings drawn now fit it */
     render(t: number, dt: number, hot: number | null, still: boolean, onShown: () => void) {
       if (P.busy()) { late += dt; return; } dt = Math.min(.1, dt + late); late = 0; if (P.shown()) onShown();
-      const to = still ? 0 : 1, ease = (v: number, aim: number, k: number) => (Math.abs(aim - v) < .004 ? aim : v + (aim - v) * Math.min(1, k)); // arrives, so a fish at rest needs no new picture
+      const to = still ? 0 : 1 - .5 * S[6], ease = (v: number, aim: number, k: number) => (Math.abs(aim - v) < .004 ? aim : v + (aim - v) * Math.min(1, k)); // arrives, so a fish at rest needs no new picture
+      glide(dt); const z = Math.exp(S[0]); if (Math.abs(z - zoom) > 1e-5) { zoom = z; lens(); }
       U.uT.value = t; amp = ease(amp, to, dt * 1.5); U.uAmp.value = amp;
       if (fly) { const k = Math.min(1, (fly.k += dt * 1.5)), e = k * k * (3 - 2 * k); az = fly.a[0] + (fly.b[0] - fly.a[0]) * e; el = fly.a[1] + (fly.b[1] - fly.a[1]) * e; if (k >= 1) fly = null; }
       else { az += vaz * .9 + (spin ? dt * .3 : 0); el += vel * .9; vaz = Math.abs(vaz) < 1e-4 ? 0 : vaz * .88; vel = Math.abs(vel) < 1e-4 ? 0 : vel * .88; }
-      lazy = lazy < 0 ? to : ease(lazy, to, dt); place(t);
+      lazy = lazy < 0 ? to : ease(lazy, still ? 0 : 1, dt); place(t);
       // the breast and belly fins beat slowly; the far pair stands a little differently, as in the picture
       const f1 = amp * Math.sin(t * 1.35), f2 = amp * Math.sin(t * 1.35 + .9);
       const up = .75 * Math.max(0, el - .3); // seen from above they spread out like the wings of a gliding tuna

@@ -1,5 +1,5 @@
 import { PointerEvent as RPointerEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { Minus, Pause, Play, Plus, Rotate3d } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Minus, Pause, Play, Plus, Rotate3d } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { fmtNumber } from '@/lib/format';
 import type { ColumnFilter, Widget } from '@/types';
@@ -44,8 +44,17 @@ export function BoneFishBody({ w, refreshKey, editing }: { w: Widget; refreshKey
   const box = useRef<HTMLDivElement>(null), bar = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), lines = useRef<HTMLCanvasElement>(null);
   const cards = useRef(new Map<number, HTMLButtonElement>());
   const scene = useRef<Scene | null>(null);
-  const live = useRef({ hot, play, open: false });
-  live.current = { hot: open?.n ?? hot, play, open: !!open };
+  const live = useRef({ hot, play, open: 0 });
+  live.current = { hot: open?.n ?? hot, play, open: open?.n ?? 0 };
+  // the window of a part stands on the other side than its card, so the card, its line and the enlarged bone stay in view; a card in the middle leaves it where it is
+  const [side, setSide] = useState<{ left: boolean; gap: number }>({ left: false, gap: 24 });
+  useEffect(() => {
+    const el = box.current; if (!open || !el) return;
+    setSpin(false);
+    const row = BONE_PARTS.filter((p) => p.top === open.top).findIndex((p) => p.n === open.n), r = el.getBoundingClientRect(), z = Number(getComputedStyle(document.documentElement).getPropertyValue('--ui-zoom')) || 1;
+    setSide((s) => { const left = row > 2 || (row === 2 && s.left); return { left, gap: Math.max(12, (left ? r.left : window.innerWidth - r.right) / z + 8) }; });
+    el.scrollIntoView({ block: window.innerWidth < 640 ? 'start' : 'nearest', behavior: 'smooth' });
+  }, [open]);
   const useCpu = () => { noGpu.on = true; setReady(false); setSpin(false); setCpu(true); };
 
   useEffect(() => {
@@ -62,16 +71,27 @@ export function BoneFishBody({ w, refreshKey, editing }: { w: Widget; refreshKey
       s.setSize(W, L.h, cpu ? dpr : fine);
       ln.width = Math.round(W * dpr); ln.height = Math.round(H * dpr);
     };
+    // the part whose window is open is held in the middle of the piece of the canvas that nothing covers (cards, window, edge of the page)
+    let aimed = 0;
+    const aim = (now: number) => {
+      const s = scene.current, n = live.current.open; if (!s || now - aimed < 120) return; aimed = now;
+      if (!n) { s.focus(0); return; }
+      const c = cv.getBoundingClientRect(), rows = [...root.querySelectorAll('.bone-row')].map((x) => x.getBoundingClientRect()), d = document.querySelector('.bone-dialog')?.getBoundingClientRect();
+      let l = Math.max(c.left, 0), r = Math.min(c.right, window.innerWidth), a = Math.max(c.top, rows[0].bottom, 0), b = Math.min(c.bottom, rows[1].top, window.innerHeight);
+      if (d) { if (d.width > c.width * .7) b = Math.min(b, d.top); else if (d.left + d.right > c.left + c.right) r = Math.min(r, d.left); else l = Math.max(l, d.right); }
+      if (r - l < 80 || b - a < 80) { l = c.left; r = c.right; a = c.top; b = c.bottom; }
+      s.focus(n, { x: (l - c.left) / c.width, y: (a - c.top) / c.height, w: (r - l) / c.width, h: (b - a) / c.height });
+    };
     const draw = () => {
       if (!L || !scene.current) return;
-      const x = ln.getContext('2d')!, k = ln.width / L.W, on = live.current.hot, calm = .3 + .7 * scene.current.facing(); // turned round, the lines cross: they step back, the rings stay
+      const x = ln.getContext('2d')!, k = ln.width / L.W, on = live.current.hot, close = scene.current.close(), calm = .3 + .7 * scene.current.facing(); // turned round, the lines cross: they step back, the rings stay
       x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, L.W, L.H);
-      x.save(); x.beginPath(); x.rect(0, L.top, L.W, L.h); x.clip(); x.translate(0, L.top); drawArcs(x, scene.current, on ? .4 : 1); x.restore();
+      x.save(); x.beginPath(); x.rect(0, L.top, L.W, L.h); x.clip(); x.translate(0, L.top); drawArcs(x, scene.current, (on ? .4 : 1) * (1 - .8 * close)); x.restore();
       for (const p of BONE_PARTS) {
         const c = L.cards.get(p.n); if (!c) continue;
         const [ux, uy] = scene.current.spot(p.n), sx = Math.max(0, Math.min(L.W, ux)), sy = L.top + Math.max(0, Math.min(L.h, uy)), out = sx !== ux || sy !== L.top + uy; // enlarged: the bone can be outside the window, then only the dot at the card stays
         const own = on === p.n, y0 = c[1] + (p.top ? 9 : -9); // a glowing dot at the card, a ring on the bone
-        x.globalAlpha = !on || own ? 1 : .22; x.strokeStyle = x.fillStyle = p.color; x.shadowColor = p.color; x.shadowBlur = cpu ? 0 : 6;
+        x.globalAlpha = !on || own ? 1 : .22 * (1 - .7 * close); x.strokeStyle = x.fillStyle = p.color; x.shadowColor = p.color; x.shadowBlur = cpu ? 0 : 6;
         const ga = x.globalAlpha, la = own ? ga : ga * calm, wide = own ? 3 : 1.4;
         if (!out) {
           x.beginPath(); x.moveTo(c[0], y0); x.bezierCurveTo(c[0], y0 + (sy - y0) * .5, sx, sy - (sy - y0) * .42, sx, sy);
@@ -90,6 +110,7 @@ export function BoneFishBody({ w, refreshKey, editing }: { w: Widget; refreshKey
       // the zoom of the dashboard changed (full screen, + / −): sharpness follows
       if (L && Math.abs(root.getBoundingClientRect().width / L.W - L.scale) > .01) layout();
       if (raw < 1 && !cpu) { slow = slow * .97 + raw * .03; if (slow > .040 && cap > 1) { cap = cap > 2 ? 1.6 : 1; slow = 0; layout(); } } // weak machine: fewer pixels
+      aim(now);
       scene.current.render(t, dt, live.current.hot, !live.current.play, shown);
     };
     const shown = () => { draw(); if (first) { first = false; setReady(true); } }; // the still picture goes when the first picture of the model is there
@@ -159,7 +180,7 @@ export function BoneFishBody({ w, refreshKey, editing }: { w: Widget; refreshKey
         </div>
       )}
       <canvas ref={lines} className="bone-lines" aria-hidden />
-      <PartDialog w={w} part={open} count={open ? counts[open.n] : undefined} all={Object.values(counts).reduce((t, c) => t + c.total, 0)} carts={data?.totalRows ?? 0} refreshKey={refreshKey} onClose={() => setOpen(null)} />
+      <PartDialog w={w} part={open} count={open ? counts[open.n] : undefined} all={Object.values(counts).reduce((t, c) => t + c.total, 0)} carts={data?.totalRows ?? 0} refreshKey={refreshKey} side={side} onPart={setOpen} onClose={() => setOpen(null)} />
     </div>
   );
 }
@@ -181,7 +202,7 @@ const Bars = ({ title, rows, color }: { title: string; rows: { label: string; va
 };
 
 /** the small window of one part: count, sizes, shifts and the trend over the period chosen on the dashboard */
-function PartDialog({ w, part: given, count, all, carts, refreshKey, onClose }: { w: Widget; part: Part | null; count?: PartCount; all: number; carts: number; refreshKey: number; onClose: () => void }) {
+function PartDialog({ w, part: given, count, all, carts, refreshKey, side, onPart, onClose }: { w: Widget; part: Part | null; count?: PartCount; all: number; carts: number; refreshKey: number; side: { left: boolean; gap: number }; onPart: (p: Part) => void; onClose: () => void }) {
   const ctx = useDash();
   // the part stays on screen while the window fades out
   const kept = useRef<{ part: Part; count?: PartCount } | null>(null);
@@ -200,13 +221,16 @@ function PartDialog({ w, part: given, count, all, carts, refreshKey, onClose }: 
   const max = Math.max(1, ...points.map((p) => p.v));
   if (!part) return null;
   return (
-    <Modal open={!!given} onClose={onClose} size="sm" floating className="bone-dialog overflow-hidden" bodyClassName="!p-0">
-      <div className="flex items-center gap-3.5 p-4 text-[#06202f]" style={{ background: part.color }}>
+    <Modal open={!!given} onClose={onClose} size="sm" floating className="bone-dialog overflow-hidden" bodyClassName="!p-0" style={{ ['--gap' as string]: `${side.gap}px`, ['--l' as string]: side.left ? 'var(--gap)' : 'auto', ['--r' as string]: side.left ? 'auto' : 'var(--gap)' }}>
+      <div className="bone-top flex items-center gap-3.5 p-4 text-[#06202f]" style={{ background: part.color }}>
         <img src={`/bone3d/${part.n}.webp`} alt="" className="h-[84px] w-[104px] rounded-lg object-cover" />
         <div>
           <h2 className="text-lg font-semibold leading-tight">No.{part.n} {part.name}</h2>
           <p><b className="text-[34px] font-semibold leading-tight tabular-nums">{fmtNumber(c?.total ?? 0, 0)}</b> ชิ้น</p>
         </div>
+        <div className="ml-auto flex self-start">{([[-1, 'ส่วนก่อนหน้า', ChevronLeft], [1, 'ส่วนถัดไป', ChevronRight]] as const).map(([d, l, I]) => (
+          <button key={d} type="button" aria-label={l} title={l} onClick={() => onPart(BONE_PARTS.find((x) => x.n === (part.n + d + 9) % 10 + 1)!)} className="grid h-10 w-9 place-items-center rounded-lg hover:bg-black/10"><I className="h-6 w-6" /></button>
+        ))}</div>
       </div>
       <div className="grid gap-3 p-4 text-[#0b2a3d]">
         <p className="text-[15px]">จากที่สุ่ม <b>{fmtNumber(carts, 0)}</b> คัน คิดเป็น <b>{all ? fmtNumber(((c?.total ?? 0) / all) * 100, 1) : '0'}%</b> ของก้างที่พบทั้งหมด</p>
@@ -219,7 +243,7 @@ function PartDialog({ w, part: given, count, all, carts, refreshKey, onClose }: 
             <div className="flex justify-between text-[13px] text-[#43606f]"><span>{points[0].k}</span><span>{points[points.length - 1].k}</span></div>
           </div>
         )}
-        <button type="button" onClick={onClose} className="h-11 rounded-[10px] bg-[#04304f] font-medium text-white">ปิด</button>
+        <button type="button" onClick={onClose} className="bone-shut h-11 rounded-[10px] bg-[#04304f] font-medium text-white">ปิด</button>
       </div>
     </Modal>
   );
