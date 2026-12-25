@@ -96,11 +96,11 @@ export const SIGN_V = `attribute vec2 uv2_; attribute float l; varying vec2 vU; 
 export const SIGN_F = `precision highp float; uniform sampler2D tSign; varying vec2 vU; varying float vL; void main() { vec4 c = texture2D(tSign, vU); if (c.a < .04) discard; gl_FragColor = vec4(c.rgb * min(1.05, pow(vL * .85, .45)), c.a); }`;
 export const BLOB_V = `attribute vec4 a; varying vec2 vU; void main() { vU = position.xy; gl_Position = projectionMatrix * viewMatrix * vec4(a.xy + position.xy * a.z, .016, 1.); }`;
 export const BLOB_F = `precision highp float; varying vec2 vU; void main() { float d = 1. - length(vU); if (d <= 0.) discard; gl_FragColor = vec4(0., .01, 0., .5 * d * d * (3. - 2. * d)); }`;
-/** the sky behind the factory: blue above, pale at the horizon, haze below; uSky 0 = the plain dark ground of before */
+/** the sky: blue above, pale at the horizon, where the land fades into it */
 export const SKY_V = `varying vec3 vD; void main() { vec4 q = inverse(projectionMatrix) * vec4(position.xy, 1., 1.); vD = mat3(inverse(viewMatrix)) * (q.xyz / q.w); gl_Position = vec4(position.xy, 1., 1.); }`;
-export const SKY_F = `precision highp float; varying vec3 vD; uniform float uSky;
-void main() { float h = normalize(vD).z; vec3 c = mix(vec3(.80, .90, .97), vec3(.22, .50, .84), smoothstep(0., .6, h)); c = mix(c, mix(vec3(.50, .73, .93), vec3(.20, .47, .80), smoothstep(-.35, -1., h)), smoothstep(0., -.3, h)); gl_FragColor = vec4(mix(vec3(.051, .075, .106), c, uSky), 1.); }`;
-/** clouds: soft balls that face the camera. a = centre, size; b = turn, thickness, layer (1 = between camera and factory, 0 = under the factory), drift */
+export const SKY_F = `precision highp float; varying vec3 vD;
+void main() { float h = normalize(vD).z; gl_FragColor = vec4(mix(vec3(.74, .84, .92), vec3(.22, .50, .84), smoothstep(-.02, .5, h)), 1.); }`;
+/** clouds: soft balls that face the camera. a = centre, size; b = turn, thickness, layer (1 = between camera and factory), drift */
 export const CLOUD_V = `attribute vec4 a; attribute vec4 b; varying vec2 vU; varying float vA, vS; uniform float uT, uSky, uHigh;
 void main() {
   vec3 p = a.xyz; p.x = mod(p.x + uT * b.w + 620., 1240.) - 620. + 96.; float e = smoothstep(620., 470., abs(p.x - 96.));

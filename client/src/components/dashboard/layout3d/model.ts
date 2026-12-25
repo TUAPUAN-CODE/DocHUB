@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createEye } from './camera';
 import { openLayout, type MeshInfo } from './data';
 import * as S from './shaders';
+import { addSurroundings } from './surroundings';
 
 /** [name, x0, y0, x1, y1] in metres; x to the right and y up on the floor plan */
 export type Room = readonly [string, number, number, number, number];
@@ -117,7 +118,8 @@ export function createLayoutScene(canvas: HTMLCanvasElement, files: LayoutFiles,
   const fog = arr<Float32Array>('fog'); let steam: THREE.Mesh;
   { const n = fog.length / 7, a = new Float32Array(n * 8), b = new Float32Array(n * 8); for (let i = 0; i < n; i++) for (let k = 0; k < 2; k++) { const f = fog.subarray(i * 7, i * 7 + 7); a.set([f[0], f[1], f[2], f[3]], (i * 2 + k) * 4); b.set([f[4], f[5], f[6], k], (i * 2 + k) * 4); } const g = inst(quad(-.5, -.5, .5, .5), n * 2); at(g, 'a', a, 4, true); at(g, 'b', b, 4, true); steam = add(g, mat(S.STEAM_V, S.STEAM_F, { transparent: true, depthWrite: false }), 3); }
 
-  // ---- sky and clouds: seen when the camera is far away
+  addSurroundings(scene, U, keep, low);
+  // ---- sky, and clouds above the land (seen when the camera is far away)
   { const g = new THREE.BufferGeometry(); at(g, 'position', new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3); add(g, mat(S.SKY_V, S.SKY_F, { depthTest: false, depthWrite: false }), -10); }
   let clouds: THREE.Mesh;
   {
@@ -129,9 +131,8 @@ export function createLayoutScene(canvas: HTMLCanvasElement, files: LayoutFiles,
     /** a bank of n soft balls, w metres wide */
     const bank = (x: number, y: number, z: number, w: number, high: number, n: number, thick: number) => { const v = (high ? 5 : 2.4) * (.7 + rnd() * .6); for (let k = 0; k < n; k++) { const q = rnd() * TAU, r = Math.sqrt(rnd()) * w; a.push(x + Math.cos(q) * r, y + Math.sin(q) * r * .62, z + (rnd() - .5) * w * .3, w * (.75 + rnd() * .7)); b.push((rnd() - .5) * 1.6, thick * (.7 + rnd() * .3), high, v); } };
     const few = low ? .55 : 1;
-    for (let k = 0; k < 15; k++) { const q = k / 15 * TAU + rnd() * .3, r = 150 + rnd() * 150; bank(96 + Math.cos(q) * r * 1.25, 33 + Math.sin(q) * r, 330 + rnd() * 230, 48 + rnd() * 34, 1, Math.round(9 * few), .8); } // a ring with the factory in the gap
-    for (let k = 0; k < 4; k++) bank(96 + (rnd() - .5) * 170, 33 + (rnd() - .5) * 120, 440 + rnd() * 130, 24 + rnd() * 14, 1, Math.round(6 * few), .5);
-    for (let k = 0; k < 22; k++) { const q = k / 22 * TAU + rnd() * .3, r = 190 + rnd() * 330; bank(96 + Math.cos(q) * r * 1.15, 33 + Math.sin(q) * r, -70 - rnd() * 90, 70 + rnd() * 55, 0, Math.round(8 * few), .75); } // a sea of clouds under and around it
+    for (let k = 0; k < 20; k++) { const q = k / 20 * TAU + rnd() * .25, r = 118 + rnd() * 120; bank(96 + Math.cos(q) * r * 1.4, 33 + Math.sin(q) * r, 130 + rnd() * 200, 34 + rnd() * 26, 1, Math.round(11 * few), 1); } // a ring with the factory in the gap
+    for (let k = 0; k < 5; k++) bank(96 + (rnd() - .5) * 190, 33 + (rnd() - .5) * 130, 300 + rnd() * 160, 13 + rnd() * 10, 1, Math.round(6 * few), .5);
     const t = raw(px, Z, Z, THREE.RGBAFormat, THREE.UnsignedByteType, true), g = inst(quad(-.5, -.5, .5, .5), a.length / 4); at(g, 'a', new Float32Array(a), 4, true); at(g, 'b', new Float32Array(b), 4, true);
     clouds = add(g, mat(S.CLOUD_V, S.CLOUD_F, { transparent: true, depthWrite: false }, { tCloud: { value: t } }), 5);
   }

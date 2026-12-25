@@ -31,16 +31,16 @@ export function createFilmScene(canvas: HTMLCanvasElement, data: ArrayBuffer, on
     createImageBitmap(new Blob([new Uint8Array(data, at + o, n)], { type: 'image/webp' })).then((b) => { if (over) { b.close(); return; } have.set(i, b); if (have.size > 28) { const f = p * h.n, far = [...have.keys()].filter((q) => q >= 0).sort((a, c) => Math.abs(c - f) - Math.abs(a - f))[0]; have.get(far)?.close(); have.delete(far); } onPicture(); }).catch(() => undefined).finally(() => busy.delete(i));
   };
   const film = (v: number) => { before = p; p = v; Object.assign(view, tourView(p, stops)); eye.aim(); };
-  film(0);
+  film(0); const edge = Object.assign(document.createElement('canvas'), { width: 14, height: 22 }).getContext('2d')!;
   return {
     view, rooms: h.rooms, film, frame: eye.frame,
     render() {
       const f = Math.round(p * h.n), still = Number.isInteger(p) ? -1 - p : 0, dir = p >= before ? 1 : -1;
       if (still) want(still); for (let q = 0; q < 6; q++) { const i = f + q * dir; if (i >= 0 && i <= 2 * h.n) want(i); } if (still) { want(Math.min(2 * h.n, f + 1)); want(Math.max(0, f - 1)); }
       let pic = still ? have.get(still) : undefined; for (let q = 0; !pic && q <= 2 * h.n; q++) pic = have.get(f - q * dir) ?? have.get(f + q * dir); if (!pic) pic = [...have.values()][0];
-      const dark = Math.min(1, Math.max(0, (p - 1.2) / .4)), c = [[58, 13], [126, 19], [206, 27]].map(([a, b]) => Math.round(a + (b - a) * dark));
-      x.setTransform(dpr, 0, 0, dpr, 0, 0); x.fillStyle = `rgb(${c.join(',')})`; x.fillRect(0, 0, W, H); if (!pic) return; x.imageSmoothingQuality = 'high'; x.drawImage(pic, ox, oy, h.w * k, h.h * k);
-      if (oy > 1) for (const [a, b] of [[oy - 1, oy + 60], [H - oy + 1, H - oy - 60]]) { const g = x.createLinearGradient(0, a, 0, b); g.addColorStop(0, `rgb(${c.join(',')})`); g.addColorStop(1, `rgba(${c.join(',')},0)`); x.fillStyle = g; x.fillRect(0, Math.min(a, b), W, 61); } // soft edges on a tall screen
+      x.setTransform(dpr, 0, 0, dpr, 0, 0); x.fillStyle = '#5d6b45'; x.fillRect(0, 0, W, H); if (!pic) return; x.imageSmoothingQuality = 'high';
+      if (oy > 1 || ox > 1) { const w = pic.height * W / H; edge.drawImage(pic, (pic.width - w) / 2, 0, w, pic.height, 0, 0, 14, 22); x.drawImage(edge.canvas, 0, 0, W, H); x.fillStyle = 'rgba(15,23,42,.35)'; x.fillRect(0, 0, W, H); } // a tall screen: the same picture out of focus behind it
+      x.drawImage(pic, ox, oy, h.w * k, h.h * k);
       if (hot) { const c4 = ([[1, 2], [3, 2], [3, 4], [1, 4]] as const).map(([a, b]) => this.project(hot![a], hot![b], .1)); if (c4.every(Boolean)) { x.beginPath(); c4.forEach((q) => x.lineTo(q![0], q![1])); x.closePath(); x.fillStyle = 'rgba(56,189,248,.22)'; x.fill(); x.lineWidth = 2; x.strokeStyle = '#38bdf8'; x.stroke(); } }
     },
     /** fills the window; on a tall phone screen a part of the width is given up, not more */

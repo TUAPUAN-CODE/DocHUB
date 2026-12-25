@@ -8,7 +8,7 @@ export function createEye(view: View) {
   cam.up.set(0, 0, 1);
   const aim = () => {
     view.el = Math.min(1.553, Math.max(.12, view.el)); view.d = Math.min(1100, Math.max(5, view.d)); view.x = Math.min(214, Math.max(-22, view.x)); view.y = Math.min(114, Math.max(-47, view.y));
-    dir.set(-Math.sin(view.az) * Math.cos(view.el), -Math.cos(view.az) * Math.cos(view.el), Math.sin(view.el)); cam.position.set(view.x, view.y, view.z).addScaledVector(dir, view.d); cam.lookAt(view.x, view.y, view.z); if (view.roll) cam.rotateZ(view.roll); cam.near = Math.max(.3, view.d * .02); cam.far = view.d + 700; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    dir.set(-Math.sin(view.az) * Math.cos(view.el), -Math.cos(view.az) * Math.cos(view.el), Math.sin(view.el)); cam.position.set(view.x, view.y, view.z).addScaledVector(dir, view.d); cam.lookAt(view.x, view.y, view.z); if (view.roll) cam.rotateZ(view.roll); cam.near = Math.max(.3, view.d * .02); cam.far = view.d + 4200; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   };
   return {
     cam, aim,

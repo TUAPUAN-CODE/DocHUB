@@ -12,7 +12,7 @@ import { around, cloudsAt, COLD, LAST, namesAt, Tour, tourStops, tourView } from
 import { isFresh, MatchDialog, RoomDevices, toneOf, ValueLine, valuesByRoom } from './RoomValues';
 
 /** raise by one after changing any file in server/assets/layout3d (browsers keep the old ones otherwise) */
-const FILES_VERSION = 1;
+const FILES_VERSION = 2;
 const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const phone = () => !!window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 700;
 /** a new label stays hidden until it has its place (not a style prop: React would set it again at every new value) */
