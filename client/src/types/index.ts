@@ -149,7 +149,7 @@ export interface AuditEntry {
 }
 
 export type WidgetType = 'bar' | 'line' | 'area' | 'pie' | 'doughnut' | 'scatter' | 'kpi' | 'table' | 'text' | 'image' | 'shape'
-  | 'heatmap' | 'pareto' | 'histogram' | 'xchart' | 'xbar' | 'pct' | 'slicer' | 'card' | 'condition' | 'records' | 'revision' | 'bone3d';
+  | 'heatmap' | 'pareto' | 'histogram' | 'xchart' | 'xbar' | 'pct' | 'slicer' | 'card' | 'condition' | 'records' | 'revision' | 'bone3d' | 'layout3d';
 export type Agg = 'sum' | 'avg' | 'count' | 'count_distinct' | 'min' | 'max' | 'none';
 export interface DataSource {
   sheetId: string; xColumnId?: string | null; xBucket?: 'none' | 'day' | 'week' | 'month' | 'quarter' | 'year' | 'monthday' | 'daydmy';

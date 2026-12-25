@@ -56,6 +56,8 @@ split in parts of 4000 rows to stay under the 120 s request timeout) and the set
 ## UI rules
 
 - Dialogs (`components/ui/Modal.tsx`) close only from their own buttons (✕ / ยกเลิก …): no backdrop tap, no Esc. Do not bring those back.
+- Dashboard `LayOut` (widget `layout3d`, the moving 3D model of the factory): read docs/layout.md first. Rooms, walls, doors and machine
+  positions are the owner's: do not move them unasked. The model files live in `server/assets/layout3d` (signed-in users only), never in `client/public`.
 - The in-app manual (`/guide`, docs/GUIDE.md) is generated from the real UI: after a UI change that a guide shows, re-run
   `client/scripts/guide/capture.cjs` (demo database only) and commit `client/public/guide`.
 - A select column can take its options from another sheet (`validation.lookup` sheet/column, optional parent filter) or from the

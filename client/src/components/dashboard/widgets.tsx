@@ -2,8 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react';
 import { ChevronRight, Maximize2 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { BoneFishBody } from './bone3d/BoneFishBody';
+import { LayoutBody } from './layout3d/LayoutBody';
 import {
-  AreaChart as AreaIcon, BarChart3, BellRing, Circle, Fish, Donut, Filter, Gauge, Grid3x3, History, ImageIcon, LayoutList, LineChart as LineIcon, PieChart as PieIcon, ScanSearch,
+  AreaChart as AreaIcon, BarChart3, BellRing, Circle, Factory, Fish, Donut, Filter, Gauge, Grid3x3, History, ImageIcon, LayoutList, LineChart as LineIcon, PieChart as PieIcon, ScanSearch,
   ScatterChart as ScatterIcon, Sigma, StretchHorizontal, Table2, TrendingUp, Type, Activity, BarChartHorizontal,
 } from 'lucide-react';
 import { ensureFont } from '@/lib/fonts';
@@ -24,7 +25,7 @@ export const WIDGET_GROUPS: { label: string; types: WidgetType[] }[] = [
   { label: 'ตัวกรอง', types: ['slicer'] },
   { label: 'กราฟ', types: ['bar', 'line', 'area', 'pie', 'doughnut', 'scatter', 'pct', 'pareto', 'histogram', 'heatmap', 'xchart', 'xbar'] },
   { label: 'ตัวเลข', types: ['kpi', 'card', 'condition', 'table'] },
-  { label: 'รายละเอียด', types: ['records', 'revision', 'bone3d'] },
+  { label: 'รายละเอียด', types: ['records', 'revision', 'bone3d', 'layout3d'] },
   { label: 'ตกแต่ง', types: ['text', 'image', 'shape'] },
 ];
 
@@ -51,6 +52,7 @@ export const WIDGETS: { type: WidgetType; label: string; icon: JSX.Element; w: n
   { type: 'text', label: 'ข้อความ', icon: <Type />, w: 420, h: 80 },
   { type: 'image', label: 'รูปภาพ', icon: <ImageIcon />, w: 360, h: 240 },
   { type: 'bone3d', label: 'ก้างปลา 3D', icon: <Fish />, w: 1232, h: 800, hint: 'โครงกระดูกปลา 3 มิติ — เลือกคอลัมน์ No.1–No.10 เป็นค่า และ กะ เป็นหมวด' },
+  { type: 'layout3d', label: 'ผังโรงงาน 3D', icon: <Factory />, w: 1232, h: 760, hint: 'โมเดลโรงงาน 3 มิติ หมุน/ซูมได้ มีคน สายพาน ไอน้ำ รถ เคลื่อนไหว' },
   { type: 'shape', label: 'รูปทรง', icon: <Circle />, w: 220, h: 160 },
 ];
 
@@ -66,7 +68,7 @@ export function newWidget(type: WidgetType, x: number, y: number, z: number, she
   if (type === 'text') Object.assign(base, { title: '', config: { text: 'พิมพ์ข้อความ', fontSize: 24, fontWeight: 600, align: 'left', color: '' }, style: { showTitle: false, bg: 'transparent', borderWidth: 0, shadow: 'none', padding: 4 } });
   if (type === 'image') Object.assign(base, { title: '', config: { url: '', fit: 'cover' }, style: { showTitle: false, padding: 0 } });
   if (type === 'shape') Object.assign(base, { title: '', config: { shape: 'rect', fill: '#1552F0', stroke: 'transparent', strokeWidth: 0 }, style: { showTitle: false, bg: 'transparent', borderWidth: 0, shadow: 'none', padding: 0, radius: 16 } });
-  if (type === 'bone3d') Object.assign(base, { title: '', style: { showTitle: false, bg: 'transparent', borderWidth: 0, shadow: 'none', padding: 0 } });
+  if (type === 'bone3d' || type === 'layout3d') Object.assign(base, { title: '', style: { showTitle: false, bg: 'transparent', borderWidth: 0, shadow: 'none', padding: 0 } });
   if (type === 'kpi') base.config = { decimals: 0, color: '', prefix: '', suffix: '' };
   if (CHART_TYPES.includes(type)) base.config = { legend: true, grid: true, labels: false, colors: PALETTE.slice(0, 6) };
   if (type === 'scatter' && base.dataSource) base.dataSource.series = [{ columnId: null, aggregation: 'none' }];
@@ -296,7 +298,8 @@ export function WidgetView({ w: given, refreshKey, editing, phone }: { w: Widget
   };
 
   let body: React.ReactNode = null;
-  if (w.type === 'bone3d') body = <BoneFishBody w={w} refreshKey={refreshKey} editing={editing} />;
+  if (w.type === 'layout3d') body = <LayoutBody editing={editing} />;
+  else if (w.type === 'bone3d') body = <BoneFishBody w={w} refreshKey={refreshKey} editing={editing} />;
   else if (isData) {
     if (!dsValid(w.type, w.dataSource)) body = <p className="grid h-full place-items-center text-center text-xs opacity-60">{editing ? 'เลือกข้อมูลที่แผง “ข้อมูล” ด้านขวา' : 'ยังไม่ได้ตั้งค่าข้อมูล'}</p>;
     else if (error) body = <p className="grid h-full place-items-center px-2 text-center text-xs text-danger">{error}</p>;

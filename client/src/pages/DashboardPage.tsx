@@ -46,6 +46,7 @@ const flowHeight = (w: Widget): number | string | undefined => {
   if (w.type === 'text' || w.type === 'revision') return undefined; // as tall as the text / the change list
   if (w.type === 'image') return Math.round((window.innerWidth - 24) * (w.h / Math.max(1, w.w)));
   if (w.type === 'bone3d') return 'clamp(440px, calc(100dvh / var(--ui-zoom, 1) - 198px), 620px)'; // the ten cards and the fish on one screen
+  if (w.type === 'layout3d') return 'clamp(420px, calc(100dvh / var(--ui-zoom, 1) - 190px), 760px)'; // the model fills the phone screen
   if (w.type === 'slicer') return Math.max(64, Math.min(w.h, 120));
   return Math.max(60, Math.min(w.h, 460));
 };

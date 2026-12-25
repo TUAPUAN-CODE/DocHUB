@@ -11,7 +11,7 @@ const schemas_1 = require("../shared/schemas");
 const widgetData_1 = require("../services/widgetData");
 const router = (0, express_1.Router)();
 const WIDGET_TYPES = ['bar', 'line', 'area', 'pie', 'doughnut', 'scatter', 'kpi', 'table', 'text', 'image', 'shape',
-    'heatmap', 'pareto', 'histogram', 'xchart', 'xbar', 'pct', 'slicer', 'card', 'condition', 'records', 'revision', 'bone3d'];
+    'heatmap', 'pareto', 'histogram', 'xchart', 'xbar', 'pct', 'slicer', 'card', 'condition', 'records', 'revision', 'bone3d', 'layout3d'];
 const dataSourceSchema = zod_1.z.object({
     sheetId: zod_1.z.string().regex(/^[0-9a-fA-F-]{36}$/).transform((s) => s.toLowerCase()),
     xColumnId: zod_1.z.string().max(60).nullish().transform((s) => s?.toLowerCase() ?? null),
