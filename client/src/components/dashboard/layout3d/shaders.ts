@@ -96,3 +96,16 @@ export const SIGN_V = `attribute vec2 uv2_; attribute float l; varying vec2 vU; 
 export const SIGN_F = `precision highp float; uniform sampler2D tSign; varying vec2 vU; varying float vL; void main() { vec4 c = texture2D(tSign, vU); if (c.a < .04) discard; gl_FragColor = vec4(c.rgb * min(1.05, pow(vL * .85, .45)), c.a); }`;
 export const BLOB_V = `attribute vec4 a; varying vec2 vU; void main() { vU = position.xy; gl_Position = projectionMatrix * viewMatrix * vec4(a.xy + position.xy * a.z, .016, 1.); }`;
 export const BLOB_F = `precision highp float; varying vec2 vU; void main() { float d = 1. - length(vU); if (d <= 0.) discard; gl_FragColor = vec4(0., .01, 0., .5 * d * d * (3. - 2. * d)); }`;
+/** the sky behind the factory: blue above, pale at the horizon, haze below; uSky 0 = the plain dark ground of before */
+export const SKY_V = `varying vec3 vD; void main() { vec4 q = inverse(projectionMatrix) * vec4(position.xy, 1., 1.); vD = mat3(inverse(viewMatrix)) * (q.xyz / q.w); gl_Position = vec4(position.xy, 1., 1.); }`;
+export const SKY_F = `precision highp float; varying vec3 vD; uniform float uSky;
+void main() { float h = normalize(vD).z; vec3 c = mix(vec3(.80, .90, .97), vec3(.22, .50, .84), smoothstep(0., .6, h)); c = mix(c, mix(vec3(.50, .73, .93), vec3(.20, .47, .80), smoothstep(-.35, -1., h)), smoothstep(0., -.3, h)); gl_FragColor = vec4(mix(vec3(.051, .075, .106), c, uSky), 1.); }`;
+/** clouds: soft balls that face the camera. a = centre, size; b = turn, thickness, layer (1 = between camera and factory, 0 = under the factory), drift */
+export const CLOUD_V = `attribute vec4 a; attribute vec4 b; varying vec2 vU; varying float vA, vS; uniform float uT, uSky, uHigh;
+void main() {
+  vec3 p = a.xyz; p.x = mod(p.x + uT * b.w + 620., 1240.) - 620. + 96.; float e = smoothstep(620., 470., abs(p.x - 96.));
+  vec4 v = viewMatrix * vec4(p, 1.); float s = sin(b.x), c = cos(b.x); v.xy += mat2(c, s, -s, c) * position.xy * a.w; vU = position.xy + .5; vS = position.y * c + position.x * s;
+  vA = b.y * e * uSky * mix(1., uHigh, b.z) * smoothstep(30., 190., -v.z); gl_Position = projectionMatrix * v;
+}`;
+export const CLOUD_F = `precision highp float; uniform sampler2D tCloud; varying vec2 vU; varying float vA, vS;
+void main() { vec2 t = texture2D(tCloud, vU).rg; float a = t.r * vA; if (a < .004) discard; gl_FragColor = vec4(mix(vec3(.70, .79, .90), vec3(1.), clamp(.55 + vS * .7 + (t.g - .5) * .9, 0., 1.)), a); }`;

@@ -1,13 +1,14 @@
 import * as THREE from 'three';
+import { createEye } from './camera';
 import { openLayout, type MeshInfo } from './data';
 import * as S from './shaders';
 
 /** [name, x0, y0, x1, y1] in metres; x to the right and y up on the floor plan */
 export type Room = readonly [string, number, number, number, number];
-export interface View { x: number; y: number; z: number; az: number; el: number; d: number }
+export interface View { x: number; y: number; z: number; az: number; el: number; d: number; /** the camera leans to one side (only on the way between two places) */ roll?: number }
 export interface LayoutFiles { model: ArrayBuffer; floor: ImageBitmap | HTMLImageElement; signs: ImageBitmap | HTMLImageElement; steam: ImageBitmap | HTMLImageElement }
 
-const TAU = Math.PI * 2, FOV = 26;
+const TAU = Math.PI * 2;
 
 /** a route = closed (or open) polyline walked by distance */
 function track(pts: number[][], closed: boolean) {
@@ -35,7 +36,7 @@ export function createLayoutScene(canvas: HTMLCanvasElement, files: LayoutFiles,
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   if (!gl.capabilities.isWebGL2) { gl.dispose(); throw new Error('WebGL2 is not available'); }
   gl.setClearColor(0x0d131b, 1); gl.sortObjects = true;
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(FOV, 1, 1, 1500); cam.up.set(0, 0, 1);
+  const scene = new THREE.Scene();
   const trash: { dispose(): void }[] = [];
   const keep = <T extends { dispose(): void }>(o: T) => { trash.push(o); return o; };
   const K = Object.fromEntries(h.mats.map((m, i) => [m.n, i])) as Record<string, number>, num = (n: string) => `${K[n] ?? 0}.`;
@@ -49,7 +50,7 @@ export function createLayoutScene(canvas: HTMLCanvasElement, files: LayoutFiles,
   for (let i = 0; i < verts * frames; i++) for (let c = 0; c < 3; c++) { pose[i * 4 + c] = vp[i * 3 + c] / 10000; pose[(verts * frames + i) * 4 + c] = vn[i * 3 + c] / 127; }
   const U = {
     tPal: { value: raw(pal, 256, 2, THREE.RGBAFormat, THREE.FloatType, false) }, tLight: { value: raw(l4, lw, lh, THREE.RGBAFormat, THREE.UnsignedByteType, true) }, tPose: { value: raw(pose, verts, frames * 2, THREE.RGBAFormat, THREE.FloatType, false) },
-    tFloor: { value: picture(files.floor, low ? 4 : 12) }, tSign: { value: picture(files.signs, 8) }, tSteam: { value: picture(files.steam) }, uT: { value: 0 }, uLM: { value: LM }, uExp: { value: .92 }, uRoom: { value: new THREE.Vector4() }, uHot: { value: 0 }, uPuff: { value: 1 },
+    tFloor: { value: picture(files.floor, low ? 4 : 12) }, tSign: { value: picture(files.signs, 8) }, tSteam: { value: picture(files.steam) }, uT: { value: 0 }, uLM: { value: LM }, uExp: { value: .92 }, uRoom: { value: new THREE.Vector4() }, uHot: { value: 0 }, uSky: { value: 0 }, uHigh: { value: 0 }, uPuff: { value: 1 },
   };
   const defs: Record<string, any> = { FRAMES: `${frames}.`, KFAN: num('slab'), KFOIL: num('foil'), KGRAVY: num('gravy'), KDARK: num('dsteel'), ...(low ? { LOW: 1 } : {}) };
   const mat = (v: string, f: string, o: THREE.ShaderMaterialParameters = {}, more: Record<string, any> = {}, d: Record<string, any> = {}) => keep(new THREE.ShaderMaterial({ vertexShader: v, fragmentShader: f, uniforms: { ...U, ...more }, defines: { ...defs, ...d }, side: THREE.DoubleSide, ...o }));
@@ -116,6 +117,25 @@ export function createLayoutScene(canvas: HTMLCanvasElement, files: LayoutFiles,
   const fog = arr<Float32Array>('fog'); let steam: THREE.Mesh;
   { const n = fog.length / 7, a = new Float32Array(n * 8), b = new Float32Array(n * 8); for (let i = 0; i < n; i++) for (let k = 0; k < 2; k++) { const f = fog.subarray(i * 7, i * 7 + 7); a.set([f[0], f[1], f[2], f[3]], (i * 2 + k) * 4); b.set([f[4], f[5], f[6], k], (i * 2 + k) * 4); } const g = inst(quad(-.5, -.5, .5, .5), n * 2); at(g, 'a', a, 4, true); at(g, 'b', b, 4, true); steam = add(g, mat(S.STEAM_V, S.STEAM_F, { transparent: true, depthWrite: false }), 3); }
 
+  // ---- sky and clouds: seen when the camera is far away
+  { const g = new THREE.BufferGeometry(); at(g, 'position', new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3); add(g, mat(S.SKY_V, S.SKY_F, { depthTest: false, depthWrite: false }), -10); }
+  let clouds: THREE.Mesh;
+  {
+    let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, Z = 128, px = new Uint8Array(Z * Z * 4), G = 32, grid = Array.from({ length: G * G }, rnd);
+    const noise = (x: number, y: number) => { const i = Math.floor(x), j = Math.floor(y), s = (t: number) => t * t * (3 - 2 * t), u = s(x - i), v = s(y - j), q = (a: number, b: number) => grid[(((b % G) + G) % G) * G + (((a % G) + G) % G)]; return (q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - v) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * v; };
+    const fbm = (x: number, y: number) => noise(x, y) * .5 + noise(x * 2.1, y * 2.1) * .27 + noise(x * 4.3, y * 4.3) * .15 + noise(x * 8.7, y * 8.7) * .08;
+    for (let j = 0; j < Z; j++) for (let i = 0; i < Z; i++) { const x = (i + .5) / Z * 2 - 1, y = (j + .5) / Z * 2 - 1, n = fbm(i / Z * 5, j / Z * 5), r = Math.hypot(x, y), a = Math.min(1, Math.max(0, (1 - r) * 1.7 - (1 - n) * .95 + .12)) * Math.min(1, Math.max(0, 1 - r) * 5); px.set([a * a * (3 - 2 * a) * 255, n * 255, 0, 255], (j * Z + i) * 4); }
+    const a: number[] = [], b: number[] = [];
+    /** a bank of n soft balls, w metres wide */
+    const bank = (x: number, y: number, z: number, w: number, high: number, n: number, thick: number) => { const v = (high ? 5 : 2.4) * (.7 + rnd() * .6); for (let k = 0; k < n; k++) { const q = rnd() * TAU, r = Math.sqrt(rnd()) * w; a.push(x + Math.cos(q) * r, y + Math.sin(q) * r * .62, z + (rnd() - .5) * w * .3, w * (.75 + rnd() * .7)); b.push((rnd() - .5) * 1.6, thick * (.7 + rnd() * .3), high, v); } };
+    const few = low ? .55 : 1;
+    for (let k = 0; k < 15; k++) { const q = k / 15 * TAU + rnd() * .3, r = 150 + rnd() * 150; bank(96 + Math.cos(q) * r * 1.25, 33 + Math.sin(q) * r, 330 + rnd() * 230, 48 + rnd() * 34, 1, Math.round(9 * few), .8); } // a ring with the factory in the gap
+    for (let k = 0; k < 4; k++) bank(96 + (rnd() - .5) * 170, 33 + (rnd() - .5) * 120, 440 + rnd() * 130, 24 + rnd() * 14, 1, Math.round(6 * few), .5);
+    for (let k = 0; k < 22; k++) { const q = k / 22 * TAU + rnd() * .3, r = 190 + rnd() * 330; bank(96 + Math.cos(q) * r * 1.15, 33 + Math.sin(q) * r, -70 - rnd() * 90, 70 + rnd() * 55, 0, Math.round(8 * few), .75); } // a sea of clouds under and around it
+    const t = raw(px, Z, Z, THREE.RGBAFormat, THREE.UnsignedByteType, true), g = inst(quad(-.5, -.5, .5, .5), a.length / 4); at(g, 'a', new Float32Array(a), 4, true); at(g, 'b', new Float32Array(b), 4, true);
+    clouds = add(g, mat(S.CLOUD_V, S.CLOUD_F, { transparent: true, depthWrite: false }, { tCloud: { value: t } }), 5);
+  }
+
   /** puts everything that walks or drives where it is at time t (seconds) */
   const move = (t: number) => {
     U.uT.value = t;
@@ -128,33 +148,21 @@ export function createLayoutScene(canvas: HTMLCanvasElement, files: LayoutFiles,
   };
 
   // ---- camera
-  const view: View = { x: 96, y: 33, z: 0, az: .38, el: .84, d: 420 }, frustum = new THREE.Frustum(), dir = new THREE.Vector3(); let W = 1, H = 1;
-  const aim = () => {
-    view.el = Math.min(1.553, Math.max(.12, view.el)); view.d = Math.min(900, Math.max(5, view.d)); view.x = Math.min(214, Math.max(-22, view.x)); view.y = Math.min(114, Math.max(-47, view.y));
-    dir.set(-Math.sin(view.az) * Math.cos(view.el), -Math.cos(view.az) * Math.cos(view.el), Math.sin(view.el)); cam.position.set(view.x, view.y, view.z).addScaledVector(dir, view.d); cam.lookAt(view.x, view.y, view.z); cam.near = Math.max(.3, view.d * .02); cam.far = view.d + 420; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-  };
+  const view: View = { x: 96, y: 33, z: 0, az: .38, el: .84, d: 420 }, eye = createEye(view), { cam, aim, ground, project, frame } = eye, frustum = new THREE.Frustum();
   const near = low ? 70 : 150;
   const render = () => {
-    aim(); frustum.setFromProjectionMatrix(P4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    aim(); { const k = Math.min(1, Math.max(0, (view.d - 150) / 190)); U.uSky.value = k * k * (3 - 2 * k); clouds.visible = k > 0; } frustum.setFromProjectionMatrix(P4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     for (const t of tiles) t.o.visible = (!t.small || cam.position.distanceTo(t.s.center) - t.s.radius < near) && frustum.intersectsSphere(t.s);
     for (const g of things) g.o.visible = g.size > 1.6 || view.d < near * 1.4; fanMesh.visible = view.d < near * 1.6;
     gl.render(scene, cam);
   };
-  const ray = new THREE.Raycaster(), V2 = new THREE.Vector2(), V3 = new THREE.Vector3(), plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   return {
-    view, render, move, rooms: h.rooms,
+    view, render, move, ground, project, frame, rooms: h.rooms,
+    /** 0..1: the clouds between the camera and the factory */
+    setClouds(k: number) { U.uHigh.value = k; },
     /** the whole site */
-    home(): View { const v = this.frame(['', -10, -35, 203, 113], .84, .38); return { ...v, d: v.d * .9 }; },
-    setSize(w: number, hh: number, dpr: number) { W = Math.max(1, w); H = Math.max(1, hh); gl.setPixelRatio(dpr); gl.setSize(W, H, false); cam.aspect = W / H; },
-    /** the point on the floor under a pixel (null above the horizon) */
-    ground(px: number, py: number): [number, number] | null { aim(); ray.setFromCamera(V2.set(px / W * 2 - 1, 1 - py / H * 2), cam); return ray.ray.intersectPlane(plane, V3) ? [V3.x, V3.y] : null; },
-    /** pixel of a point; null when behind the camera */
-    project(x: number, y: number, z: number): [number, number] | null { V3.set(x, y, z).project(cam); return V3.z > 1 ? null : [(V3.x + 1) / 2 * W, (1 - V3.y) / 2 * H]; },
-    /** a view that shows a rectangle of the floor */
-    frame([, x0, y0, x1, y1]: Room, el = .8, az = view.az): View {
-      const c = Math.cos(az), s = Math.sin(az), w = x1 - x0, l = y1 - y0, a = Math.abs(w * c) + Math.abs(l * s), b = (Math.abs(w * s) + Math.abs(l * c)) * Math.sin(el) + 3 * Math.cos(el), t = Math.tan(FOV * Math.PI / 360) * 2;
-      return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: 0, az, el, d: Math.max(b / t, a / t / (W / H)) * 1.12 + (Math.abs(w * s) + Math.abs(l * c)) * Math.cos(el) / 2 };
-    },
+    home(): View { const v = frame(['', -10, -35, 203, 113], .84, .38); return { ...v, d: v.d * .9 }; },
+    setSize(w: number, hh: number, dpr: number) { gl.setPixelRatio(dpr); gl.setSize(Math.max(1, w), Math.max(1, hh), false); eye.size(w, hh); },
     highlight(r: Room | null) { U.uHot.value = r ? 1 : 0; if (r) U.uRoom.value.set(r[1], r[2], r[3], r[4]); },
     setSteam(on: boolean) { steam.visible = on; },
     info: () => ({ ...gl.info.render }),
