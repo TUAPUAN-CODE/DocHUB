@@ -424,6 +424,12 @@ function StyleTab({ w, set }: { w: Widget; set: (p: Partial<Widget>) => void }) 
           <div className="col-span-2"><KpiDrillSettings w={w} setC={setC} /></div>
         </div>
       )}
+      {w.type === 'bone3d' && (
+        <div className="space-y-3">
+          <Field label="สีตัวเลขเมื่อเป็น 0 (เช่น ไม่พบก้าง = เขียว)"><ColorInput value={c.zeroColor} onChange={(v) => setC({ zeroColor: v ?? undefined })} allowEmpty /></Field>
+          {c.zeroColor && <Field label="สีตัวเลขเมื่อพบก้าง"><ColorInput value={c.color ?? '#DC2626'} onChange={(v) => setC({ color: v ?? '#DC2626' })} /></Field>}
+        </div>
+      )}
       {w.type === 'table' && (
         <div className="space-y-3">
           <Num label="ทศนิยม" value={c.decimals ?? 2} onChange={(v) => setC({ decimals: v })} min={0} max={6} />
