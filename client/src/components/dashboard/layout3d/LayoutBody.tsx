@@ -8,11 +8,11 @@ import { useAuth } from '@/store/auth';
 import { isAdminRole } from '@/types';
 import { createFilmScene, hasCard } from './film';
 import type { LayoutScene, Room, View } from './model';
-import { around, cloudsAt, COLD, LAST, namesAt, Tour, tourStops, tourView } from './tour';
+import { around, cloudsAt, COLD, LAST, lightAt, namesAt, throughAt, Tour, tourStops, tourView } from './tour';
 import { isFresh, MatchDialog, RoomDevices, toneOf, ValueLine, valuesByRoom } from './RoomValues';
 
 /** raise by one after changing any file in server/assets/layout3d (browsers keep the old ones otherwise) */
-const FILES_VERSION = 2;
+const FILES_VERSION = 3;
 const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const phone = () => !!window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 700;
 /** a new label stays hidden until it has its place (not a style prop: React would set it again at every new value) */
@@ -69,7 +69,7 @@ export function LayoutBody({ editing }: { editing?: boolean }) {
 
   useEffect(() => {
     let dead = false, raf = 0, last = 0, t = 4, seen = true, dirty = true, cap = 2, slow = 0, fast = 0, W = 0, H = 0, lost = false;
-    let trip: { a: View; b: View; t: number; ms: number; then?: number } | null = null, list: Room[] = [], tour: Tour | null = !showing() ? new Tour(0) : film ? new Tour(1) : null, told = 0;
+    let trip: { a: View; b: View; t: number; ms: number; then?: number } | null = null, list: Room[] = [], tour: Tour | null = !showing() ? new Tour(calm() ? 0 : -1) : film ? new Tour(1) : null, told = 0;
     const root = box.current!, cv = canvas.current!, low = phone(), clean: (() => void)[] = [];
     const scale = () => root.getBoundingClientRect().width / (root.clientWidth || 1) || 1; // the dashboard canvas is zoomed with CSS
     const size = () => { const s = scene.current; if (!s || !root.clientWidth) return; W = root.clientWidth; H = root.clientHeight; s.setSize(W, H, Math.min(cap, Math.max(.6, (window.devicePixelRatio || 1) * scale()))); dirty = true; };
@@ -94,7 +94,7 @@ export function LayoutBody({ editing }: { editing?: boolean }) {
         if (!tour.resting) { tour.step(dt, now, held.size > 0); if (calm() && !held.size) tour.p = tour.to; dirty = true; }
         if (dirty) {
           const sway = l.play && !calm() ? Math.sin(t * .22) * .035 : 0, v = tourView(tour.p, stops()); // it never stands quite still
-          if (s.film) s.film(tour.p); else Object.assign(s.view, v, { az: v.az + sway }); s.setClouds(cloudsAt(tour.p)); if (tags.current) tags.current.style.opacity = String(namesAt(tour.p)); if (tour.stage !== told) setStage(told = tour.stage);
+          if (s.film) s.film(tour.p); else Object.assign(s.view, v, { az: v.az + sway }); s.setClouds(cloudsAt(tour.p), throughAt(tour.p), lightAt(tour.p)); if (tags.current) tags.current.style.opacity = String(namesAt(tour.p)); if (tour.stage !== told) setStage(told = tour.stage);
         }
       }
       else if (l.spin && !held.size) { s.view.az += dt * .035; dirty = true; }
@@ -112,7 +112,7 @@ export function LayoutBody({ editing }: { editing?: boolean }) {
     // ---- one finger / left button turns, two fingers / right button (or Shift) moves, wheel / pinch zooms at the pointer
     const held = new Map<number, [number, number]>(); let moved = 0, downAt = 0, lastTap = 0, swipe: boolean | null = null;
     const at = (e: { clientX: number; clientY: number }): [number, number] => { const r = cv.getBoundingClientRect(), k = cv.clientWidth / r.width || 1; return [(e.clientX - r.left) * k, (e.clientY - r.top) * k]; };
-    const zoomAt = (p: [number, number], k: number) => { const s = scene.current!, g = s.ground(...p); s.view.d *= k; if (g) { const h = s.ground(...p); if (h) { s.view.x += g[0] - h[0]; s.view.y += g[1] - h[1]; } } dirty = true; };
+    const zoomAt = (p: [number, number], k: number) => { const s = scene.current!, g = s.ground(...p); s.view.d = Math.min(3200, s.view.d * k); if (g) { const h = s.ground(...p); if (h) { s.view.x += g[0] - h[0]; s.view.y += g[1] - h[1]; } } dirty = true; };
     const shift = (a: [number, number], b: [number, number]) => { const s = scene.current!, g = s.ground(...a), h = s.ground(...b); if (g && h) { const lim = s.view.d * .5; s.view.x += Math.max(-lim, Math.min(lim, g[0] - h[0])); s.view.y += Math.max(-lim, Math.min(lim, g[1] - h[1])); } dirty = true; };
     const stop = () => { trip = null; if (live.current.spin) setSpin(false); };
     const down = (e: PointerEvent) => { if (live.current.editing || !scene.current) return; e.stopPropagation(); cv.setPointerCapture(e.pointerId); if (!held.size) { moved = 0; downAt = e.timeStamp; swipe = null; } else if (film) return; else free(); held.set(e.pointerId, at(e)); wake(); };
@@ -147,11 +147,11 @@ export function LayoutBody({ editing }: { editing?: boolean }) {
           const s = scene.current = createFilmScene(cv, b, redraw); list = s.rooms; setRooms(list); size(); s.film(tour!.p); setStage(told = tour!.stage); if (tags.current) tags.current.style.opacity = String(namesAt(tour!.p)); setReady(true); redraw(); return;
         }
         const k = [0, 0], tell = (i: number) => (n: number) => { k[i] = n; if (!dead) setPart(k[0] * .5 + k[1] * .5); };
-        const [m, model, floor, signs, steamPic] = await Promise.all([import('./model'), file('layout.bin', 'arraybuffer', tell(0)), bitmap(low ? 'floor-m.webp' : 'floor.webp', tell(1)), bitmap('signs.webp'), bitmap('steam.webp')]);
+        const [m, model, floor, signs, steamPic] = await Promise.all([import('./model'), file('layout.bin', 'arraybuffer', tell(0)), bitmap(low ? 'floor-m.webp' : 'floor.webp', tell(1)), bitmap('signs.webp'), bitmap('steam.webp')]), land = await Promise.all([bitmap('land-a.webp'), bitmap('land-b.webp'), bitmap('land-c.webp'), file('land.json', 'arraybuffer')]);
         if (dead) return;
-        const s = scene.current = m.createLayoutScene(cv, { model, floor, signs, steam: steamPic }, low); if (/debug|gpu/.test(localStorage.getItem('layout3d') ?? '')) (window as any).__layout = s; // for support and the picture script
+        const s = scene.current = m.createLayoutScene(cv, { model, floor, signs, steam: steamPic, land: { a: land[0], b: land[1], c: land[2], info: JSON.parse(new TextDecoder().decode(land[3])) } }, low); if (/debug|gpu/.test(localStorage.getItem('layout3d') ?? '')) (window as any).__layout = s; // for support and the picture script
         list = s.rooms as Room[]; setRooms(list); size();
-        if (tour) { Object.assign(s.view, stops()[0]); s.setClouds(1); if (tags.current) tags.current.style.opacity = '0'; s.move(t); s.render(); setReady(true); redraw(); }
+        if (tour) { Object.assign(s.view, tourView(tour.p, stops())); s.setClouds(cloudsAt(tour.p), throughAt(tour.p), lightAt(tour.p)); if (tags.current) tags.current.style.opacity = '0'; s.move(t); s.render(); setReady(true); redraw(); }
         else { const h = s.home(); Object.assign(s.view, { ...h, d: h.d * 1.25, el: h.el + .25 }); s.move(t); s.render(); setReady(true); fly(h, 1800); }
       } catch (e: any) { console.error('layout3d:', e); if (dead) return; if (!e?.response && !film) setFilm(true); else setFailed('โหลดโมเดลไม่สำเร็จ — ตรวจการเชื่อมต่อแล้วเปิดหน้านี้ใหม่'); }
     })();

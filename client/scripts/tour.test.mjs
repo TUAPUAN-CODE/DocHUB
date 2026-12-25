@@ -12,14 +12,14 @@ test('the camera stands exactly at each place and never jumps between them', () 
 });
 test('one notch of the wheel goes to the next place and back, a long flick does not skip one', () => {
   const t = new Tour(0); let now = 1000;
-  t.push(.2, now); now = run(t, now, 5); assert.equal(t.p, 1); assert.ok(t.resting);
-  for (let i = 0; i < 40; i++) { t.push(.1, now += 16); t.step(1 / 60, now, false); } now = run(t, now, 5); assert.equal(t.p, 2);
-  t.push(-.2, now); now = run(t, now, 5); assert.equal(t.p, 1);
-  for (let i = 0; i < 40; i++) { t.push(-.1, now += 16); t.step(1 / 60, now, false); } now = run(t, now, 5); assert.equal(t.p, 0);
-  for (let i = 0; i < 40; i++) { t.push(.1, now += 16); t.step(1 / 60, now, false); } run(t, now, 5); assert.equal(t.p, 1);
+  t.push(.2, now); now = run(t, now, 6); assert.equal(t.p, 1); assert.ok(t.resting);
+  for (let i = 0; i < 40; i++) { t.push(.1, now += 16); t.step(1 / 60, now, false); } now = run(t, now, 6); assert.equal(t.p, 2);
+  t.push(-.2, now); now = run(t, now, 6); assert.equal(t.p, 1);
+  for (let i = 0; i < 40; i++) { t.push(-.1, now += 16); t.step(1 / 60, now, false); } now = run(t, now, 6); assert.equal(t.p, 0);
+  for (let i = 0; i < 40; i++) { t.push(.1, now += 16); t.step(1 / 60, now, false); } run(t, now, 6); assert.equal(t.p, 1);
 });
 test('a finger that moves a little goes back, one that holds stays where it is', () => {
   const t = new Tour(1); let now = 1000;
-  t.push(.4, now); now = run(t, now, 2, true); assert.ok(Math.abs(t.p - 1.4) < .01); now = run(t, now, 5); assert.equal(t.p, 2);
-  t.push(-.04, now); run(t, now, 5); assert.equal(t.p, 2);
+  t.push(.4, now); now = run(t, now, 2, true); assert.ok(Math.abs(t.p - 1.4) < .01); now = run(t, now, 6); assert.equal(t.p, 2);
+  t.push(-.04, now); run(t, now, 6); assert.equal(t.p, 2);
 });

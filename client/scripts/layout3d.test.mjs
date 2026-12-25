@@ -22,6 +22,6 @@ test('edit.mjs changes only what it is asked to', () => {
 });
 test('the film for browsers without WebGL2 is whole and has the rooms of the model', () => {
   const b = fs.readFileSync(new URL('film.bin', dir)), n = b.readUInt32LE(4), h = JSON.parse(b.toString('utf8', 8, 8 + n)); assert.equal(b.toString('latin1', 0, 4), 'FLM1');
-  assert.deepEqual(h.rooms, open(raw).h.rooms, 'run client/scripts/layout3d/film.cjs again after a change of the model'); assert.equal(h.small.length, 2 * h.n + 1); assert.equal(h.big.length, 3);
+  assert.deepEqual(h.rooms, open(raw).h.rooms, 'run client/scripts/layout3d/film.cjs again after a change of the model'); assert.equal(h.small.length, h.n0 + 2 * h.n + 1); assert.equal(h.big.length, 3);
   for (const [o, l] of [...h.big, ...h.small]) { assert.equal(b.toString('latin1', 8 + n + o + 8, 8 + n + o + 12), 'WEBP'); assert.ok(8 + n + o + l <= b.length); }
 });
