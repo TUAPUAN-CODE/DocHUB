@@ -3,7 +3,7 @@ import { Minus, Pause, Play, Plus, Rotate3d } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { fmtNumber } from '@/lib/format';
 import type { ColumnFilter, Widget } from '@/types';
-import { useDash, withSlicers } from '../dashContext';
+import { onDark, useDash, withSlicers } from '../dashContext';
 import { useWidgetData } from '../useWidgetData';
 import { FishView } from './icons';
 import { BONE_PARTS, partCounts, partNo, VER, type PartCount } from './parts';
@@ -123,15 +123,17 @@ export function BoneFishBody({ w, refreshKey, editing }: { w: Widget; refreshKey
     const n = scene.current.hit(...at(e)); if (n) setOpen(BONE_PARTS.find((x) => x.n === n) ?? null);
   };
 
+  // config.zeroColor as on a number card: 0 found = this colour, nothing recorded = grey, found = config.color. Without it the numbers have the colour of the part
+  const tone = (v: number) => (!data || !w.config?.zeroColor ? undefined : { color: v ? onDark(w.config.color || '#DC2626') : data.totalRows > 0 ? onDark(w.config.zeroColor) : '#a9bdc7' });
   const card = (p: Part) => {
     const c = counts[p.n];
     return (
       <button key={p.n} type="button" ref={(el) => { if (el) cards.current.set(p.n, el); else cards.current.delete(p.n); }} data-part={p.n} className="bone-card" style={{ ['--c' as string]: p.color }} data-on={(open?.n ?? hot) === p.n || undefined} data-sizes={!!c?.sizes.length || undefined}
         onClick={() => !editing && setOpen(p)} onPointerEnter={(e) => e.pointerType !== 'touch' && setHot(p.n)} onPointerLeave={() => setHot(null)}>
         <span className="nm"><span>No.{p.n}<em> {p.name}</em></span></span>
-        <b>{data ? fmtNumber(c?.total ?? 0, 0) : '…'}</b>
+        <b style={tone(c?.total ?? 0)}>{data ? fmtNumber(c?.total ?? 0, 0) : '…'}</b>
         <img src={`/bone3d/cut${p.n}.webp`} alt="" draggable={false} />
-        {!!c?.sizes.length && <span className="sz">{c.sizes.map((s) => <span key={s.label}><i>{s.label.replace(/\s*cm$/i, '')}<em> cm</em></i><strong>{fmtNumber(s.value, 0)}</strong></span>)}</span>}
+        {!!c?.sizes.length && <span className="sz">{c.sizes.map((s) => <span key={s.label}><i>{s.label.replace(/\s*cm$/i, '')}<em> cm</em></i><strong style={tone(s.value)}>{fmtNumber(s.value, 0)}</strong></span>)}</span>}
       </button>
     );
   };
