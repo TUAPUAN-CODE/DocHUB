@@ -520,7 +520,7 @@ html.dark .ws-rail { --ws-bg: #0E1320; }
   .ds-modal.bone-dialog { align-self: flex-end; margin: auto auto 0; max-height: 44vh; overflow-y: auto; }
   .bone-dialog .bone-top { position: sticky; top: 0; z-index: 1; padding: 8px 12px; }
   .bone-dialog .bone-shut { position: sticky; bottom: 10px; }
-  .bone-dialog .bone-top img { width: 64px; height: 52px; }
+  .bone-dialog .bone-top img { width: 88px; height: 56px; }
 }
 
 /* summary tables: the heading stays while the rows scroll, so it must cover them (a see-through heading was read together with the row under it) */

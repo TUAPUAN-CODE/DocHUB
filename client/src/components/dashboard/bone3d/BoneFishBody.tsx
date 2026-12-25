@@ -222,14 +222,15 @@ function PartDialog({ w, part: given, count, all, carts, refreshKey, side, onPar
   if (!part) return null;
   return (
     <Modal open={!!given} onClose={onClose} size="sm" floating className="bone-dialog overflow-hidden" bodyClassName="!p-0" style={{ ['--gap' as string]: `${side.gap}px`, ['--l' as string]: side.left ? 'var(--gap)' : 'auto', ['--r' as string]: side.left ? 'auto' : 'var(--gap)' }}>
-      <div className="bone-top flex items-center gap-3.5 p-4 text-[#06202f]" style={{ background: part.color }}>
-        <img src={`/bone3d/${part.n}.webp`} alt="" className="h-[84px] w-[104px] rounded-lg object-cover" />
+      <div className="bone-top flex items-center gap-3 p-3.5 text-[#06202f]" style={{ background: part.color }}>
+        {/* the whole photo, never cropped or blown up: the photos are small (about 160 px of real detail) */}
+        <img src={`/bone3d/cut${part.n}.webp`} alt="" className="h-[72px] w-[104px] shrink-0 rounded-lg bg-[#0b2230] object-contain p-1.5" />
         <div>
-          <h2 className="text-lg font-semibold leading-tight">No.{part.n} {part.name}</h2>
+          <h2 className="text-[17px] font-semibold leading-tight">No.{part.n} {part.name}</h2>
           <p><b className="text-[34px] font-semibold leading-tight tabular-nums">{fmtNumber(c?.total ?? 0, 0)}</b> ชิ้น</p>
         </div>
         <div className="ml-auto flex self-start">{([[-1, 'ส่วนก่อนหน้า', ChevronLeft], [1, 'ส่วนถัดไป', ChevronRight]] as const).map(([d, l, I]) => (
-          <button key={d} type="button" aria-label={l} title={l} onClick={() => onPart(BONE_PARTS.find((x) => x.n === (part.n + d + 9) % 10 + 1)!)} className="grid h-10 w-9 place-items-center rounded-lg hover:bg-black/10"><I className="h-6 w-6" /></button>
+          <button key={d} type="button" aria-label={l} title={l} onClick={() => onPart(BONE_PARTS.find((x) => x.n === (part.n + d + 9) % 10 + 1)!)} className="grid h-10 w-8 place-items-center rounded-lg hover:bg-black/10"><I className="h-6 w-6" /></button>
         ))}</div>
       </div>
       <div className="grid gap-3 p-4 text-[#0b2a3d]">
