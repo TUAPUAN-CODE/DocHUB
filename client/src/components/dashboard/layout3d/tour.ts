@@ -14,10 +14,10 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 export function tourView(p: number, stops: readonly [View, View, View]): View {
   p = clamp(p, 0, LAST);
   const i = p < 1 ? 0 : 1, u = p - i, a = stops[i], b = stops[i + 1], arc = Math.sin(Math.PI * u), k = smooth(0, 1, u), lean = arc * arc;
-  const dip = i ? .5 : .34, late = smooth(.12, 1, u);
+  const dip = i ? .72 : .34, late = smooth(.12, 1, u);
   return {
     x: mix(a.x, b.x, i ? smooth(0, .85, u) : k), y: mix(a.y, b.y, i ? smooth(0, .85, u) : k), z: mix(a.z, b.z, k),
-    az: mix(a.az, b.az, k), el: Math.max(.24, mix(a.el, b.el, k) - dip * lean),
+    az: mix(a.az, b.az, k), el: Math.max(.16, mix(a.el, b.el, k) - dip * lean),
     d: Math.exp(mix(Math.log(a.d), Math.log(b.d), i ? late : k)), roll: (i ? .13 : -.16) * lean,
   };
 }

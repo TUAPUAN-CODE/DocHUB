@@ -121,20 +121,42 @@ export function createLayoutScene(canvas: HTMLCanvasElement, files: LayoutFiles,
   addSurroundings(scene, U, keep, low);
   // ---- sky, and clouds above the land (seen when the camera is far away)
   { const g = new THREE.BufferGeometry(); at(g, 'position', new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3); add(g, mat(S.SKY_V, S.SKY_F, { depthTest: false, depthWrite: false }), -10); }
-  let clouds: THREE.Mesh;
   {
     let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, Z = 128, px = new Uint8Array(Z * Z * 4), G = 32, grid = Array.from({ length: G * G }, rnd);
     const noise = (x: number, y: number) => { const i = Math.floor(x), j = Math.floor(y), s = (t: number) => t * t * (3 - 2 * t), u = s(x - i), v = s(y - j), q = (a: number, b: number) => grid[(((b % G) + G) % G) * G + (((a % G) + G) % G)]; return (q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - v) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * v; };
     const fbm = (x: number, y: number) => noise(x, y) * .5 + noise(x * 2.1, y * 2.1) * .27 + noise(x * 4.3, y * 4.3) * .15 + noise(x * 8.7, y * 8.7) * .08;
-    for (let j = 0; j < Z; j++) for (let i = 0; i < Z; i++) { const x = (i + .5) / Z * 2 - 1, y = (j + .5) / Z * 2 - 1, n = fbm(i / Z * 5, j / Z * 5), r = Math.hypot(x, y), a = Math.min(1, Math.max(0, (1 - r) * 1.7 - (1 - n) * .95 + .12)) * Math.min(1, Math.max(0, 1 - r) * 5); px.set([a * a * (3 - 2 * a) * 255, n * 255, 0, 255], (j * Z + i) * 4); }
-    const a: number[] = [], b: number[] = [];
-    /** a bank of n soft balls, w metres wide */
-    const bank = (x: number, y: number, z: number, w: number, high: number, n: number, thick: number) => { const v = (high ? 5 : 2.4) * (.7 + rnd() * .6); for (let k = 0; k < n; k++) { const q = rnd() * TAU, r = Math.sqrt(rnd()) * w; a.push(x + Math.cos(q) * r, y + Math.sin(q) * r * .62, z + (rnd() - .5) * w * .3, w * (.75 + rnd() * .7)); b.push((rnd() - .5) * 1.6, thick * (.7 + rnd() * .3), high, v); } };
-    const few = low ? .55 : 1;
-    for (let k = 0; k < 20; k++) { const q = k / 20 * TAU + rnd() * .25, r = 118 + rnd() * 120; bank(96 + Math.cos(q) * r * 1.4, 33 + Math.sin(q) * r, 130 + rnd() * 200, 34 + rnd() * 26, 1, Math.round(11 * few), 1); } // a ring with the factory in the gap
-    for (let k = 0; k < 5; k++) bank(96 + (rnd() - .5) * 190, 33 + (rnd() - .5) * 130, 300 + rnd() * 160, 13 + rnd() * 10, 1, Math.round(6 * few), .5);
-    const t = raw(px, Z, Z, THREE.RGBAFormat, THREE.UnsignedByteType, true), g = inst(quad(-.5, -.5, .5, .5), a.length / 4); at(g, 'a', new Float32Array(a), 4, true); at(g, 'b', new Float32Array(b), 4, true);
-    clouds = add(g, mat(S.CLOUD_V, S.CLOUD_F, { transparent: true, depthWrite: false }, { tCloud: { value: t } }), 5);
+    /** thin lines along x, bent a little, open at the ends */
+    const streak = (x: number, y: number) => { const q = y + .16 * Math.sin(x * 2.4), n = noise(x * 1.6 + 9, q * 11) * .55 + noise(x * 3.1, q * 23 + 5) * .45, m = noise(x * 2.2 + 3, y * 2.5); return Math.min(1, Math.max(0, n * 1.5 - .5 + (m - .5) * .7)) * Math.max(0, 1 - x * x) * Math.max(0, 1 - y * y) ** 1.4; };
+    for (let j = 0; j < Z; j++) for (let i = 0; i < Z; i++) { const x = (i + .5) / Z * 2 - 1, y = (j + .5) / Z * 2 - 1, n = fbm(i / Z * 5, j / Z * 5), r = Math.hypot(x, y), a = Math.min(1, Math.max(0, (1 - r) * 1.7 - (1 - n) * .95 + .12)) * Math.min(1, Math.max(0, 1 - r) * 5); px.set([a * a * (3 - 2 * a) * 255, n * 255, streak(x, y) * 255, 255], (j * Z + i) * 4); }
+    const a: number[] = [], b: number[] = [], c: number[] = [], few = low ? .5 : 1, X = 96, Y = 33;
+    const one = (x: number, y: number, z: number, size: number, turn: number, thick: number, high: number, drift: number, wide = 1, kind = 0, grey = 0) => { a.push(x, y, z, size); b.push(turn, thick, high, drift); c.push(wide, kind, grey); };
+    const wind = (high: number) => (high ? 4.5 : 2.4) * (.8 + rnd() * .4);
+    /** cumulus: a heap of n puffs, w metres wide */
+    const heap = (x: number, y: number, z: number, w: number, high: number, n: number, thick: number, grey = 0) => { const v = wind(high); for (let k = 0; k < n; k++) { const q = rnd() * TAU, r = Math.sqrt(rnd()) * w; one(x + Math.cos(q) * r, y + Math.sin(q) * r * .62, z + (rnd() - .5) * w * .3 + (1 - r / w) * w * .25, w * (.7 + rnd() * .7), (rnd() - .5) * 1.6, thick * (.7 + rnd() * .3), high, v, 1, 0, grey); } };
+    /** altocumulus: rows of small tufts */
+    const tufts = (x: number, y: number, z: number, high: number, nx: number, ny: number, gap: number) => { const v = wind(high), q = rnd() * .8, s = Math.sin(q), k = Math.cos(q); for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { if (rnd() < .2) continue; const u = (i - nx / 2 + rnd() * .6) * gap, w = (j - ny / 2 + rnd() * .5) * gap * .8; one(x + u * k - w * s, y + u * s + w * k, z + rnd() * 5, gap * (.75 + rnd() * .5), rnd() * 3, .75, high, v, 1.25); } };
+    /** cirrus: long streaks of ice, the highest of all */
+    const ice = (x: number, y: number, z: number, size: number, high: number, n: number) => { const v = wind(high) * 1.6, q = (rnd() - .5) * .7; for (let k = 0; k < n; k++) one(x + (rnd() - .5) * size * 2, y + (rnd() - .5) * size, z + rnd() * 20, size * (.6 + rnd() * .6), q + (rnd() - .5) * .25, .8, high, v, 3.2, 1); };
+    /** stratus: a wide thin sheet */
+    const sheet = (x: number, y: number, z: number, size: number, high: number, n: number, thick: number, grey = 0) => { const v = wind(high) * .7; for (let k = 0; k < n; k++) one(x + (rnd() - .5) * size * 1.6, y + (rnd() - .5) * size * .7, z + rnd() * 12, size * (.6 + rnd() * .5), (rnd() - .5) * .5, thick, high, v, 2.4, 0, grey); };
+    /** cumulonimbus: a tower with a grey foot and a flat top */
+    const tower = (x: number, y: number, w: number, h: number) => { const v = 1.2, n = Math.round(34 * few); for (let k = 0; k < n; k++) { const u = k / n, r = w * (.62 - .25 * Math.sin(u * Math.PI)), q = rnd() * TAU; one(x + Math.cos(q) * r * rnd(), y + Math.sin(q) * r * rnd(), 60 + u * h, w * (.55 + rnd() * .5), (rnd() - .5) * 1.4, .95, 0, v, 1, 0, Math.max(0, .8 - u * 1.7)); } for (let k = 0; k < 6; k++) one(x + (rnd() - .5) * w * 1.5, y + (rnd() - .5) * w * .5, 60 + h * (1 + rnd() * .06), w * (.7 + rnd() * .3), (rnd() - .5) * .2, .7, 0, v, 2.6); };
+
+    // between the camera and the factory
+    for (let k = 0; k < 46; k++) { const q = k / 46 * TAU * 2 + rnd() * .3, r = k % 2 ? 120 + rnd() * 70 : 200 + rnd() * 90; heap(X + Math.cos(q) * r * 1.45, Y + Math.sin(q) * r * .95, 110 + rnd() * 210, 26 + rnd() * 34, 1, Math.round((9 + rnd() * 6) * few), 1, rnd() < .16 ? .45 : 0); }
+    for (let k = 0; k < 6; k++) heap(X + (rnd() - .5) * 240, Y + (rnd() - .5) * 150, 280 + rnd() * 170, 11 + rnd() * 10, 1, Math.round(6 * few), .6);
+    for (let k = 0; k < 6; k++) tufts(X + (k - 2.5) * 130 + (rnd() - .5) * 50, Y + (k % 2 ? 1 : -1) * (85 + rnd() * 60), 330 + rnd() * 70, 1, low ? 6 : 9, low ? 4 : 6, 11 + rnd() * 4);
+    for (let k = 0; k < 8; k++) ice(X + (k - 3.5) * 100 + (rnd() - .5) * 60, Y + (rnd() - .5) * 230, 420 + rnd() * 90, 60 + rnd() * 40, 1, Math.round(5 * few));
+    for (let k = 0; k < 5; k++) sheet(X + (k - 2) * 170, Y + (k % 2 ? 1 : -1) * (110 + rnd() * 50), 210 + rnd() * 60, 90 + rnd() * 40, 1, Math.round(4 * few), .3);
+    // far round the factory, up to the horizon: also there when the whole factory is shown
+    const out = (k: number, near: number, deep: number) => Y + (k % 3 ? 1 : -1) * (near + rnd() * deep); // most of them where the camera looks on its way down
+    for (let k = 0; k < 46; k++) heap(X + (rnd() - .5) * 4200, out(k, 1150, 1100), 70 + rnd() * 110, 60 + rnd() * 90, 0, Math.round(11 * few), .9, rnd() < .2 ? .35 : 0);
+    for (let k = 0; k < 9; k++) tower(X + (k - 4) * 480 + (rnd() - .5) * 200, out(k, 1900, 500), 170 + rnd() * 120, 200 + rnd() * 240);
+    for (let k = 0; k < 14; k++) ice(X + (rnd() - .5) * 4000, out(k, 1500, 900), 230 + rnd() * 330, 200 + rnd() * 140, 0, Math.round(5 * few));
+    for (let k = 0; k < 8; k++) tufts(X + (rnd() - .5) * 3600, out(k, 1100, 500), 170 + rnd() * 120, 0, low ? 6 : 10, 5, 32);
+    for (let k = 0; k < 10; k++) sheet(X + (k - 4.5) * 440, out(k, 2000, 500), 60 + rnd() * 70, 300, 0, 4, .5, .1);
+    const t = raw(px, Z, Z, THREE.RGBAFormat, THREE.UnsignedByteType, true), g = inst(quad(-.5, -.5, .5, .5), a.length / 4); at(g, 'a', new Float32Array(a), 4, true); at(g, 'b', new Float32Array(b), 4, true); at(g, 'c', new Float32Array(c), 3, true);
+    add(g, mat(S.CLOUD_V, S.CLOUD_F, { transparent: true, depthWrite: false }, { tCloud: { value: t } }), 5);
   }
 
   /** puts everything that walks or drives where it is at time t (seconds) */
@@ -152,7 +174,7 @@ export function createLayoutScene(canvas: HTMLCanvasElement, files: LayoutFiles,
   const view: View = { x: 96, y: 33, z: 0, az: .38, el: .84, d: 420 }, eye = createEye(view), { cam, aim, ground, project, frame } = eye, frustum = new THREE.Frustum();
   const near = low ? 70 : 150;
   const render = () => {
-    aim(); { const k = Math.min(1, Math.max(0, (view.d - 150) / 190)); U.uSky.value = k * k * (3 - 2 * k); clouds.visible = k > 0; } frustum.setFromProjectionMatrix(P4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    aim(); { const k = Math.min(1, Math.max(0, (view.d - 150) / 190)); U.uSky.value = k * k * (3 - 2 * k); } frustum.setFromProjectionMatrix(P4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     for (const t of tiles) t.o.visible = (!t.small || cam.position.distanceTo(t.s.center) - t.s.radius < near) && frustum.intersectsSphere(t.s);
     for (const g of things) g.o.visible = g.size > 1.6 || view.d < near * 1.4; fanMesh.visible = view.d < near * 1.6;
     gl.render(scene, cam);

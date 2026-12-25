@@ -100,12 +100,20 @@ export const BLOB_F = `precision highp float; varying vec2 vU; void main() { flo
 export const SKY_V = `varying vec3 vD; void main() { vec4 q = inverse(projectionMatrix) * vec4(position.xy, 1., 1.); vD = mat3(inverse(viewMatrix)) * (q.xyz / q.w); gl_Position = vec4(position.xy, 1., 1.); }`;
 export const SKY_F = `precision highp float; varying vec3 vD;
 void main() { float h = normalize(vD).z; gl_FragColor = vec4(mix(vec3(.74, .84, .92), vec3(.22, .50, .84), smoothstep(-.02, .5, h)), 1.); }`;
-/** clouds: soft balls that face the camera. a = centre, size; b = turn, thickness, layer (1 = between camera and factory), drift */
-export const CLOUD_V = `attribute vec4 a; attribute vec4 b; varying vec2 vU; varying float vA, vS; uniform float uT, uSky, uHigh;
+/**
+ * clouds: soft pictures that face the camera. a = centre, size; b = turn, thickness, layer (1 = between camera and factory, 0 = far round it), drift;
+ * c = width : height, picture (0 = puff, 1 = streaks of ice), shade (0 = white, 1 = grey rain cloud)
+ */
+export const CLOUD_V = `attribute vec4 a; attribute vec4 b; attribute vec3 c; varying vec2 vU, vK; varying float vA, vS; uniform float uT, uSky, uHigh;
 void main() {
-  vec3 p = a.xyz; p.x = mod(p.x + uT * b.w + 620., 1240.) - 620. + 96.; float e = smoothstep(620., 470., abs(p.x - 96.));
-  vec4 v = viewMatrix * vec4(p, 1.); float s = sin(b.x), c = cos(b.x); v.xy += mat2(c, s, -s, c) * position.xy * a.w; vU = position.xy + .5; vS = position.y * c + position.x * s;
-  vA = b.y * e * uSky * mix(1., uHigh, b.z) * smoothstep(30., 190., -v.z); gl_Position = projectionMatrix * v;
+  vec3 p = a.xyz; float w = mix(2200., 420., b.z); p.x = mod(p.x - 96. + uT * b.w + w, 2. * w) - w; float e = smoothstep(w, w * .8, abs(p.x));
+  float mid = smoothstep(.25, 1., length(vec2(p.x, p.y - 33.) / vec2(125., 88.))); e *= mix(1., mix(.16, 1., mid), b.z); p.x += 96.; // thinner over the factory, wherever the wind has taken them
+  vec4 v = viewMatrix * vec4(p, 1.), n = projectionMatrix * v; float edge = .85 * smoothstep(.72, 1.05, length(n.xy / max(n.w, 1.))); // those at the edge of the picture stay when the others make way
+  float s = sin(b.x), k = cos(b.x); v.xy += mat2(k, s, -s, k) * (position.xy * vec2(c.x, 1.)) * a.w; vU = position.xy + .5; vS = position.y * k + position.x * s; vK = c.yz;
+  vA = b.y * e * mix(smoothstep(60., 260., -v.z), uSky * max(uHigh, edge) * smoothstep(30., 190., -v.z), b.z); gl_Position = projectionMatrix * v;
 }`;
-export const CLOUD_F = `precision highp float; uniform sampler2D tCloud; varying vec2 vU; varying float vA, vS;
-void main() { vec2 t = texture2D(tCloud, vU).rg; float a = t.r * vA; if (a < .004) discard; gl_FragColor = vec4(mix(vec3(.70, .79, .90), vec3(1.), clamp(.55 + vS * .7 + (t.g - .5) * .9, 0., 1.)), a); }`;
+export const CLOUD_F = `precision highp float; uniform sampler2D tCloud; varying vec2 vU, vK; varying float vA, vS;
+void main() {
+  vec3 t = texture2D(tCloud, vU).rgb; float a = mix(t.r, t.b, vK.x) * vA; if (a < .004) discard; float l = clamp(.55 + vS * .7 + (t.g - .5) * .9, 0., 1.);
+  gl_FragColor = vec4(mix(mix(vec3(.70, .79, .90), vec3(1.), max(l, vK.x * .9)), mix(vec3(.36, .42, .50), vec3(.74, .79, .84), l), vK.y), a);
+}`;

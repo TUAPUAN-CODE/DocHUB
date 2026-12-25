@@ -8,7 +8,7 @@ const run = (t, now, s, held = false) => { for (let i = 0; i < s * 60; i++) t.st
 test('the camera stands exactly at each place and never jumps between them', () => {
   for (const i of [0, 1, 2]) for (const k of ['x', 'y', 'az', 'el', 'd']) assert.ok(Math.abs(tourView(i, S)[k] - S[i][k]) < 1e-9, `${i} ${k}`);
   let a = tourView(0, S);
-  for (let p = .01; p <= 2; p += .01) { const b = tourView(p, S); assert.ok(Math.abs(b.az - a.az) < .06 && Math.abs(b.el - a.el) < .05 && Math.abs(Math.log(b.d / a.d)) < .06 && b.el > .2, `p ${p}`); a = b; }
+  for (let p = .01; p <= 2; p += .01) { const b = tourView(p, S); assert.ok(Math.abs(b.az - a.az) < .06 && Math.abs(b.el - a.el) < .05 && Math.abs(Math.log(b.d / a.d)) < .06 && b.el > .15, `p ${p}`); a = b; }
 });
 test('one notch of the wheel goes to the next place and back, a long flick does not skip one', () => {
   const t = new Tour(0); let now = 1000;
