@@ -110,7 +110,7 @@ void main() {
   float mid = smoothstep(.3, 1., length(vec2(p.x, p.y - 33.) / (vec2(125., 88.) * mix(1., 2.3, big)))); e *= mix(1., mix(.10, 1., mid), up); p.x += 96.; // thinner over the factory, wherever the wind has taken them
   vec4 v = viewMatrix * vec4(p, 1.), n = projectionMatrix * v; float edge = .85 * smoothstep(.72, 1.05, length(n.xy / max(n.w, 1.))); // those at the edge of the picture stay when the others make way
   float s = sin(b.x), k = cos(b.x), far = length(cameraPosition); v.xy += mat2(k, s, -s, k) * (position.xy * vec2(c.x, 1.)) * a.w; vU = position.xy + .5; vS = position.y * k + position.x * s; vK = c.yz;
-  vA = b.y * e * smoothstep(14000., 6000., far) * mix(smoothstep(60., 260., -v.z), uSky * max(uHigh, edge) * smoothstep(30., mix(190., 420., big), -v.z), up); gl_Position = projectionMatrix * v;
+  vA = b.y * e * smoothstep(6500., 3200., far) * mix(smoothstep(60., 260., -v.z), uSky * max(uHigh, edge) * smoothstep(30., mix(190., 420., big), -v.z), up); gl_Position = projectionMatrix * v;
 }`;
 const CLOUD_LOOK = `
   vec3 t = texture2D(tCloud, vU).rgb; float a = mix(t.r, t.b, vK.x) * vA; if (a < .004) discard; float l = clamp(.55 + vS * .7 + (t.g - .5) * .9, 0., 1.);

@@ -11,7 +11,7 @@ export const ASSET_DIR = path.resolve(__dirname, '../../../assets/layout3d');
 export const FILES: Record<string, { type: string; gzip?: boolean }> = {
   'layout.bin': { type: 'application/octet-stream', gzip: true },
   'floor.webp': { type: 'image/webp' }, 'floor-m.webp': { type: 'image/webp' }, 'signs.webp': { type: 'image/webp' }, 'steam.webp': { type: 'image/webp' }, 'still.webp': { type: 'image/webp' },
-  'land-a.webp': { type: 'image/webp' }, 'land-b.webp': { type: 'image/webp' }, 'land-c.webp': { type: 'image/webp' }, 'land.json': { type: 'application/json' },
+  'land-a.webp': { type: 'image/webp' }, 'land-b.webp': { type: 'image/webp' }, 'land-m.webp': { type: 'image/webp' }, 'land-c.webp': { type: 'image/webp' }, 'land.json': { type: 'application/json' },
   'film.bin': { type: 'application/octet-stream' }, // pictures of the camera flight, for browsers without WebGL2
 };
 

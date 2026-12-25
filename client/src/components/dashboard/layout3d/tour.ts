@@ -36,9 +36,9 @@ export function tourStops(frame: (r: Room, el?: number, az?: number) => View, co
 /** the clouds between the camera and the factory: gone when the whole factory is shown */
 export const cloudsAt = (p: number) => 1 - smooth(.62, .97, p);
 /** falling through a layer of clouds: twice on the way from space, once on the way to the factory */
-export const throughAt = (p: number) => Math.max(smooth(-.86, -.74, p) * (1 - smooth(-.38, -.27, p)), smooth(-.2, -.13, p) * (1 - smooth(-.08, -.01, p)), .95 * smooth(.08, .32, p) * (1 - smooth(.5, .78, p)));
+export const throughAt = (p: number) => Math.max(smooth(-.74, -.64, p) * (1 - smooth(-.52, -.42, p)), smooth(-.2, -.13, p) * (1 - smooth(-.08, -.01, p)), .95 * smooth(.08, .32, p) * (1 - smooth(.5, .78, p)));
 /** sunlight between the clouds: strongest while falling through them, gone where values are read */
-export const lightAt = (p: number) => (.68 + .32 * throughAt(p)) * smooth(-1.05, -.8, p) * (1 - .35 * smooth(.6, 1, p)) * (1 - smooth(1.1, 1.6, p));
+export const lightAt = (p: number) => (.52 + .48 * throughAt(p)) * smooth(-1.05, -.8, p) * (1 - .35 * smooth(.6, 1, p)) * (1 - smooth(1.1, 1.6, p));
 /** room names would only be a heap of text from above the clouds */
 export const namesAt = (p: number) => smooth(.72, .97, p);
 
@@ -59,7 +59,7 @@ export class Tour {
   }
   /** held = a finger is still on the screen */
   step(dt: number, now: number, held: boolean) {
-    if (this.p < 0) { const u = 1 + this.p; this.p = Math.min(0, this.p + dt / (this.hurry ? 1.6 : 7) * (.35 + 1.5 * Math.sqrt(Math.max(0, u * (1 - u)) * 4) * .72)); if (this.p > -.0008) this.p = 0; return; }
+    if (this.p < 0) { const u = 1 + this.p; this.p = Math.min(0, this.p + dt / (this.hurry ? 1.6 : 8.5) * (.35 + 1.5 * Math.sqrt(Math.max(0, u * (1 - u)) * 4) * .72)); if (this.p > -.0008) this.p = 0; return; }
     if (!held && now - this.at > 130 && this.to !== Math.round(this.to)) { const d = this.to - this.base; this.to = this.base = clamp(Math.abs(d) > .07 ? this.base + Math.sign(d) : this.base, 0, LAST); }
     const time = held ? .22 : 1.05, w = 2 / time, x = w * dt, e = 1 / (1 + x + .48 * x * x + .235 * x * x * x), c = this.p - this.to, t = (this.v + w * c) * dt; // critically damped spring: starts and stops softly
     this.v = (this.v - w * t) * e; this.p = this.to + (c + t) * e;

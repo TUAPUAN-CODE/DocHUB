@@ -1,0 +1,17 @@
+/** Names on the satellite map of the opening flight: place in metres on the plan, and the camera heights between which the name is shown (first ones win) */
+export interface MapLabel { text: string; x: number; y: number; from: number; to: number; kind: 'pin' | 'big' | 'place' | 'sea' | 'road' }
+const LAT = 7.12067, LON = 100.57209, K = 6378137 * Math.cos(LAT * Math.PI / 180), merc = (a: number) => Math.log(Math.tan(Math.PI / 4 + a * Math.PI / 360));
+const geo = (text: string, lat: number, lon: number, from: number, to: number, kind: MapLabel['kind'] = 'place'): MapLabel => ({ text, x: 185 + (lon - LON) * Math.PI / 180 * K, y: 33 + (merc(lat) - merc(LAT)) * K, from, to, kind });
+/** x, y in points of the owner's maps: 1 = the neighbourhood (1.91 m), 2 = Songkhla (15.3 m) */
+const near = (text: string, px: number, py: number, from: number, to: number, kind: MapLabel['kind'] = 'place'): MapLabel => ({ text, x: 185 + (px - 874) * 1.91, y: 33 - (py - 567) * 1.91, from, to, kind });
+const town = (text: string, px: number, py: number, from: number, to: number, kind: MapLabel['kind'] = 'place'): MapLabel => ({ text, x: 185 + (px - 801) * 15.3, y: 33 - (py - 577) * 15.3, from, to, kind });
+const S = 1e6;
+export const MAP_LABELS: MapLabel[] = [
+  { text: 'โรงงาน', x: 96, y: 112, from: 1100, to: 3e7, kind: 'pin' },
+  geo('ประเทศไทย', 15.6, 101.2, S, 3e7, 'big'), geo('อ่าวไทย', 9.6, 101.9, .5 * S, 3e7, 'sea'), geo('ทะเลอันดามัน', 9.8, 95.8, .7 * S, 3e7, 'sea'), geo('มาเลเซีย', 4.0, 102.2, .9 * S, 3e7, 'big'), geo('เมียนมา', 20.6, 96.2, 2 * S, 3e7, 'big'), geo('ลาว', 19.2, 102.6, 2 * S, 3e7, 'big'),
+  geo('กัมพูชา', 12.6, 104.9, S, 3e7, 'big'), geo('เวียดนาม', 14.2, 108.1, 1.6 * S, 3e7, 'big'), geo('อินเดีย', 21, 79, 2 * S, 3e7, 'big'), geo('ฟิลิปปินส์', 12.5, 122.8, 2 * S, 3e7, 'big'), geo('สุมาตรา', 0, 101.4, 1.4 * S, 3e7, 'big'), geo('บอร์เนียว', 1, 114, 2 * S, 3e7, 'big'), geo('ศรีลังกา', 7.8, 80.7, 2 * S, 3e7), geo('จีน', 25.5, 110, 2 * S, 3e7, 'big'), geo('ทะเลจีนใต้', 13, 113.6, 2 * S, 3e7, 'sea'), geo('อ่าวเบงกอล', 14, 88, 2 * S, 3e7, 'sea'), geo('มหาสมุทรอินเดีย', -4, 86, 2 * S, 3e7, 'sea'),
+  geo('กรุงเทพฯ', 13.75, 100.5, .9 * S, 5 * S), geo('ภูเก็ต', 7.95, 98.35, .12 * S, 1.6 * S), geo('สุราษฎร์ธานี', 9.13, 99.33, .12 * S, 1.6 * S), geo('นครศรีธรรมราช', 8.43, 99.96, .12 * S, 1.2 * S), geo('ปัตตานี', 6.86, 101.25, 60000, .9 * S), geo('หาดใหญ่', 7.008, 100.474, 26000, .7 * S), geo('พัทลุง', 7.617, 100.077, 60000, .7 * S), geo('ปีนัง', 5.4, 100.3, .15 * S, 1.6 * S),
+  town('เทศบาลนครสงขลา', 985, 60, 14000, 180000, 'big'), town('เกาะยอ', 600, 262, 14000, 90000, 'big'), town('ทะเลสาบสงขลา', 300, 200, 14000, 120000, 'sea'), town('อ่าวไทย', 1420, 230, 14000, 90000, 'sea'), town('ห้าแยกน้ำกระจาย', 850, 497, 5200, 22000), town('หาดเก้าเส้ง', 1125, 120, 14000, 50000), town('มหาวิทยาลัยทักษิณ', 1058, 262, 14000, 40000), town('สวนสัตว์สงขลา', 1034, 400, 14000, 40000),
+  town('407', 990, 350, 9000, 60000, 'road'), town('408', 652, 262, 9000, 60000, 'road'), town('414', 430, 688, 9000, 60000, 'road'), town('408', 1096, 814, 9000, 60000, 'road'), town('407', 572, 944, 9000, 60000, 'road'), town('4309', 1176, 398, 9000, 60000, 'road'),
+  near('ถนนกาญจนวนิช', 938, 445, 1300, 9000), near('ถนนลพบุรีราเมศวร์', 640, 342, 1500, 9000), near('คลองพะวง', 25, 620, 1900, 12000, 'sea'), near('วัดน้ำกระจาย', 1042, 266, 1900, 7000), near('407', 868, 760, 1000, 9000, 'road'), near('414', 860, 214, 1700, 9000, 'road'), near('408', 1420, 78, 2200, 9000, 'road'),
+];

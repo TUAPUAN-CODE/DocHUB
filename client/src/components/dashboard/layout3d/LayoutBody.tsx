@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ChevronDown, CloudFog, Home, Maximize, Minus, Minimize, Pause, Play, Plus, Rotate3d, Search, Settings2, Snowflake, Tag, Thermometer, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, CloudFog, Home, MapPin, Maximize, Minus, Minimize, Pause, Play, Plus, Rotate3d, Search, Settings2, Snowflake, Tag, Thermometer, X } from 'lucide-react';
 import { http } from '@/api/client';
 import { cn } from '@/lib/cn';
 import { type Rooms, xwebApi } from '@/modules/xweb/api';
@@ -8,11 +8,12 @@ import { useAuth } from '@/store/auth';
 import { isAdminRole } from '@/types';
 import { createFilmScene, hasCard } from './film';
 import type { LayoutScene, Room, View } from './model';
+import { MAP_LABELS } from './mapLabels';
 import { around, cloudsAt, COLD, LAST, lightAt, namesAt, throughAt, Tour, tourStops, tourView } from './tour';
 import { isFresh, MatchDialog, RoomDevices, toneOf, ValueLine, valuesByRoom } from './RoomValues';
 
 /** raise by one after changing any file in server/assets/layout3d (browsers keep the old ones otherwise) */
-const FILES_VERSION = 3;
+const FILES_VERSION = 4;
 const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const phone = () => !!window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 700;
 /** a new label stays hidden until it has its place (not a style prop: React would set it again at every new value) */
@@ -34,7 +35,7 @@ const bitmap = (name: string, k?: (n: number) => void) => file(name, 'blob', k).
 
 /** Widget "ผังโรงงาน 3D": the whole factory in 3D with people, belts, steam, fans and lorries moving. docs/layout.md */
 export function LayoutBody({ editing }: { editing?: boolean }) {
-  const box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), tags = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), tags = useRef<HTMLDivElement>(null), marks = useRef<HTMLDivElement>(null);
   /** the real scene, or its pictures (film.ts) when the browser gives no WebGL2 */
   const [film, setFilm] = useState(() => !hasCard());
   const scene = useRef<(Omit<LayoutScene, 'info' | 'rooms'> & { rooms: Room[]; film?: (p: number) => void }) | null>(null), act = useRef<{ fly: (v: View, ms?: number) => void; draw: () => void; stage: (k: number) => void } | null>(null);
@@ -85,6 +86,15 @@ export function LayoutBody({ editing }: { editing?: boolean }) {
     const stops = () => tourStops(scene.current!.frame, live.current.cold);
     const free = () => { if (!tour || film) return; tour = null; const s = scene.current; if (s) { s.view.roll = 0; s.setClouds(0); } if (tags.current) tags.current.style.opacity = ''; setStage(null); };
     const toStage = (k: number) => { const s = scene.current; if (!s) return; if (live.current.spin) setSpin(false); if (tour) { tour.go(k); wake(); return; } fly(stops()[k], 1300); if (trip) trip.then = k; };
+    /** names on the satellite map, each only at the heights where it helps */
+    const placeMarks = () => {
+      const s = scene.current!, el = marks.current; if (!el) return; const d = s.view.d, used: number[][] = []; el.style.visibility = d > 640 ? 'visible' : 'hidden'; if (d <= 640) return;
+      MAP_LABELS.forEach((m, i) => {
+        const n = el.children[i] as HTMLElement | undefined; if (!n) return; const near = Math.min(1, Math.max(0, (d / m.from - 1) * 4)), far = Math.min(1, Math.max(0, (1 - d / m.to) * 4)), a = near * far, p = a > .02 ? s.project(m.x, m.y, 0) : null; let show = !!p && p[0] > 0 && p[0] < W && p[1] > 0 && p[1] < H;
+        if (p && show) { const w = (n.offsetWidth || 60) / 2 + 3, h = (n.offsetHeight || 18) / 2 + 2, up = m.kind === 'pin' ? h : 0, b = [p[0] - w, p[1] - h - up, p[0] + w, p[1] + h - up]; if (used.some((u) => b[0] < u[2] && b[2] > u[0] && b[1] < u[3] && b[3] > u[1])) show = false; else { used.push(b); n.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px) translate(-50%,${m.kind === 'pin' ? '-100%' : '-50%'})`; n.style.opacity = a.toFixed(2); } }
+        n.style.display = show ? '' : 'none'; if (!show && n.offsetWidth === 0) n.style.display = a > .02 ? '' : 'none'; n.style.visibility = show ? 'inherit' : 'hidden';
+      });
+    };
     const frame = (now: number) => {
       raf = 0; const s = scene.current; if (dead || !s || lost || !seen || document.hidden) return;
       const dt = Math.min(.1, (now - (last || now)) / 1000), l = live.current; last = now;
@@ -99,7 +109,7 @@ export function LayoutBody({ editing }: { editing?: boolean }) {
       }
       else if (l.spin && !held.size) { s.view.az += dt * .035; dirty = true; }
       if (dirty) {
-        dirty = false; s.move(t); s.render(); place();
+        dirty = false; s.move(t); s.render(); place(); placeMarks();
         if (dt > 0) { if (dt > .045) slow++; else if (dt < .02) fast++; if (slow + fast > 50) { const c = slow > 30 ? Math.max(.7, cap * .8) : cap; slow = fast = 0; if (c !== cap) { cap = c; size(); } } } // a weak graphics card gets fewer pixels, not fewer pictures per second
       }
       raf = requestAnimationFrame(frame);
@@ -147,9 +157,9 @@ export function LayoutBody({ editing }: { editing?: boolean }) {
           const s = scene.current = createFilmScene(cv, b, redraw); list = s.rooms; setRooms(list); size(); s.film(tour!.p); setStage(told = tour!.stage); if (tags.current) tags.current.style.opacity = String(namesAt(tour!.p)); setReady(true); redraw(); return;
         }
         const k = [0, 0], tell = (i: number) => (n: number) => { k[i] = n; if (!dead) setPart(k[0] * .5 + k[1] * .5); };
-        const [m, model, floor, signs, steamPic] = await Promise.all([import('./model'), file('layout.bin', 'arraybuffer', tell(0)), bitmap(low ? 'floor-m.webp' : 'floor.webp', tell(1)), bitmap('signs.webp'), bitmap('steam.webp')]), land = await Promise.all([bitmap('land-a.webp'), bitmap('land-b.webp'), bitmap('land-c.webp'), file('land.json', 'arraybuffer')]);
+        const [m, model, floor, signs, steamPic] = await Promise.all([import('./model'), file('layout.bin', 'arraybuffer', tell(0)), bitmap(low ? 'floor-m.webp' : 'floor.webp', tell(1)), bitmap('signs.webp'), bitmap('steam.webp')]), land = await Promise.all([bitmap('land-a.webp'), bitmap('land-b.webp'), bitmap('land-c.webp'), bitmap('land-m.webp'), file('land.json', 'arraybuffer')]);
         if (dead) return;
-        const s = scene.current = m.createLayoutScene(cv, { model, floor, signs, steam: steamPic, land: { a: land[0], b: land[1], c: land[2], info: JSON.parse(new TextDecoder().decode(land[3])) } }, low); if (/debug|gpu/.test(localStorage.getItem('layout3d') ?? '')) (window as any).__layout = s; // for support and the picture script
+        const s = scene.current = m.createLayoutScene(cv, { model, floor, signs, steam: steamPic, land: { a: land[0], b: land[1], c: land[2], m: land[3], info: JSON.parse(new TextDecoder().decode(land[4])) } }, low); if (/debug|gpu/.test(localStorage.getItem('layout3d') ?? '')) (window as any).__layout = s; // for support and the picture script
         list = s.rooms as Room[]; setRooms(list); size();
         if (tour) { Object.assign(s.view, tourView(tour.p, stops())); s.setClouds(cloudsAt(tour.p), throughAt(tour.p), lightAt(tour.p)); if (tags.current) tags.current.style.opacity = '0'; s.move(t); s.render(); setReady(true); redraw(); }
         else { const h = s.home(); Object.assign(s.view, { ...h, d: h.d * 1.25, el: h.el + .25 }); s.move(t); s.render(); setReady(true); fly(h, 1800); }
@@ -180,6 +190,13 @@ export function LayoutBody({ editing }: { editing?: boolean }) {
       <div ref={tags} className={cn('pointer-events-none absolute inset-0 overflow-hidden', !ready && 'hidden')}>
         {rooms.map((x, i) => { const v = temps ? values.get(x[0]) : undefined; return <span key={i} ref={hide} className={cn('absolute left-0 top-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-center text-[11px] font-semibold leading-4 text-white shadow', v ? toneOf(v.state) : i === sel ? 'bg-sky-600' : 'bg-slate-900/75', i === sel && 'z-10 ring-2 ring-sky-400')}>{(names || !v) && x[0]}{v && <ValueLine v={v} />}</span>; })}
       </div>
+      <div ref={marks} aria-hidden className={cn('pointer-events-none absolute inset-0 overflow-hidden', !ready && 'hidden')}>
+        {MAP_LABELS.map((m) => (
+          <span key={m.text + m.x} style={{ visibility: 'hidden' }} className={cn('absolute left-0 top-0 whitespace-nowrap text-center [text-shadow:0_0_3px_rgba(0,0,0,.95),0_1px_2px_rgba(0,0,0,.9)]',
+            m.kind === 'road' ? 'rounded border border-slate-500 bg-white px-1 text-[10px] font-bold leading-4 text-slate-800 [text-shadow:none]' : m.kind === 'sea' ? 'text-xs italic text-sky-100' : m.kind === 'big' ? 'text-sm font-semibold' : 'text-xs font-medium')}>
+            {m.kind === 'pin' ? <span className="flex flex-col items-center font-semibold">{m.text}<MapPin className="h-8 w-8 fill-red-600 text-red-900 drop-shadow" /></span> : m.text}</span>
+        ))}
+      </div>
       {!ready && !failed && <div className="absolute inset-x-0 bottom-6 mx-auto w-56 rounded-xl bg-slate-900/80 px-4 py-3 text-center text-xs"><p>กำลังโหลดผังโรงงาน 3 มิติ {Math.round(part * 100)}%</p><div className="mt-2 h-1.5 overflow-hidden rounded bg-white/15"><div className="h-full bg-sky-400 transition-[width]" style={{ width: `${part * 100}%` }} /></div></div>}
       {failed && !ready && <p className="absolute inset-x-3 bottom-4 mx-auto max-w-md rounded-xl bg-slate-900/85 px-4 py-2 text-center text-xs">{failed}</p>}
       {ready && !editing && <>
@@ -203,12 +220,14 @@ export function LayoutBody({ editing }: { editing?: boolean }) {
               <ul className="max-h-64 overflow-y-auto overscroll-contain py-1" onWheel={(e) => e.stopPropagation()}>{shown.map(([x, i]) => <li key={i}><button type="button" onClick={() => go(i)} className={cn('block w-full px-3 py-2 text-left text-sm hover:bg-white/10', i === sel && 'bg-sky-600/60')}>{x[0]}{values.has(x[0]) && <span className="float-right pl-2 font-semibold">{values.get(x[0])!.text}</span>}</button></li>)}{!shown.length && <li className="px-3 py-2 text-sm text-white/60">ไม่พบห้องนี้</li>}</ul>
             </div>)}
         </div>
+        {(stage === 0 || stage === 1) && !r && <p className="pointer-events-none absolute bottom-0 right-0 max-w-full rounded-tl bg-slate-900/60 px-1.5 text-right text-[9px] leading-[14px] text-white/85">
+          <a href="https://s2maps.eu" target="_blank" rel="noreferrer" className="pointer-events-auto underline">Sentinel-2 cloudless – s2maps.eu</a> by <a href="https://eox.at" target="_blank" rel="noreferrer" className="pointer-events-auto underline">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2016 &amp; 2017) · NASA Blue Marble</p>}
         {bad.length > 0 && !list && <button type="button" onClick={() => (bad.length === 1 ? go(rooms.indexOf(bad[0])) : goAll(bad))} className="absolute left-2 top-14 flex max-w-[min(20rem,calc(100%-4.5rem))] items-start gap-2 rounded-xl bg-red-600 px-3 py-2 text-left text-xs font-medium hover:bg-red-700"><AlertTriangle className="h-4 w-4 shrink-0" /><span className="min-w-0">ผิดปกติ {bad.length} ห้อง: {bad.map((x) => x[0]).join(', ')}</span></button>}
-        {!r && <div className="pointer-events-none absolute inset-x-0 bottom-3 flex flex-col items-center gap-2">
+        {!r && <div className="pointer-events-none absolute inset-x-0 bottom-8 flex flex-col items-center gap-2">
           {stage === 0 && <p className="flex flex-col items-center text-sm font-medium [text-shadow:0_1px_6px_rgba(15,23,42,.8)]">เลื่อนลงเพื่อบินลงไปที่โรงงาน{film && <span className="text-xs font-normal">เครื่องนี้ไม่ได้ใช้การ์ดจอ (WebGL2) จึงดูตามมุมกล้องที่เตรียมไว้</span>}<ChevronDown className="h-6 w-6 animate-bounce motion-reduce:animate-none" /></p>}
           <div role="group" aria-label="มุมกล้อง" className="pointer-events-auto flex rounded-xl border border-white/15 bg-slate-900/80 p-1 backdrop-blur">{STAGES.map((x, i) => <button key={x} type="button" aria-pressed={stage === i} onClick={() => toStage(i)} className={cn('h-9 rounded-lg px-3 text-xs font-medium transition-colors', stage === i ? 'bg-sky-600' : 'hover:bg-white/10')}>{x}</button>)}</div>
         </div>}
-        {notice && !r && stage !== 0 && <p role="status" className="absolute bottom-16 left-2 max-w-[calc(100%-1rem)] rounded-xl bg-slate-900/85 px-3 py-2 text-xs">{notice}</p>}
+        {notice && !r && stage !== 0 && <p role="status" className="absolute bottom-20 left-2 max-w-[calc(100%-1rem)] rounded-xl bg-slate-900/85 px-3 py-2 text-xs">{notice}</p>}
         {r && <div className={cn('absolute bottom-2 left-2 max-w-[calc(100%-1rem)] rounded-xl border border-white/15 bg-slate-900/90 py-2 pl-3 pr-1 backdrop-blur', rv && 'w-80')}>
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{r[0]}</p><p className="text-xs text-white/70">ประมาณ {(r[3] - r[1]).toFixed(1)} × {(r[4] - r[2]).toFixed(1)} ม. ในแบบจำลอง</p></div>

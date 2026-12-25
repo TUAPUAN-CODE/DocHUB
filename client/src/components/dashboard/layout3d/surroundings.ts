@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 
 /** land.json, written with the pictures by scripts/layout3d/land.py. Things: [x, y, w, d, turn, height, colour], trees: [x, y, width] */
-export interface Land { a: number[]; b: number[]; c: number[]; road: number[][]; tree: number[][]; house: number[][]; hall: number[][] }
-export interface LandFiles { a: ImageBitmap | HTMLImageElement; b: ImageBitmap | HTMLImageElement; c: ImageBitmap | HTMLImageElement; info: Land }
+export interface Land { a: number[]; b: number[]; m: number[]; c: number[]; road: number[][]; tree: number[][]; house: number[][]; hall: number[][] }
+export interface LandFiles { a: ImageBitmap | HTMLImageElement; b: ImageBitmap | HTMLImageElement; m: ImageBitmap | HTMLImageElement; c: ImageBitmap | HTMLImageElement; info: Land }
 
 /**
- * The land round the factory: the neighbourhood, Songkhla and the region as painted maps inside each other, with trees, houses and halls that stand up near the
+ * The land round the factory: the neighbourhood, Songkhla, the peninsula and the region as satellite maps inside each other, with trees, houses and halls that stand up near the
  * factory. Roads, canal and villages are where the owner's maps have them; single houses and trees are not surveyed. The factory and its own road
  * (the plate x −23.9..216.9, y −49.9..116.9) come from the model and are not touched.
  */
@@ -79,14 +79,14 @@ export function addSurroundings(scene: THREE.Scene, land: LandFiles, uniforms: R
   const dark = (a: number[], b: number[], round: number) => { const g = new THREE.InstancedBufferGeometry(); at(g, 'position', [-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3); at(g, 'a', a, 4, true); at(g, 'b', b, 4, true); g.instanceCount = a.length / 4; return add(g, DARK_V, DARK_F, 1, { transparent: true, depthWrite: false }, { uRound: { value: round } }); };
 
   // ---- the maps, the largest first; the last one is real ground with a hole under the factory
-  const I = land.info, ta = picture(land.a, low ? 2 : 8), tb = picture(land.b, 4), tc = picture(land.c, 2), V4 = (r: number[]) => ({ value: new THREE.Vector4(...(r as [number, number, number, number])) }), grow = (r: number[], k: number) => [r[0] - k, r[1] - k, r[2] + k, r[3] + k];
+  const I = land.info, ta = picture(land.a, low ? 2 : 8), tb = picture(land.b, 4), tm = picture(land.m, 2), tc = picture(land.c, 2), V4 = (r: number[]) => ({ value: new THREE.Vector4(...(r as [number, number, number, number])) }), grow = (r: number[], k: number) => [r[0] - k, r[1] - k, r[2] + k, r[3] + k];
   const quad = (v: number[], a: number, b: number, c: number, d: number, z = Z0) => v.push(a, b, z, c, b, z, c, d, z, a, b, z, c, d, z, a, d, z);
   const map = (v: number[], order: number, tIn: THREE.Texture, uIn: number[], tOut: THREE.Texture, uOut: number[], soft: number, near: boolean) => { const g = new THREE.BufferGeometry(); at(g, 'position', v, 3); return add(g, LAND_V, LAND_F, order, near ? {} : { depthTest: false, depthWrite: false }, { tIn: { value: tIn }, uIn: V4(uIn), tOut: { value: tOut }, uOut: V4(uOut), uSoft: { value: soft }, uNear: { value: near ? 1 : 0 } }); };
-  const world: number[] = [], around: number[] = [], ground: number[] = []; quad(world, I.c[0], I.c[1], I.c[2], I.c[3]); quad(around, I.b[0], I.b[1], I.b[2], I.b[3]);
+  const world: number[] = [], half: number[] = [], around: number[] = [], ground: number[] = []; quad(world, I.c[0], I.c[1], I.c[2], I.c[3]); quad(half, I.m[0], I.m[1], I.m[2], I.m[3]); quad(around, I.b[0], I.b[1], I.b[2], I.b[3]);
   { const F = grow(I.a, 260), [x0, y0, x1, y1] = PLATE, k = -.235; quad(ground, F[0], F[1], F[2], y0); quad(ground, F[0], y1, F[2], F[3]); quad(ground, F[0], y0, x0, y1); quad(ground, x1, y0, F[2], y1);
     quad(ground, x0, y0, x1, -46.1, k); quad(ground, x0, 113.1, x1, y1, k); quad(ground, x0, -46.1, -21.7, 113.1, k); quad(ground, 214.6, -46.1, x1, 113.1, k); } // over the empty edge of the floor picture, up to the white line of the road
-  map(world, -9, tb, I.b, tc, I.c, 5200, false); map(around, -8, tb, I.b, tc, I.c, 5200, false);
-  const close = [map(ground, -5, ta, I.a, tb, I.b, 110, true)];
+  map(world, -9, tm, I.m, tc, I.c, 90000, false); map(half, -8, tb, I.b, tm, I.m, 1800, false); map(around, -7, tb, I.b, tm, I.m, 1800, false);
+  const close = [map(ground, -5, ta, I.a, tb, I.b, 160, true)];
 
   // ---- halls, houses, cars and trees near the factory
   const stand = (list: number[][], s: ReturnType<typeof shape>, f: string, h = 1) => { const a: number[] = [], b: number[] = [], sa: number[] = [], sb: number[] = []; for (const [x, y, w, d, r, t, c] of list) { a.push(x, y, w, d); b.push(r, t * h, c, 0); sa.push(x + t * .35, y + t * .19, w + t * .7, d + t * .38); sb.push(r, 0, 0, 0); } if (a.length) close.push(many(s, a, b, f), dark(sa, sb, 0)); };
