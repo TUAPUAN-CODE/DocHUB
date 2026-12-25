@@ -66,3 +66,46 @@ export class Tour {
     if (Math.abs(this.p - this.to) < .002 && Math.abs(this.v) < .01) { this.p = this.to; this.v = 0; }
   }
 }
+
+// ---- the same way as recorded clips (film.ts), for browsers without a graphics card
+export const FPS = 60;
+/** name of the clip: from, to, seconds. The way back is the same clip backwards (a video plays smoothly only forwards, so it is a file of its own). */
+export const CLIPS = { in: [-1, 0, 9], a: [0, 1, 2.8], b: [1, 2, 3], 'b-up': [2, 1, 3], 'a-up': [1, 0, 2.8] } as const;
+export type Clip = keyof typeof CLIPS;
+/** 0..1 → 0..1: gathers speed for the first `a`, slows down over the last `b` */
+const glide = (u: number, a: number, b: number) => { const s = (x: number) => x * x * x - x * x * x * x / 2, v = 1 - (a + b) / 2, x = (u - 1 + b) / b; return (u < a ? a * s(u / a) : u < 1 - b ? u - a / 2 : 1 - b - a / 2 + b * (x - s(x))) / v; };
+/** the place of the flight at second t of a clip */
+export function clipPlace(name: Clip, t: number): number { const [a, b, s] = CLIPS[name], u = clamp(t / s, 0, 1); return a + (b - a) * (name === 'in' ? glide(u, .1, .34) : glide(u, .42, .42)); }
+
+/** what plays the clips (film.ts) */
+export interface Player { ready(c: Clip): boolean; play(c: Clip, at: number): void; /** seconds of the clip that plays; its full length at the end */ time(): number; rate(r: number): void; rest(place: number): void }
+/** Answers to the same calls as Tour, but the clock is the video: one movement of wheel or finger plays the clip to the next place, a movement back turns round on the way */
+export class ClipTour {
+  p: number; private want: number; private place: number; private clip: Clip | null = null; private hurry = false; private sum = 0; private done = false; private at = -1e9; private idle = 0; private player: Player; private still: boolean;
+  /** still = no movement (the user asked the system for less motion) */
+  constructor(p: number, player: Player, still = false) { this.player = player; this.still = still; this.p = this.place = still ? Math.max(0, p) : p; this.want = Math.max(0, p); if (this.place >= 0) player.rest(this.place); }
+  get to() { return this.want; }
+  get resting() { return !this.clip && this.place === this.want; }
+  get stage() { return Math.max(0, Math.round(this.p)); }
+  go(stage: number) { this.hurry = true; this.want = clamp(Math.round(stage), 0, LAST); }
+  push(d: number, now: number) {
+    if (this.p < 0) { this.hurry = true; this.at = now; return; }
+    if (now - this.at > 220 || d * this.sum < 0) { this.sum = 0; this.done = false; } this.at = now; this.sum += d;
+    if (!this.done && Math.abs(this.sum) > .07) { this.done = true; this.want = clamp((this.clip && Math.sign(CLIPS[this.clip][1] - CLIPS[this.clip][0]) !== Math.sign(d) ? CLIPS[this.clip][1] : this.clip ? CLIPS[this.clip][1] : this.place) + Math.sign(d), 0, LAST); }
+  }
+  step(dt: number, _now = 0, _held = false) {
+    if (this.clip) {
+      const [a, b, s] = CLIPS[this.clip], t = this.player.time();
+      if (t >= s - .5 / FPS) { this.p = this.place = b; this.clip = null; if (this.want === b) { this.hurry = false; this.player.rest(b); return; } }
+      else {
+        this.p = clipPlace(this.clip, t); if (a >= 0 && (this.want - this.p) * (b - a) < 0) { const back = Clip2[this.clip]; if (back && this.player.ready(back)) { this.clip = back; this.player.play(back, s - t); } }
+        this.player.rate(a < 0 ? (this.hurry ? 3.5 : 1) : Math.abs(this.want - this.p) > 1 ? 1.6 : 1); return;
+      }
+    }
+    if (this.place === this.want && this.place >= 0) return;
+    const next: Clip = this.place < 0 ? 'in' : this.want > this.place ? (this.place ? 'b' : 'a') : this.place > 1 ? 'b-up' : 'a-up'; this.idle += dt;
+    if (!this.still && this.player.ready(next)) { this.idle = 0; this.clip = next; this.player.play(next, 0); }
+    else if (this.still || this.idle > 6) { this.idle = 0; this.p = this.place = this.want; this.player.rest(this.place); } // no clip (still loading, or this browser cannot play it): straight to the place
+  }
+}
+const Clip2: Partial<Record<Clip, Clip>> = { a: 'a-up', 'a-up': 'a', b: 'b-up', 'b-up': 'b' };

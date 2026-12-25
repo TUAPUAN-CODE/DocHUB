@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { open, run, save } from '../../scripts/layout3d/edit.mjs';
+import { MAPS } from '../src/components/dashboard/layout3d/maps.ts';
+import { CLIPS, FPS } from '../src/components/dashboard/layout3d/tour.ts';
 
 const dir = new URL('../../server/assets/layout3d/', import.meta.url), raw = zlib.gunzipSync(fs.readFileSync(new URL('layout.bin.gz', dir)));
 test('the factory model file is whole', () => {
@@ -21,7 +23,9 @@ test('edit.mjs changes only what it is asked to', () => {
   assert.throws(() => run(n, ['move', g.name, '99999', '0', '0', '0'])); assert.throws(() => run(n, ['room', 'ไม่มีห้องนี้', 'x']));
 });
 test('the film for browsers without WebGL2 is whole and has the rooms of the model', () => {
-  const b = fs.readFileSync(new URL('film.bin', dir)), n = b.readUInt32LE(4), h = JSON.parse(b.toString('utf8', 8, 8 + n)); assert.equal(b.toString('latin1', 0, 4), 'FLM1');
-  assert.deepEqual(h.rooms, open(raw).h.rooms, 'run client/scripts/layout3d/film.cjs again after a change of the model'); assert.equal(h.small.length, h.n0 + 2 * h.n + 1); assert.equal(h.big.length, 3);
-  for (const [o, l] of [...h.big, ...h.small]) { assert.equal(b.toString('latin1', 8 + n + o + 8, 8 + n + o + 12), 'WEBP'); assert.ok(8 + n + o + l <= b.length); }
+  const f = (n) => fs.readFileSync(new URL(n, dir)), h = JSON.parse(f('film.json').toString()); assert.ok(h.w > 0 && h.h > 0);
+  assert.deepEqual(h.rooms, open(raw).h.rooms, 'run client/scripts/layout3d/film.cjs again after a change of the model');
+  for (const i of [0, 1, 2]) assert.equal(f(`film-${i}.webp`).toString('latin1', 8, 12), 'WEBP');
+  for (const [c, [, , s]] of Object.entries(CLIPS)) { const b = f(`film-${c}.mp4`), i = b.indexOf('mvhd'), long = b.readUInt32BE(i + 20) / b.readUInt32BE(i + 16); assert.equal(b.toString('latin1', 4, 8), 'ftyp'); assert.ok(b.indexOf('moov') < b.indexOf('mdat'), 'starts before it is loaded'); assert.ok(Math.abs(long - s - 1 / FPS) < .05, `${c} ${long} s`); }
 });
+test('land.json and the pictures of the land belong together', () => { const l = JSON.parse(fs.readFileSync(new URL('land.json', dir))); MAPS.forEach((k, i) => { assert.equal(fs.readFileSync(new URL(`land-${k}.webp`, dir)).toString('latin1', 8, 12), 'WEBP'); if (i) { const o = l[MAPS[i - 1]], q = l[k]; assert.ok(q[0] > o[0] && q[1] > o[1] && q[2] < o[2] && q[3] < o[3], `${k} lies inside ${MAPS[i - 1]}`); } }); });
