@@ -39,6 +39,8 @@ exports.env = {
         user: process.env.DB_USER_WC ?? '',
         password: process.env.DB_PASSWORD_WC ?? '',
     },
+    /** XWEB EVO supervisor (read only, live). Unset XWEB_URL = the XWEB Monitor page says it is not set up. */
+    xweb: { url: process.env.XWEB_URL ?? '', user: process.env.XWEB_USER ?? '', password: process.env.XWEB_PASSWORD ?? '' },
     jwt: {
         secret: jwtSecret || 'dev-only-secret-do-not-use-in-production',
         accessTtl: process.env.JWT_ACCESS_TTL ?? '1h',

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Activity, AppWindow, BookOpen, ClipboardCheck, Cpu, Database, FolderOpen, History, Home, LayoutDashboard, Megaphone, Search, Settings, ShieldCheck, Trash2, Users, FileSpreadsheet, Scale, TrendingDown, ScanSearch } from 'lucide-react';
+import { Activity, AppWindow, BookOpen, ClipboardCheck, Cpu, Database, FolderOpen, History, Home, LayoutDashboard, Megaphone, Search, Settings, ShieldCheck, Trash2, Users, FileSpreadsheet, Scale, TrendingDown, ScanSearch, Thermometer } from 'lucide-react';
 import type { Role, User } from '@/types';
 
 /**
@@ -17,7 +17,7 @@ export const NAV: NavPage[] = [
   { key: 'home', to: '/', label: 'หน้าแรก', icon: <Home className={i} />, match: (p) => p === '/' },
   { key: 'news', to: '/news', label: 'ข่าวสาร', icon: <Megaphone className={i} />, badge: 'news' },
   { key: 'browse', to: '/browse', label: 'ไฟล์ทั้งหมด', icon: <FolderOpen className={i} />, match: (p) => p.startsWith('/browse') || p.startsWith('/folders') || (p.startsWith('/files') && !p.includes('/dashboards/')) },
-  { key: 'apps', to: '/apps', label: 'Application', icon: <AppWindow className={i} />, match: (p) => p.startsWith('/apps') || p.startsWith('/dashboards') || p.includes('/dashboards/') || p.startsWith('/inkcode/plan') || p.startsWith('/rft') || p.startsWith('/netweight') || p.startsWith('/defect-rate') || p.startsWith('/md-analysis') },
+  { key: 'apps', to: '/apps', label: 'Application', icon: <AppWindow className={i} />, match: (p) => p.startsWith('/apps') || p.startsWith('/dashboards') || p.includes('/dashboards/') || p.startsWith('/inkcode/plan') || p.startsWith('/rft') || p.startsWith('/netweight') || p.startsWith('/xweb') || p.startsWith('/defect-rate') || p.startsWith('/md-analysis') },
   { key: 'requests', to: '/requests', label: 'คำขออนุมัติ', icon: <ClipboardCheck className={i} />, badge: 'requests', match: (p) => p.startsWith('/requests') },
   { key: 'audit', to: '/audit', label: 'ประวัติการแก้ไข', icon: <History className={i} /> },
   { key: 'users', to: '/users', label: 'จัดการผู้ใช้', icon: <Users className={i} /> },
@@ -30,6 +30,7 @@ export const NAV: NavPage[] = [
   { key: 'rftCheck', to: '/rft/check', label: 'ตรวจข้อมูล RFT', icon: <ShieldCheck className={i} />, notInNav: true },
   { key: 'rftReport', to: '/rft/report', label: 'RFT Report ITC-SK', icon: <LayoutDashboard className={i} />, notInNav: true },
   { key: 'netweightQc', to: '/netweight', label: 'Netweight QC', icon: <Scale className={i} />, notInNav: true },
+  { key: 'xwebMonitor', to: '/xweb', label: 'XWEB Monitor', icon: <Thermometer className={i} />, notInNav: true },
   { key: 'defectRate', to: '/defect-rate', label: 'Defect Rate (LNW, OVF)', icon: <TrendingDown className={i} />, notInNav: true },
   { key: 'mdBeltAnalysis', to: '/md-analysis/belt', label: 'MD Analysis — สายพาน (F3QCPF06)', icon: <ScanSearch className={i} />, notInNav: true },
   { key: 'mdPipeAnalysis', to: '/md-analysis/pipe', label: 'MD Analysis — In pipe (F3QCPFB7)', icon: <ScanSearch className={i} />, notInNav: true },
@@ -43,8 +44,8 @@ const ALL = ['home', 'news', 'browse', 'apps', 'requests', 'trash', 'search', 'd
 /** used only until the server says (same defaults as the server registry) */
 const DEFAULTS: Record<Role, string[]> = {
   viewer: ALL, user: ALL,
-  master: [...ALL, 'audit', 'devices', 'connectors', 'inkcodePlan', 'rftCheck', 'rftReport', 'netweightQc', 'defectRate'],
-  admin: [...ALL, 'audit', 'devices', 'connectors', 'inkcodePlan', 'rftCheck', 'rftReport', 'netweightQc', 'defectRate', 'users', 'monitor', 'ai', 'permissions'],
+  master: [...ALL, 'audit', 'devices', 'connectors', 'inkcodePlan', 'rftCheck', 'rftReport', 'netweightQc', 'xwebMonitor', 'defectRate'],
+  admin: [...ALL, 'audit', 'devices', 'connectors', 'inkcodePlan', 'rftCheck', 'rftReport', 'netweightQc', 'xwebMonitor', 'defectRate', 'users', 'monitor', 'ai', 'permissions'],
   root: [...NAV.map((n) => n.key), 'ai'],
 };
 const ALWAYS = ['settings'];

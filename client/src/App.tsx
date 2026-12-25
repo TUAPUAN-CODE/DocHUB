@@ -32,6 +32,7 @@ const RftCheckPage = lazy(() => import('@/modules/rft/RftCheckPage'));
 const DefectRatePage = lazy(() => import('@/modules/defect/DefectRatePage'));
 const MdAnalysisPage = lazy(() => import('@/modules/md/MdAnalysisPage'));
 const NetweightPage = lazy(() => import('@/modules/netweight/NetweightPage'));
+const XwebPage = lazy(() => import('@/modules/xweb/XwebPage'));
 const RftReportPage = lazy(() => import('@/modules/rft/RftReportPage'));
 const TracebackPage = lazy(() => import('@/pages/TracebackPage'));
 const DevicesPage = lazy(() => import('@/pages/DevicesPage'));
@@ -128,6 +129,7 @@ export default function App() {
           <Route path="md-analysis/pipe" element={<RequirePage page="mdPipeAnalysis"><MdAnalysisPage key="pipe" form="pipe" /></RequirePage>} />
           <Route path="defect-rate-cup2" element={<Navigate to="/defect-rate?cup=2" replace />} />
           <Route path="netweight" element={<RequirePage page="netweightQc"><NetweightPage /></RequirePage>} />
+          <Route path="xweb" element={<RequirePage page="xwebMonitor"><XwebPage /></RequirePage>} />
           <Route path="rft/check" element={<RequirePage page="rftCheck"><RftCheckPage /></RequirePage>} />
           <Route path="inkcode/plan" element={<RequirePage page="inkcodePlan"><AutoPlanPage /></RequirePage>} />
           <Route path="settings" element={<SettingsPage />} />

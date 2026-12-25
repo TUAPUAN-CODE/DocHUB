@@ -100,17 +100,18 @@ const module_18 = __importStar(require("./modules/connectors/module"));
 const sync_1 = require("./modules/rft/sync");
 const module_19 = __importDefault(require("./modules/rft/module"));
 const module_20 = __importDefault(require("./modules/netweight/module"));
-const module_21 = __importDefault(require("./modules/defectRate/module"));
-const module_22 = __importDefault(require("./modules/mdAnalysis/module"));
-const module_23 = __importStar(require("./modules/delayReport/module"));
+const module_21 = __importDefault(require("./modules/xweb/module"));
+const module_22 = __importDefault(require("./modules/defectRate/module"));
+const module_23 = __importDefault(require("./modules/mdAnalysis/module"));
+const module_24 = __importStar(require("./modules/delayReport/module"));
 require("./modules/alerts/module");
-const module_24 = __importDefault(require("./modules/scan/module"));
-const module_25 = __importDefault(require("./modules/mix/module"));
-const module_26 = __importDefault(require("./modules/lines/module"));
-const module_27 = __importDefault(require("./modules/trace/module"));
-const module_28 = __importDefault(require("./modules/formLayout/module"));
-const module_29 = __importStar(require("./modules/devices/module"));
-const module_30 = __importStar(require("./modules/lineAlerts/module"));
+const module_25 = __importDefault(require("./modules/scan/module"));
+const module_26 = __importDefault(require("./modules/mix/module"));
+const module_27 = __importDefault(require("./modules/lines/module"));
+const module_28 = __importDefault(require("./modules/trace/module"));
+const module_29 = __importDefault(require("./modules/formLayout/module"));
+const module_30 = __importStar(require("./modules/devices/module"));
+const module_31 = __importStar(require("./modules/lineAlerts/module"));
 const uploads_1 = __importDefault(require("./routes/uploads"));
 const users_1 = __importDefault(require("./routes/users"));
 const app = (0, express_1.default)();
@@ -141,12 +142,12 @@ app.use('/api/auth', oauth_1.default);
 app.use('/api/auth', module_4.default.publicRouter);
 app.use('/api', share_1.sharePublicRouter);
 app.use('/api', module_8.default.publicRouter);
-app.use('/api', module_30.default.webhook);
-app.use('/api', module_29.default.ingest);
+app.use('/api', module_31.default.webhook);
+app.use('/api', module_30.default.ingest);
 app.use('/api', auth_1.authenticate);
 for (const r of [
     users_1.default, folders_1.default, files_1.default, sheets_1.default, columns_1.default, rows_1.default, cells_1.default, access_1.default, audit_1.default,
-    favorites_1.default, activity_1.default, search_1.default, notifications_1.default, themes_1.default, dashboards_1.default, uploads_1.default, trash_1.default, share_1.shareManageRouter, union_1.default, pdf_1.default, module_1.default.router, module_14.default.router, module_15.default.router, module_18.default.router, module_23.default.router, module_17.default.router, module_16.default.router, module_30.default.router, module_24.default.router, module_25.default.router, module_26.default.router, module_27.default.router, module_28.default.router, module_29.default.router, module_2.default.router, module_3.default.router, module_4.default.router, module_5.default.router, module_6.default.router, module_7.default.router, module_10.default.router, module_8.default.router, module_11.default.router, module_12.default.router, module_13.default.router, module_19.default.router, module_20.default.router, module_21.default.router, module_22.default.router, module_9.default.router,
+    favorites_1.default, activity_1.default, search_1.default, notifications_1.default, themes_1.default, dashboards_1.default, uploads_1.default, trash_1.default, share_1.shareManageRouter, union_1.default, pdf_1.default, module_1.default.router, module_14.default.router, module_15.default.router, module_18.default.router, module_24.default.router, module_17.default.router, module_16.default.router, module_31.default.router, module_25.default.router, module_26.default.router, module_27.default.router, module_28.default.router, module_29.default.router, module_30.default.router, module_2.default.router, module_3.default.router, module_4.default.router, module_5.default.router, module_6.default.router, module_7.default.router, module_10.default.router, module_8.default.router, module_11.default.router, module_12.default.router, module_13.default.router, module_19.default.router, module_20.default.router, module_21.default.router, module_22.default.router, module_23.default.router, module_9.default.router,
 ])
     app.use('/api', r);
 app.use('/api', (_req, res) => {
@@ -186,12 +187,12 @@ const server = http_1.default.createServer(app);
     });
     // jobs that must run on ONE server: whoever holds the lease runs them, another server takes over if it stops (see services/leader.ts)
     (0, leader_1.leaderTask)('trash-purge', () => { void (0, purge_1.purgeExpiredTrash)(); const t = setInterval(() => void (0, purge_1.purgeExpiredTrash)(), 6 * 3600_000); return () => clearInterval(t); });
-    (0, leader_1.leaderTask)('line-alerts', module_30.startLineWorker);
+    (0, leader_1.leaderTask)('line-alerts', module_31.startLineWorker);
     // DelayHUB → รายงาน Delay F3PFPF67: connector from .env (DELAYHUB_URL / DELAYHUB_EXPORT_KEY), before the scheduler starts
     // … and DelayHUB's cold-room QC Check records → "Delay Cold Storage"
-    (0, leader_1.leaderTask)('connectors', () => { void (0, module_23.ensureColdDelayConnector)().catch((e) => logger_1.logger.warn(`DelayHUB cold connector: ${e.message}`)); void (0, module_23.ensureDelayConnector)().then((id) => { if (id)
-        void (0, module_23.runDelayBackfill)(id).catch((e) => logger_1.logger.warn(`DelayHUB back-fill: ${e.message}`)); }).catch((e) => logger_1.logger.warn(`DelayHUB connector: ${e.message}`)); return (0, module_18.startConnectorScheduler)(); });
-    (0, leader_1.leaderTask)('rfid-gateway', module_29.startGateway);
+    (0, leader_1.leaderTask)('connectors', () => { void (0, module_24.ensureColdDelayConnector)().catch((e) => logger_1.logger.warn(`DelayHUB cold connector: ${e.message}`)); void (0, module_24.ensureDelayConnector)().then((id) => { if (id)
+        void (0, module_24.runDelayBackfill)(id).catch((e) => logger_1.logger.warn(`DelayHUB back-fill: ${e.message}`)); }).catch((e) => logger_1.logger.warn(`DelayHUB connector: ${e.message}`)); return (0, module_18.startConnectorScheduler)(); });
+    (0, leader_1.leaderTask)('rfid-gateway', module_30.startGateway);
     (0, leader_1.leaderTask)('inkcode-plan-folder', module_16.startPlanFolderWatcher);
     for (const sig of ['SIGINT', 'SIGTERM'])
         process.on(sig, () => void (0, leader_1.releaseLeases)().finally(() => process.exit(0)));
