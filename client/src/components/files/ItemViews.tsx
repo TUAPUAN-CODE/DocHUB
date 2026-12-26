@@ -92,7 +92,7 @@ export function ItemRow({ item, onMenu, onStar, draggable }: Common) {
       className={cn('cursor-pointer', over && '[&>td]:!border-primary [&>td]:!bg-primary/5')}>
       <td>
         <div className="flex items-center gap-3">
-          {item.kind === 'folder' ? <FolderGlyph color={d.color} size={32} locked={d.level === 0} /> : <FileGlyph color={d.color} size={30} locked={d.level === 0} />}
+          {item.kind === 'folder' ? <FolderGlyph color={d.color} size={28} locked={d.level === 0} /> : <FileGlyph color={d.color} size={26} locked={d.level === 0} />}
           <span className="truncate font-medium">{d.name}</span>
           {f?.docType && <DocTypeBadge type={f.docType} />}
         </div>

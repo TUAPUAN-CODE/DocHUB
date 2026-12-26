@@ -31,7 +31,9 @@ export default function FolderPage() {
   const nav = useNavigate();
   const role = useAuth((s) => s.user?.role);
   const { data, loading, error, reload } = useLoad(() => foldersApi.contents(id), [id]);
-  const [view, setView] = useState<'grid' | 'list'>(() => (localStorage.getItem('dsp_view') as 'grid' | 'list') || 'grid');
+  // starts as a list; only a view the user picks is remembered (the old key 'dsp_view' held "grid" for everyone who ever opened the page)
+  const [view, setViewState] = useState<'grid' | 'list'>(() => (localStorage.getItem('dsp_files_view') === 'grid' ? 'grid' : 'list'));
+  const setView = (v: 'grid' | 'list') => { setViewState(v); localStorage.setItem('dsp_files_view', v); };
   const [sort, setSort] = useState<'name' | 'updated'>('name');
   const [filter, setFilter] = useState('');
   /** ประเภทเอกสาร: '' = ทุกประเภท · general = ทั่วไป */
@@ -51,7 +53,6 @@ export default function FolderPage() {
     window.addEventListener('dsp:moved', on);
     return () => window.removeEventListener('dsp:moved', on);
   }, [reload]);
-  useEffect(() => localStorage.setItem('dsp_view', view), [view]);
 
   const items: Item[] = useMemo(() => {
     if (!data) return [];
@@ -162,7 +163,7 @@ export default function FolderPage() {
         </motion.div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="row-table min-w-[720px]">
+          <table className="row-table row-table-compact min-w-[720px]">
             <thead><tr><th>{t('ชื่อ')}</th><th>{t('แก้ไขล่าสุด')}</th><th>{t('แก้ไขโดย')}</th><th className="hidden md:table-cell">{t('ขนาด')}</th><th>{t('สิทธิ์ของคุณ')}</th><th /></tr></thead>
             <tbody>{items.map((it) => <ItemRow key={it.kind + it.data.id} item={it} onMenu={actions.openMenu} onStar={actions.star} draggable={it.data.level >= LV.manage} />)}</tbody>
           </table>
