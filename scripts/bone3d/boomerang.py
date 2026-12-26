@@ -1,39 +1,41 @@
-"""No.8, the boomerang bone, after the drawing the owner sent (2026-12-26): the curved bone between the cheek and the gill cover, narrow at the top, bent forwards at its lower end,
-with fibres along it, a dark hollow on its rear edge and a ragged lower edge. The photo shows only a thin rim there, so its surface is painted here and build.py lays it on the skull as a bone of its own."""
+"""No.8, the boomerang bone, after the photo in which the owner circled it (2026-12-26): the bone between the cheek and the gill cover, a thick ridge in front, a wide thin wing behind, its tip bent forwards.
+    python3 scripts/bone3d/boomerang.py photo.jpg     -> boomerang.webp: its surface, turned round, in the place and the colours of skeleton.webp
+build.py lays it on the skull as a bone of its own."""
+import os, sys
 import cv2, numpy as np
-from scipy.interpolate import LinearNDInterpolator, CubicSpline
+from PIL import Image
+from scipy.interpolate import splev, splprep
 
-INNER = [(398, 414), (402, 445), (410, 485), (413, 525), (406, 560), (388, 588), (360, 606), (330, 614), (306, 612)]
-OUTER = [(420, 410), (438, 437), (454, 472), (465, 515), (468, 560), (460, 602), (438, 640), (396, 664), (340, 664)]
-curve = lambda p, n=160: CubicSpline(np.linspace(0, 1, len(p)), np.array(p, float))(np.linspace(0, 1, n))
-A, B = curve(INNER), curve(OUTER)
-rng = np.random.default_rng(8)
-def ragged():
-    """teeth on the lower edge, where the bone turns forwards"""
-    s = np.linspace(0, 1, 160); k = np.clip((s - .74) / .1, 0, 1); saw = (s * 26) % 1; return 1 - k * saw * .20
-OUT = A + (B - A) * ragged()[:, None]
-OUTLINE = np.concatenate([A, OUT[::-1]])
+FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'boomerang.webp')
+# its outline in the mirrored photo: ridge from the joint at the top to the tip in front, then back along the lower edge and the wing
+EDGE = np.array([(391, 199), (398, 213), (411, 236), (423, 258), (430, 282), (431.5, 304), (427, 325), (419, 345), (400, 356), (376, 375), (350, 391), (326, 403), (303, 411), (326, 417.5), (360, 419.5), (400, 420), (440, 416.5),
+                 (475, 406.5), (504, 391), (524, 374), (530, 359), (528, 338), (523, 318), (517, 301), (507, 286), (493, 271), (470, 259), (446, 247), (426, 233), (412, 216), (402, 201)], float)
+A = np.array([[.95, 0, 398 - .95 * 393], [0, 1.12, 413 - 1.12 * 203]])  # photo -> skeleton.webp
+at = lambda p: p @ A[:, :2].T + A[:, 2]
+def outline():
+    out = []
+    for a, b in ((0, 12), (12, len(EDGE) - 1)): out.append(np.array(splev(np.linspace(0, 1, 140), splprep(EDGE[a:b + 1].T, s=6)[0])).T)  # two smooth lines, the tip stays sharp
+    return at(np.concatenate(out))
+OUTLINE = outline()
 
-def coords(W, H):
-    """for every px: s = along the bone (0 top, 1 front end), w = across it (0 cheek, 1 gill cover)"""
-    n = 24; s = np.repeat(np.linspace(0, 1, 160), n); w = np.tile(np.linspace(-.12, 1.12, n), 160); P = np.repeat(A, n, 0) + (np.repeat(B, n, 0) - np.repeat(A, n, 0)) * w[:, None]
-    uu, vv = np.meshgrid(np.arange(W), np.arange(H)); q = np.zeros((H, W, 2), np.float32); box = np.s_[395:680, 290:485]
-    q[box] = np.nan_to_num(LinearNDInterpolator(P, np.c_[s, w])(uu[box], vv[box]), nan=-1); return q[..., 0], q[..., 1]
+def cover(W, H):
+    m = np.zeros((H * 4, W * 4), np.uint8); cv2.fillPoly(m, [np.round((OUTLINE + .5) * 4).astype(np.int32)], 255); return cv2.resize(m, (W, H), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
 
 def paint(rgb):
-    H, W = rgb.shape[:2]; s, w = coords(W, H); m = np.zeros((H * 4, W * 4), np.uint8); cv2.fillPoly(m, [np.round((OUTLINE + .5) * 4).astype(np.int32)], 255); m = cv2.resize(m, (W, H), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
-    def fibres(across, along, seed):  # noise that is long along the bone
-        r = np.random.default_rng(seed).random((along + 2, across + 2)).astype(np.float32); x, y = w.clip(0, 1) * across, s.clip(0, 1) * along + .8 * w.clip(0, 1); return cv2.remap(r, x.astype(np.float32), y.astype(np.float32), cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT)
-    st = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
-    # real bone: the fan of the gill cover, whose lines run out from one point, laid along the bone
-    th = np.radians(84 - 40 * w.clip(-.1, 1.1)); r = 52 + 150 * s.clip(0, 1); own = cv2.remap(rgb, (443 + r * np.cos(th)).astype(np.float32), (428 + r * np.sin(th)).astype(np.float32), cv2.INTER_CUBIC).astype(np.float32)
-    own = own + (own - cv2.GaussianBlur(own, (0, 0), 2.2)) * 1.3; c = own * np.array([.97, .95, .90], np.float32)
-    # furrows along it: thin, dark, each only for a part of the way
-    light = np.ones((H, W), np.float32); wob = .035 * (fibres(3, 7, 6) - .5)
-    for n, at in enumerate(np.array([.10, .19, .27, .36, .43, .51, .58, .66, .74, .82, .90])):
-        a, b = rng.uniform(-.1, .35), rng.uniform(.6, 1.1); k = st(a, a + .12, s) * (1 - st(b - .12, b, s)); d = np.abs(w + wob - at - .02 * np.sin(s * 5 + n)); light *= 1 - k * rng.uniform(.30, .62) * np.exp(-(d / .013) ** 2); light *= 1 + k * .10 * np.exp(-((d - .028) / .014) ** 2)
-    hollow = st(.60, .70, w + .16 * (fibres(4, 60, 4) - .5)) * (1 - st(.90, .97, w)) * st(.12, .34, s) * (1 - st(.70, .88, s)); light *= 1 - .70 * hollow     # the dark band beside the gill cover, with a frayed edge
-    tips = st(.50, .95, w) * st(.70, .82, s); light *= 1 - .62 * tips * st(.48, .60, fibres(3, 60, 5))                                                    # dark gaps between the teeth below
-    light *= 1 - .50 * (1 - st(.0, .05, w)); light *= .86 + .14 * st(.0, .12, s); c = c * light.clip(.12, 1.15)[..., None] ** np.array([.95, 1.0, 1.10])
-    shade = cv2.GaussianBlur(m, (0, 0), 4)[..., None] * .42  # and it throws a little shadow on what lies under it
-    out = rgb * (1 - shade * (1 - m[..., None])); return (out * (1 - m[..., None]) + c * m[..., None]).clip(0, 255).astype(np.uint8)
+    H, W = rgb.shape[:2]; m = cover(W, H); c = np.array(Image.open(FILE).convert('RGB')).astype(np.float32); shade = cv2.GaussianBlur(np.roll(m, (3, 2), (0, 1)), (0, 0), 4)[..., None] * .62  # its shadow on what lies under it
+    line = np.zeros((H * 4, W * 4), np.uint8); cv2.polylines(line, [np.round((OUTLINE[8:134] + (-1.8, -.6) + .5) * 4).astype(np.int32)], False, 255, 13, cv2.LINE_AA); line = cv2.GaussianBlur(cv2.resize(line, (W, H), interpolation=cv2.INTER_AREA).astype(np.float32) / 255, (0, 0), .9)[..., None]
+    rgb = rgb * (1 - line * np.array([.62, .67, .74], np.float32))  # the dark furrow in front of its ridge
+    run = np.zeros((H, W), np.uint8); cv2.polylines(run, [np.round(OUTLINE[8:134] + (5.5, 1.5)).astype(np.int32)], False, 255, 5, cv2.LINE_AA); run = cv2.GaussianBlur(run.astype(np.float32) / 255, (0, 0), 2.2)[..., None]; c = c + (255 - c) * .42 * run  # the ridge catches the light
+    m = m[..., None]; return (rgb * (1 - shade * (1 - m)) * (1 - m) + c * m).clip(0, 255).astype(np.uint8)
+
+if __name__ == '__main__':
+    base = np.array(Image.open(os.path.join(os.path.dirname(FILE), 'skeleton.webp')).convert('RGB')); H, W = base.shape[:2]; p = np.array(Image.open(sys.argv[1]).convert('RGB'))[:, ::-1]
+    q = cv2.warpAffine(p, A, (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT); m = cover(W, H) > .5; inn = cv2.erode(m.astype(np.uint8), np.ones((5, 5))) > 0
+    lab = cv2.cvtColor(q.astype(np.float32) / 255, cv2.COLOR_RGB2LAB); own = cv2.cvtColor(base.astype(np.float32) / 255, cv2.COLOR_RGB2LAB); ref = np.zeros((H, W), bool); ref[440:640, 330:590] = True; ref &= own[..., 0] > 55
+    l = lab[..., 0]; wide = cv2.GaussianBlur(l * inn, (0, 0), 28) / (cv2.GaussianBlur(inn.astype(np.float32), (0, 0), 28) + 1e-3)
+    fine = l - wide; l = own[..., 0][ref].mean() - 4 + (wide - wide[inn].mean()) * .50 + fine * 1.25; l = l + (l - cv2.GaussianBlur(l, (0, 0), 1.6)) * .9   # its own light and dark, as bright as the bones around it
+    a, b = (own[..., k][ref].mean() + (lab[..., k] - lab[..., k][inn].mean()) * .12 for k in (1, 2))
+    dark = (76 - l).clip(0, 40); a, b = a + dark * .10, b + dark * .30  # shade on bone is brown
+    c = cv2.cvtColor(np.dstack([l.clip(12, 96), a, b]).astype(np.float32), cv2.COLOR_LAB2RGB).clip(0, 1) * 255
+    at_ = __import__('scipy.ndimage').ndimage.distance_transform_edt(~inn, return_distances=False, return_indices=True); c = c[at_[0], at_[1]]; far = cv2.dilate(m.astype(np.uint8), np.ones((15, 15))) == 0; c[far] = 0
+    Image.fromarray(c.astype(np.uint8)).save(FILE, quality=93, method=6)

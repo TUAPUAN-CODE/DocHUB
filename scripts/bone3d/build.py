@@ -125,7 +125,7 @@ for k in ID:
     m = L == ID[k]
     if k in ('up', 'low', 'rib'): m = m | (nd.binary_dilation(m, iterations=9) & (L == ID['spine']) & (np.abs(vv - (top(uu) if k == 'up' else bot(uu))) < 9))  # their roots sit in the back bone
     elif k in ('pre', 'boom'): pass
-    elif k in ('head', 'cheek'): m = nd.binary_dilation(m, iterations=1) & (M | VEIL) | (L == ID['boom']) & ((uu < 440) if k == 'head' else (uu >= 440))  # the skull goes on under the boomerang bone
+    elif k in ('head', 'cheek'): m = nd.binary_dilation(m, iterations=1) & (M | VEIL) | (L == ID['boom']) & (poly(CHEEK) == (k == 'cheek'))  # the skull goes on under the boomerang bone
     else: m = nd.binary_dilation(m, iterations=1) & (M | VEIL)
     parts.append(solid(k, m, *((5, 6.2) if k in ('head', 'cheek') else (4, 4) if k == 'boom' else (5, 5.6) if k in ('tail', 'd2', 'anal', 'pelv', 'pect') else (4.2, 5.2))))
 # the back bone goes on into the skull: the first vertebrae once more
@@ -142,7 +142,7 @@ for q in order:
     PO.append(np.c_[(q['P'] * 3200).round(), np.full(n, ins)].astype(np.int16)); NO.append(np.c_[(q['N'] * 127).round(), np.full(n, g * 16 + part)].astype(np.int8)); UV.append((np.c_[(q['uv'][:, 0] + .5) / W, (q['uv'][:, 1] + .5) / H].clip(0, 1) * 65535).round().astype(np.uint16))
 I = np.concatenate(I); PO = np.concatenate(PO); NO = np.concatenate(NO); UV = np.concatenate(UV); assert base < 65536, base
 
-SPOT = {8: (436, 545), 9: (742, 268), 4: (1012, 272), 6: (1215, 352), 7: (1552, 482), 5: (520, 545), 3: (792, 540), 2: (1172, 548), 1: (1100, 405), 10: (1330, 487)}
+SPOT = {8: (437, 548), 9: (742, 268), 4: (1012, 272), 6: (1215, 352), 7: (1552, 482), 5: (556, 520), 3: (792, 540), 2: (1172, 548), 1: (1100, 405), 10: (1330, 487)}
 spot = {}
 for n, (u, v) in SPOT.items():
     c = np.argwhere(np.isin(L, [k for k, p in PART.items() if p == n and k != ID['veil']]) & (dist > 1.5)); v, u = c[np.hypot(c[:, 1] - u, c[:, 0] - v).argmin()]; k = next(a for a, b in ID.items() if b == L[v, u]); spot[str(n)] = [round(float(x), 3) for x in ray(np.float64(u), np.float64(v), np.float64(Z[k][v, u] + T[k][v, u]))]
