@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { createEye } from './camera';
 import { openLayout, type MeshInfo } from './data';
 import * as S from './shaders';
-import { addSurroundings, type LandFiles } from './surroundings';
+import type { LandFiles } from './maps';
+import { addSurroundings } from './surroundings';
 
 /** [name, x0, y0, x1, y1] in metres; x to the right and y up on the floor plan */
 export type Room = readonly [string, number, number, number, number];
@@ -191,7 +192,8 @@ export function createLayoutScene(canvas: HTMLCanvasElement, files: LayoutFiles,
   const near = low ? 70 : 150;
   const render = () => {
     aim(); { const k = Math.min(1, Math.max(0, (view.d - 150) / 190)); U.uSky.value = k * k * (3 - 2 * k); U.uFall.value = -Math.log(view.d) * .62; U.uWide.value = cam.aspect; fall.visible = U.uThrough.value > .01; flare.visible = U.uFlare.value > .01; landAt(view.d); }
-    const high = view.d > 9000; // the factory is smaller than a pixel frustum.setFromProjectionMatrix(P4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const high = view.d > 9000; // the factory is smaller than a pixel
+    frustum.setFromProjectionMatrix(P4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     for (const t of tiles) t.o.visible = !high && (!t.small || cam.position.distanceTo(t.s.center) - t.s.radius < near) && frustum.intersectsSphere(t.s);
     for (const g of things) g.o.visible = !high && (g.size > 1.6 || view.d < near * 1.4); fanMesh.visible = view.d < near * 1.6;
     gl.render(scene, cam);

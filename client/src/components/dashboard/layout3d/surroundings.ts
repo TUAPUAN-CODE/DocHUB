@@ -1,8 +1,6 @@
 import * as THREE from 'three';
 
-/** land.json, written with the pictures by scripts/layout3d/land.py. Things: [x, y, w, d, turn, height, colour], trees: [x, y, width] */
-export interface Land { a: number[]; b: number[]; m: number[]; c: number[]; road: number[][]; tree: number[][]; house: number[][]; hall: number[][] }
-export interface LandFiles { a: ImageBitmap | HTMLImageElement; b: ImageBitmap | HTMLImageElement; m: ImageBitmap | HTMLImageElement; c: ImageBitmap | HTMLImageElement; info: Land }
+import { type LandFiles, MAPS } from './maps';
 
 /**
  * The land round the factory: the neighbourhood, Songkhla, the peninsula and the region as satellite maps inside each other, with trees, houses and halls that stand up near the
@@ -79,14 +77,14 @@ export function addSurroundings(scene: THREE.Scene, land: LandFiles, uniforms: R
   const dark = (a: number[], b: number[], round: number) => { const g = new THREE.InstancedBufferGeometry(); at(g, 'position', [-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3); at(g, 'a', a, 4, true); at(g, 'b', b, 4, true); g.instanceCount = a.length / 4; return add(g, DARK_V, DARK_F, 1, { transparent: true, depthWrite: false }, { uRound: { value: round } }); };
 
   // ---- the maps, the largest first; the last one is real ground with a hole under the factory
-  const I = land.info, ta = picture(land.a, low ? 2 : 8), tb = picture(land.b, 4), tm = picture(land.m, 2), tc = picture(land.c, 2), V4 = (r: number[]) => ({ value: new THREE.Vector4(...(r as [number, number, number, number])) }), grow = (r: number[], k: number) => [r[0] - k, r[1] - k, r[2] + k, r[3] + k];
+  const I = land.info, tx = MAPS.map((k) => picture(land[k], k !== 'a' ? 2 : low ? 2 : 8)), V4 = (r: number[]) => ({ value: new THREE.Vector4(...(r as [number, number, number, number])) }), grow = (r: number[], k: number) => [r[0] - k, r[1] - k, r[2] + k, r[3] + k];
   const quad = (v: number[], a: number, b: number, c: number, d: number, z = Z0) => v.push(a, b, z, c, b, z, c, d, z, a, b, z, c, d, z, a, d, z);
   const map = (v: number[], order: number, tIn: THREE.Texture, uIn: number[], tOut: THREE.Texture, uOut: number[], soft: number, near: boolean) => { const g = new THREE.BufferGeometry(); at(g, 'position', v, 3); return add(g, LAND_V, LAND_F, order, near ? {} : { depthTest: false, depthWrite: false }, { tIn: { value: tIn }, uIn: V4(uIn), tOut: { value: tOut }, uOut: V4(uOut), uSoft: { value: soft }, uNear: { value: near ? 1 : 0 } }); };
-  const world: number[] = [], half: number[] = [], around: number[] = [], ground: number[] = []; quad(world, I.c[0], I.c[1], I.c[2], I.c[3]); quad(half, I.m[0], I.m[1], I.m[2], I.m[3]); quad(around, I.b[0], I.b[1], I.b[2], I.b[3]);
+  const ground: number[] = [];
   { const F = grow(I.a, 260), [x0, y0, x1, y1] = PLATE, k = -.235; quad(ground, F[0], F[1], F[2], y0); quad(ground, F[0], y1, F[2], F[3]); quad(ground, F[0], y0, x0, y1); quad(ground, x1, y0, F[2], y1);
     quad(ground, x0, y0, x1, -46.1, k); quad(ground, x0, 113.1, x1, y1, k); quad(ground, x0, -46.1, -21.7, 113.1, k); quad(ground, 214.6, -46.1, x1, 113.1, k); } // over the empty edge of the floor picture, up to the white line of the road
-  map(world, -9, tm, I.m, tc, I.c, 90000, false); map(half, -8, tb, I.b, tm, I.m, 1800, false); map(around, -7, tb, I.b, tm, I.m, 1800, false);
-  const close = [map(ground, -5, ta, I.a, tb, I.b, 160, true)];
+  const far = MAPS.slice(0, -1).map((k, i) => { const v: number[] = [], r = I[k], q = I[MAPS[i + 1]]; quad(v, r[0], r[1], r[2], r[3]); return { m: map(v, -9 + i * .5, tx[i + 1], q, tx[i], r, k === 'n' ? 300 : (q[2] - q[0]) * .06, false), half: Math.min(q[3] - q[1], q[2] - q[0]) / 2, wide: r[2] - r[0] }; });
+  const close = [map(ground, -5, tx[6], I.a, tx[5], I.n, 300, true)];
 
   // ---- halls, houses, cars and trees near the factory
   const stand = (list: number[][], s: ReturnType<typeof shape>, f: string, h = 1) => { const a: number[] = [], b: number[] = [], sa: number[] = [], sb: number[] = []; for (const [x, y, w, d, r, t, c] of list) { a.push(x, y, w, d); b.push(r, t * h, c, 0); sa.push(x + t * .35, y + t * .19, w + t * .7, d + t * .38); sb.push(r, 0, 0, 0); } if (a.length) close.push(many(s, a, b, f), dark(sa, sb, 0)); };
@@ -101,5 +99,5 @@ export function addSurroundings(scene: THREE.Scene, land: LandFiles, uniforms: R
     line(x0 - 8, y0 - 8, x1 - 4, y0 - 8); line(x0 - 8, y1 + 8, x1 - 4, y1 + 8); line(x0 - 8, y0, x0 - 8, y1);
     const s = low ? [6, 5] : [7, 6]; close.push(many(shape([{ t: ball(.5, .62, .36, s[0]), part: 0, round: [0, 0, .55] }, { t: ball(.34, .86, .2, s[1]), part: 0, round: [0, 0, .75] }, { t: block(-.05, -.05, 0, .05, .05, .4), part: 1 }]), ta2, tb2, TREE_F), dark(da, db, 1)); }
   /** d = distance of the camera: from very high the small things are not drawn */
-  return (d: number) => { for (const m of close) m.visible = d < 16000; };
+  return (d: number) => { for (const m of close) m.visible = d < 16000; for (const f of far) f.m.visible = f.wide > d * .04 && (f.half < d * 2.2 || f.half < 30000); };
 }

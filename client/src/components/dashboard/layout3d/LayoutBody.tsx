@@ -9,11 +9,12 @@ import { isAdminRole } from '@/types';
 import { createFilmScene, hasCard } from './film';
 import type { LayoutScene, Room, View } from './model';
 import { MAP_LABELS } from './mapLabels';
-import { around, cloudsAt, COLD, LAST, lightAt, namesAt, throughAt, Tour, tourStops, tourView } from './tour';
+import { type LandFiles, MAPS } from './maps';
+import { around, type Clip, ClipTour, cloudsAt, COLD, LAST, lightAt, namesAt, throughAt, Tour, tourStops, tourView } from './tour';
 import { isFresh, MatchDialog, RoomDevices, toneOf, ValueLine, valuesByRoom } from './RoomValues';
 
 /** raise by one after changing any file in server/assets/layout3d (browsers keep the old ones otherwise) */
-const FILES_VERSION = 4;
+const FILES_VERSION = 5;
 const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const phone = () => !!window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 700;
 /** a new label stays hidden until it has its place (not a style prop: React would set it again at every new value) */
@@ -32,11 +33,14 @@ function file(name: string, kind: 'arraybuffer' | 'blob', onProgress?: (k: numbe
   return p;
 }
 const bitmap = (name: string, k?: (n: number) => void) => file(name, 'blob', k).then((b: Blob) => createImageBitmap(b));
+/** a phone gets the maps at half size (memory) */
+const half = (b: ImageBitmap) => createImageBitmap(b, { resizeWidth: b.width >> 1, resizeHeight: b.height >> 1, resizeQuality: 'high' }).then((h) => { b.close(); return h; }, () => b);
+const landFiles = async (low: boolean) => { const [info, ...p] = await Promise.all([file('land.json', 'arraybuffer'), ...MAPS.map((k) => bitmap(`land-${k}.webp`).then((b) => (low && k !== 'a' ? half(b) : b)))]); return { ...Object.fromEntries(MAPS.map((k, i) => [k, p[i]])), info: JSON.parse(new TextDecoder().decode(info)) } as LandFiles; };
 
 /** Widget "ผังโรงงาน 3D": the whole factory in 3D with people, belts, steam, fans and lorries moving. docs/layout.md */
 export function LayoutBody({ editing }: { editing?: boolean }) {
-  const box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), tags = useRef<HTMLDivElement>(null), marks = useRef<HTMLDivElement>(null);
-  /** the real scene, or its pictures (film.ts) when the browser gives no WebGL2 */
+  const box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), tags = useRef<HTMLDivElement>(null), marks = useRef<HTMLDivElement>(null), reel = useRef<HTMLDivElement>(null);
+  /** the real scene, or videos of it (film.ts) when the browser gives no WebGL2 */
   const [film, setFilm] = useState(() => !hasCard());
   const scene = useRef<(Omit<LayoutScene, 'info' | 'rooms'> & { rooms: Room[]; film?: (p: number) => void }) | null>(null), act = useRef<{ fly: (v: View, ms?: number) => void; draw: () => void; stage: (k: number) => void } | null>(null);
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -70,7 +74,7 @@ export function LayoutBody({ editing }: { editing?: boolean }) {
 
   useEffect(() => {
     let dead = false, raf = 0, last = 0, t = 4, seen = true, dirty = true, cap = 2, slow = 0, fast = 0, W = 0, H = 0, lost = false;
-    let trip: { a: View; b: View; t: number; ms: number; then?: number } | null = null, list: Room[] = [], tour: Tour | null = !showing() ? new Tour(calm() ? 0 : -1) : film ? new Tour(1) : null, told = 0;
+    let trip: { a: View; b: View; t: number; ms: number; then?: number } | null = null, list: Room[] = [], tour: Tour | ClipTour | null = film || showing() ? null : new Tour(calm() ? 0 : -1), told = 0;
     const root = box.current!, cv = canvas.current!, low = phone(), clean: (() => void)[] = [];
     const scale = () => root.getBoundingClientRect().width / (root.clientWidth || 1) || 1; // the dashboard canvas is zoomed with CSS
     const size = () => { const s = scene.current; if (!s || !root.clientWidth) return; W = root.clientWidth; H = root.clientHeight; s.setSize(W, H, Math.min(cap, Math.max(.6, (window.devicePixelRatio || 1) * scale()))); dirty = true; };
@@ -98,10 +102,10 @@ export function LayoutBody({ editing }: { editing?: boolean }) {
     const frame = (now: number) => {
       raf = 0; const s = scene.current; if (dead || !s || lost || !seen || document.hidden) return;
       const dt = Math.min(.1, (now - (last || now)) / 1000), l = live.current; last = now;
-      if (l.play) { t += dt; dirty = true; }
+      if (l.play && !film) { t += dt; dirty = true; }
       if (trip) { trip.t += dt * 1000; const k = ease(Math.min(1, trip.t / trip.ms)), { a, b } = trip; for (const q of ['x', 'y', 'z', 'az', 'el'] as const) s.view[q] = a[q] + (b[q] - a[q]) * k; s.view.d = Math.exp(Math.log(a.d) + (Math.log(b.d) - Math.log(a.d)) * k); if (trip.t >= trip.ms) { const n = trip.then; trip = null; if (n !== undefined) { tour = new Tour(n); setStage(told = n); } } dirty = true; }
       else if (tour) {
-        if (!tour.resting) { tour.step(dt, now, held.size > 0); if (calm() && !held.size) tour.p = tour.to; dirty = true; }
+        if (!tour.resting) { tour.step(dt, now, held.size > 0); if (!film && calm() && !held.size) tour.p = tour.to; dirty = true; }
         if (dirty) {
           const sway = l.play && !calm() ? Math.sin(t * .22) * .035 : 0, v = tourView(tour.p, stops()); // it never stands quite still
           if (s.film) s.film(tour.p); else Object.assign(s.view, v, { az: v.az + sway }); s.setClouds(cloudsAt(tour.p), throughAt(tour.p), lightAt(tour.p)); if (tags.current) tags.current.style.opacity = String(namesAt(tour.p)); if (tour.stage !== told) setStage(told = tour.stage);
@@ -110,7 +114,7 @@ export function LayoutBody({ editing }: { editing?: boolean }) {
       else if (l.spin && !held.size) { s.view.az += dt * .035; dirty = true; }
       if (dirty) {
         dirty = false; s.move(t); s.render(); place(); placeMarks();
-        if (dt > 0) { if (dt > .045) slow++; else if (dt < .02) fast++; if (slow + fast > 50) { const c = slow > 30 ? Math.max(.7, cap * .8) : cap; slow = fast = 0; if (c !== cap) { cap = c; size(); } } } // a weak graphics card gets fewer pixels, not fewer pictures per second
+        if (dt > 0 && !film) { if (dt > .045) slow++; else if (dt < .02) fast++; if (slow + fast > 50) { const c = slow > 30 ? Math.max(.7, cap * .8) : cap; slow = fast = 0; if (c !== cap) { cap = c; size(); } } } // a weak graphics card gets fewer pixels, not fewer pictures per second
       }
       raf = requestAnimationFrame(frame);
     };
@@ -146,20 +150,27 @@ export function LayoutBody({ editing }: { editing?: boolean }) {
     const menu = (e: Event) => { if (!live.current.editing) e.preventDefault(); };
     const on = (el: any, n: string, f: any, o?: any) => { el.addEventListener(n, f, o); clean.push(() => el.removeEventListener(n, f, o)); };
     on(cv, 'pointerdown', down); on(cv, 'pointermove', drag); on(cv, 'pointerup', up); on(cv, 'pointercancel', up); on(cv, 'wheel', wheel, { passive: false }); on(cv, 'contextmenu', menu); on(document, 'visibilitychange', wake);
-    on(cv, 'webglcontextlost', (e: Event) => { e.preventDefault(); lost = true; setReady(false); setFilm(true); }); // the graphics card stopped: go on with the pictures
+    on(cv, 'webglcontextlost', (e: Event) => { e.preventDefault(); lost = true; setReady(false); setFilm(true); }); // the graphics card stopped: go on with the videos
     on(document, 'fullscreenchange', () => { setFull(document.fullscreenElement === root); setTimeout(size, 60); });
     const ro = new ResizeObserver(() => { size(); wake(); }); ro.observe(root); const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; wake(); }); io.observe(root); clean.push(() => { ro.disconnect(); io.disconnect(); });
 
     (async () => {
       try {
         if (film) {
-          const b: ArrayBuffer = await file('film.bin', 'arraybuffer', (n) => { if (!dead) setPart(n); }); if (dead) return;
-          const s = scene.current = createFilmScene(cv, b, redraw); list = s.rooms; setRooms(list); size(); s.film(tour!.p); setStage(told = tour!.stage); if (tags.current) tags.current.style.opacity = String(namesAt(tour!.p)); setReady(true); redraw(); return;
+          const from = showing() ? 1 : calm() ? 0 : -1, first = from < 0 ? file('film-in.mp4', 'blob', (n) => { if (!dead) setPart(n); }) : file(`film-${from}.webp`, 'blob', (n) => { if (!dead) setPart(n); });
+          const [info, b0] = await Promise.all([file('film.json', 'arraybuffer'), first]); if (dead) return;
+          const s = createFilmScene(cv, reel.current!, JSON.parse(new TextDecoder().decode(info)), redraw); clean.push(() => s.dispose()); await (from < 0 ? s.addClip('in', b0) : s.addStill(from, b0)); if (dead) return;
+          scene.current = s; const way = tour = new ClipTour(from, s.player, calm()); list = s.rooms; setRooms(list); size(); s.film(way.p); setStage(told = way.stage); if (tags.current) tags.current.style.opacity = String(namesAt(way.p));
+          void (async () => { // the rest while the first clip plays
+            for (const i of [0, 1, 2]) if (i !== from) { const b = await file(`film-${i}.webp`, 'blob').catch(() => null); if (dead) return; if (b) void s.addStill(i, b).then(() => { if (!dead && way.resting && way.p === i) s.player.rest(i); }); }
+            for (const c of ['a', 'b', 'b-up', 'a-up'] as Clip[]) { const b = await file(`film-${c}.mp4`, 'blob').catch(() => null); if (dead) return; if (b) void s.addClip(c, b); }
+          })();
+          setReady(true); redraw(); return;
         }
         const k = [0, 0], tell = (i: number) => (n: number) => { k[i] = n; if (!dead) setPart(k[0] * .5 + k[1] * .5); };
-        const [m, model, floor, signs, steamPic] = await Promise.all([import('./model'), file('layout.bin', 'arraybuffer', tell(0)), bitmap(low ? 'floor-m.webp' : 'floor.webp', tell(1)), bitmap('signs.webp'), bitmap('steam.webp')]), land = await Promise.all([bitmap('land-a.webp'), bitmap('land-b.webp'), bitmap('land-c.webp'), bitmap('land-m.webp'), file('land.json', 'arraybuffer')]);
+        const [m, model, floor, signs, steamPic] = await Promise.all([import('./model'), file('layout.bin', 'arraybuffer', tell(0)), bitmap(low ? 'floor-m.webp' : 'floor.webp', tell(1)), bitmap('signs.webp'), bitmap('steam.webp')]), land = await landFiles(low);
         if (dead) return;
-        const s = scene.current = m.createLayoutScene(cv, { model, floor, signs, steam: steamPic, land: { a: land[0], b: land[1], c: land[2], m: land[3], info: JSON.parse(new TextDecoder().decode(land[4])) } }, low); if (/debug|gpu/.test(localStorage.getItem('layout3d') ?? '')) (window as any).__layout = s; // for support and the picture script
+        const s = scene.current = m.createLayoutScene(cv, { model, floor, signs, steam: steamPic, land }, low); if (/debug|gpu/.test(localStorage.getItem('layout3d') ?? '')) (window as any).__layout = s; // for support and the picture script
         list = s.rooms as Room[]; setRooms(list); size();
         if (tour) { Object.assign(s.view, tourView(tour.p, stops())); s.setClouds(cloudsAt(tour.p), throughAt(tour.p), lightAt(tour.p)); if (tags.current) tags.current.style.opacity = '0'; s.move(t); s.render(); setReady(true); redraw(); }
         else { const h = s.home(); Object.assign(s.view, { ...h, d: h.d * 1.25, el: h.el + .25 }); s.move(t); s.render(); setReady(true); fly(h, 1800); }
@@ -184,8 +195,9 @@ export function LayoutBody({ editing }: { editing?: boolean }) {
   const r = sel === null ? null : rooms[sel], rv = r ? values.get(r[0]) : undefined;
   const notice = values.size > 0 && !fresh ? `ไม่ได้รับค่าใหม่จาก XWEB${xweb.data?.error ? ` — ${xweb.data.error}` : ''}` : admin && xweb.status === 400 ? xweb.error : xweb.data?.canEdit && !values.size ? xweb.data.error ?? 'ยังไม่ได้จับคู่อุปกรณ์ XWEB กับห้อง — กดปุ่มตั้งค่าทางขวา' : null;
   return (
-    <div ref={box} className="relative h-full w-full select-none overflow-hidden bg-[#0d131b] text-white" style={{ borderRadius: full ? 0 : 'var(--widget-radius)' }} onMouseDown={(e) => !editing && e.stopPropagation()}>
+    <div ref={box} className={cn('relative h-full w-full select-none overflow-hidden bg-[#0d131b] text-white', film && '[&_*]:!backdrop-blur-none')} style={{ borderRadius: full ? 0 : 'var(--widget-radius)' }} onMouseDown={(e) => !editing && e.stopPropagation()}>
       {!ready && still && <img src={still} alt="ผังโรงงาน 3 มิติ" className={cn('absolute inset-0 h-full w-full object-contain', !failed && 'opacity-60')} />}
+      {film && <div ref={reel} aria-hidden className={cn('absolute inset-0 isolate overflow-hidden', !ready && 'invisible')} />}
       <canvas key={film ? 'film' : 'gpu'} ref={canvas} className={cn('absolute inset-0 h-full w-full touch-none transition-opacity duration-500', !film && 'cursor-grab active:cursor-grabbing', ready ? 'opacity-100' : 'pointer-events-none opacity-0', editing && 'pointer-events-none')} />
       <div ref={tags} className={cn('pointer-events-none absolute inset-0 overflow-hidden', !ready && 'hidden')}>
         {rooms.map((x, i) => { const v = temps ? values.get(x[0]) : undefined; return <span key={i} ref={hide} className={cn('absolute left-0 top-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-center text-[11px] font-semibold leading-4 text-white shadow', v ? toneOf(v.state) : i === sel ? 'bg-sky-600' : 'bg-slate-900/75', i === sel && 'z-10 ring-2 ring-sky-400')}>{(names || !v) && x[0]}{v && <ValueLine v={v} />}</span>; })}

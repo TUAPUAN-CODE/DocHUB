@@ -1,9 +1,10 @@
 <!doctype html><html><body style="margin:0"><canvas id="c"></canvas><script type="module">
 import { createLayoutScene } from '/src/components/dashboard/layout3d/model.ts';
-import { cloudsAt, COLD, lightAt, throughAt, tourStops, tourView } from '/src/components/dashboard/layout3d/tour.ts';
-const get = (n) => fetch('/model/' + n), pic = async (n) => createImageBitmap(await (await get(n)).blob());
-const c = document.getElementById('c'), s = createLayoutScene(c, { model: await (await get('layout.bin')).arrayBuffer(), floor: await pic('floor.webp'), signs: await pic('signs.webp'), steam: await pic('steam.webp'), land: { a: await pic('land-a.webp'), b: await pic('land-b.webp'), m: await pic('land-m.webp'), c: await pic('land-c.webp'), info: await (await get('land.json')).json() } }, false);
-/** the picture at place p of the flight, w x h pixels */
-window.shoot = (p, w, h, scale, quality) => { s.setSize(w, h, scale); Object.assign(s.view, { roll: 0 }, tourView(p, tourStops(s.frame, s.rooms.filter((r) => COLD.test(r[0]))))); s.setClouds(cloudsAt(p), throughAt(p), lightAt(p)); s.move(4 + p * 3); s.render(); return c.toDataURL('image/webp', quality); };
-window.rooms = s.rooms; window.ready = true;
+import { MAPS } from '/src/components/dashboard/layout3d/maps.ts';
+import { clipPlace, CLIPS, cloudsAt, COLD, FPS, lightAt, throughAt, tourStops, tourView } from '/src/components/dashboard/layout3d/tour.ts';
+const get = (n) => fetch('/model/' + n), pic = async (n) => createImageBitmap(await (await get(n)).blob()), land = { info: await (await get('land.json')).json() }; for (const k of MAPS) land[k] = await pic(`land-${k}.webp`);
+const c = document.getElementById('c'), s = createLayoutScene(c, { model: await (await get('layout.bin')).arrayBuffer(), floor: await pic('floor.webp'), signs: await pic('signs.webp'), steam: await pic('steam.webp'), land }, false);
+/** the picture at place p of the flight, w x h times scale pixels */
+let size = ''; window.shoot = (p, w, h, scale, type, quality) => { if (size !== (size = `${w} ${h} ${scale}`)) s.setSize(w, h, scale); Object.assign(s.view, { roll: 0 }, tourView(p, tourStops(s.frame, s.rooms.filter((r) => COLD.test(r[0]))))); s.setClouds(cloudsAt(p), throughAt(p), lightAt(p)); s.move(4 + p * 3); s.render(); return c.toDataURL(type, quality); };
+window.place = clipPlace; window.clips = CLIPS; window.fps = FPS; window.rooms = s.rooms; window.ready = true;
 </script></body></html>

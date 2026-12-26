@@ -1,6 +1,6 @@
 """
-The land round the factory at four scales (docs/layout.md), from free satellite pictures (src/sat/README.md: Sentinel-2 cloudless 2016 CC BY 4.0, NASA Blue Marble):
-  land-a.webp  the neighbourhood, 3.1 x 2.0 km     land-b.webp  Songkhla, 24.5 x 15.9 km     land-m.webp  the peninsula, 600 x 600 km     land-c.webp  the region, 9000 x 9000 km
+The land round the factory at seven scales (docs/layout.md), from free satellite pictures (src/sat/README.md: Sentinel-2 cloudless 2016 CC BY 4.0, NASA Blue Marble):
+  land-a.webp the neighbourhood 3.1 km wide, -n the town round it 9.6 km, -b Songkhla 24.5 km, -k the lake and Hat Yai 110 km, -m the peninsula 600 km, -l 2400 km, -c the region 9000 km
   land.json    trees and houses near the factory
 The satellite sees 10 m per pixel: for the neighbourhood its colours are laid over a drawing with sharp roads, roofs and trees, traced by hand as points from the owner's maps.
 Coastlines: Natural Earth (public domain, src/coast.json).
@@ -70,10 +70,14 @@ road407, road414, road408 = [curve([XA(p) for p in q]) for q in (R407, R414, R40
 gate = [[(216, 60), (246, 60)], [(216, 10), (240, 10)]]  # from the factory's own road to Kanjanavanich Road
 
 # ---------------------------------------------------------------- satellite pictures
-M = 300000; F = 4.5e6; CROP = {'a': (156, 1371), 'b': (156, 1371), 'm': (369, 1158), 'c': (172, 1355)}
+CROP = {'a': (156, 1371), 'b': (156, 1371)}  # the other pictures are cut already
 def photo(k, rows, cols):
     """the pictures of one map put together, RGB 0..255"""
-    x0, x1 = CROP[k]; r = [np.hstack([cv2.imread(os.path.join(HERE, f'src/sat/{k}{j}{i}.jpg'))[:789, x0:x1, ::-1] for i in range(cols)]) for j in range(rows)]; return np.vstack(r).astype(np.float32)
+    x0, x1 = CROP.get(k, (0, 1520)); r = [np.hstack([cv2.imread(os.path.join(HERE, f'src/sat/{k}{j}{i}.jpg'))[:789, x0:x1, ::-1] for i in range(cols)]) for j in range(rows)]; c = np.vstack(r)
+    if k not in CROP:  # the outermost pixels of a screenshot are mixed with its frame
+        for j in range(rows): a, b = j * 784, j * 784 + 783; c[a:a + 2] = c[a + 2]; c[b - 1:b + 1] = c[b - 2]
+        for i in range(cols): a, b = i * 1520, i * 1520 + 1519; c[:, a:a + 2] = c[:, a + 2:a + 3]; c[:, b - 1:b + 1] = c[:, b - 2:b - 1]
+    return c.astype(np.float32)
 def tone(c, gamma, sat=1., gain=1.):
     c = 255 * (np.clip(c, 0, 255) / 255) ** gamma * gain; g = c.mean(2, keepdims=True); return g + (c - g) * sat
 def water(c, soft): r, g, b = c[..., 0], c[..., 1], c[..., 2]; k = ((np.minimum(g, b) > r + 14) & (b > g * .82)).astype(np.float32); return np.clip(cv2.GaussianBlur(cv2.morphologyEx(k, cv2.MORPH_OPEN, np.ones((5, 5))), (0, 0), soft) * 1.6 - .3, 0, 1)[..., None]
@@ -87,15 +91,43 @@ def coast(m, soft):
     d = cv2.distanceTransform((land < 128).astype(np.uint8), cv2.DIST_L2, 5) * m.m; t = np.clip(1 - d / soft, 0, 1); return (t * t * (3 - 2 * t))[..., None]
 def sharp(c, s, k): return c + (c - cv2.GaussianBlur(c, (0, 0), s)) * k
 
-def region():
-    c = photo('c', 3, 2); c = tone(c, .72, .92, 1.04); c = c + np.array([10, 12, 16], np.float32) * (1 - c.mean(2, keepdims=True) / 255); return picture((185 - F, 33 - F, 185 + F, 33 + F), sharp(c, 1.6, .5), 2368)
-def peninsula(c):
-    m = picture((185 - M, 33 - M, 185 + M, 33 + M), sharp(tone(photo('m', 2, 2), .74, .95, 1.03), 1.4, .5), 1578); u = (M / F * c.w / 2); a, b = c.w / 2 - u, c.w / 2 + u
-    sea = cv2.warpAffine(c.c, np.array([[m.w / (2 * u), 0, -a * m.w / (2 * u)], [0, m.h / (2 * u), -a * m.h / (2 * u)]], np.float32), (m.w, m.h), flags=cv2.INTER_CUBIC); big = sea; sea = cv2.GaussianBlur(sea, (0, 0), 5); k = coast(m, 42000); land = coast(m, 1500)
-    q = lambda c: cv2.GaussianBlur(c * land, (0, 0), 22) / np.maximum(.05, cv2.GaussianBlur(land[..., 0], (0, 0), 22))[..., None]  # towards the edge the land takes the colours of the region map
-    r = np.maximum(np.abs(m.gx / m.w - .5), np.abs(m.gy / m.h - .5))[..., None] * 2; e = np.clip((r - .25) / .55, 0, 1); m.c = m.c * (1 + (np.clip(q(big) / np.maximum(20, q(m.c)), .5, 1.8) - 1) * e * land); m.c = m.c * k + sea * (1 - k); return m
+def cut(m, box, w, h):
+    """a rectangle of a map in w x h pixels"""
+    k = m.m; u, v = (box[0] - m.x0) / k, (m.y1 - box[3]) / k; su, sv = w * k / (box[2] - box[0]), h * k / (box[3] - box[1]); return cv2.warpAffine(m.c, np.array([[su, 0, (.5 - u) * su - .5], [0, sv, (.5 - v) * sv - .5]], np.float32), (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+def level(k, hw, rows): hh = hw * rows * 784 / 3040; return (185 - hw, 33 - hh, 185 + hw, 33 + hh)
+def marble(k, hw, rows):
+    c = tone(photo(k, rows, 2), .72, .92, 1.04); c = c + np.array([10, 12, 16], np.float32) * (1 - c.mean(2, keepdims=True) / 255); return picture(level(k, hw, rows), sharp(c, 1.1, .45), 3040)
+def calm(c, soft):
+    """water without the patches where two satellite pictures meet"""
+    k = water(c, 2.); s = cv2.GaussianBlur(cv2.medianBlur(np.clip(c, 0, 255).astype(np.uint8), 31).astype(np.float32), (0, 0), soft); return k, s
+def sentinel(k, hw, out, fade, match):
+    """a Sentinel map; far from the coast it is the sea of the larger map, and towards its edge the land takes the colours of that map"""
+    c = tone(photo(k, 3, 2), .74, .95, 1.04); w, s = calm(c, 12); c = sharp(c, 1.1, .55); c = c * (1 - w * .85) + s * w * .85; m = picture(level(k, hw, 3), c, 3040); big = cut(out, m.box, m.w, m.h); land = coast(m, m.m * 6)
+    q = lambda c: cv2.resize(cv2.GaussianBlur(cv2.resize(c * land, None, fx=.25, fy=.25, interpolation=cv2.INTER_AREA), (0, 0), 11) / np.maximum(.05, cv2.GaussianBlur(cv2.resize(land, None, fx=.25, fy=.25, interpolation=cv2.INTER_AREA), (0, 0), 11))[..., None], (m.w, m.h))
+    if match: r = np.maximum(np.abs(m.gx / m.w - .5), np.abs(m.gy / m.h - .5))[..., None] * 2; e = np.clip((r - .3) / .55, 0, 1); m.c = m.c * (1 + (np.clip(q(big) / np.maximum(20, q(m.c)), .5, 1.8) - 1) * e * land)
+    f = coast(m, fade); m.c = m.c * f + cv2.GaussianBlur(big, (0, 0), 3) * (1 - f); return m
 def songkhla():
-    c = tone(photo('b', 2, 2), .74, .90, 1.05); k = water(c, 2.2); smooth = cv2.GaussianBlur(cv2.medianBlur(np.clip(c, 0, 255).astype(np.uint8), 21).astype(np.float32), (0, 0), 9); c = sharp(c, 1.2, .7); c = c * (1 - k * .85) + smooth * k * .85; return picture((*XB((0, 1038)), *XB((1600, 0))), c, 3888)
+    c = tone(photo('b', 2, 2), .74, .90, 1.05); k, s = calm(c, 9); c = sharp(c, 1.2, .7); c = c * (1 - k * .85) + s * k * .85; return picture((*XB((0, 1038)), *XB((1600, 0))), c, 3888)
+def town(b):
+    """9.6 x 6.2 km round the factory at 2.4 m: the satellite picture with crowns of trees, roofs and furrows where its colours show woods, villages and fields (single ones are not surveyed)"""
+    box = (185 - 4800, 33 - 3112, 185 + 4800, 33 + 3112); w, h = 4000, 2593; c = cut(b, box, w, h); c = sharp(c, 3.2, .8); m = picture(box, c, w); s = cv2.GaussianBlur(c, (0, 0), 5); R, G, B = s[..., 0], s[..., 1], s[..., 2]; l = s.mean(2)
+    wet = cv2.GaussianBlur(water(c, 3.)[..., 0], (0, 0), 2); wood = np.clip((G - R) / 16, 0, 1) * np.clip((118 - l) / 40, 0, 1) * (1 - wet); built = np.clip((l - 96) / 45, 0, 1) * np.clip(1.15 - np.abs(R - B - 14) / 42, 0, 1) * np.clip((R - G + 16) / 12, 0, 1) * (1 - wet); field = np.clip(1 - wood - built, 0, 1) * (1 - wet)
+    n = np.zeros((h, w), np.float32); r = np.random.default_rng(3)  # crowns, lit from the upper left
+    for size, count, power in ((3.4, 420000, 1.), (2.2, 520000, .8)):
+        X, Y = (r.random(count) * w).astype(int), (r.random(count) * h).astype(int); k = np.zeros((h, w), np.float32); np.add.at(k, (Y, X), .6 + r.random(count)); n += power * cv2.GaussianBlur(k, (0, 0), size / 2) * size * size
+    n = (n - n.mean()) / n.std(); light = n - cv2.warpAffine(n, np.float32([[1, 0, 1.3], [0, 1, 1.3]]), (w, h)); m.c *= (1 + wood * np.clip(n * .10 + light * .16, -.34, .4) + field * np.clip(n * .05 + light * .04, -.2, .2))[..., None]
+    PAL = [(172, 98, 72), (150, 84, 66), (206, 200, 192), (170, 166, 162), (126, 118, 112), (120, 142, 168), (186, 128, 92), (226, 226, 224)]
+    X, Y = r.random(60000) * w, r.random(60000) * h; used = np.zeros((h, w), np.uint8)
+    for x, y in zip(X, Y):  # roofs
+        i, j = int(x), int(y)
+        if r.random() > built[j, i] * 1.25 or used[j, i]: continue
+        big = 1 if r.random() < .93 else 2.6; a, W, D = (np.floor(x / 160) * 37 + np.floor(y / 130) * 17) % 7 * .22 + (r.random() < .5) * math.pi / 2, (3.2 + r.random() * 2.6) * big, (2.6 + r.random() * 1.6) * big; u, v = math.cos(a), math.sin(a); q = np.array([(x + p * u - o * v, y + p * v + o * u) for p, o in ((-W / 2, -D / 2), (W / 2, -D / 2), (W / 2, D / 2), (-W / 2, D / 2))]); g = .72 + .42 * min(1.2, l[j, i] / 140); col = [float(min(250, z * g)) for z in PAL[int(r.integers(len(PAL)))]]; P = lambda q: np.int32(np.round(q * 16))
+        cv2.fillConvexPoly(m.c, P(q + (1.2, 1.2)), [z * .42 for z in s[j, i].tolist()], cv2.LINE_AA, 4); cv2.fillConvexPoly(m.c, P(q), col, cv2.LINE_AA, 4); cv2.fillConvexPoly(m.c, P(np.array([q[0], q[1], (q[1] + q[2]) / 2, (q[0] + q[3]) / 2])), [min(255, z * 1.13) for z in col], cv2.LINE_AA, 4); cv2.fillConvexPoly(used, np.int32(np.round((q - (x, y)) * 1.5 + (x, y))), 1)
+    return m
+def blend(a, n):
+    """away from the factory the neighbourhood takes the colours of the town map, so that no frame is seen round it"""
+    f = lambda c: cv2.resize(cv2.GaussianBlur(cv2.resize(c, None, fx=.125, fy=.125, interpolation=cv2.INTER_AREA), (0, 0), 9), (a.w, a.h)); q = np.clip(f(cut(n, a.box, a.w, a.h)) / np.maximum(12, f(a.c)), .5, 1.7)
+    X, Y = a.x0 + a.gx * a.m, a.y1 - a.gy * a.m; o = np.hypot(np.maximum(0, np.maximum(PLATE[0] - X, X - PLATE[2])), np.maximum(0, np.maximum(PLATE[1] - Y, Y - PLATE[3]))); a.c *= 1 + (q - 1) * (np.clip((o - 250) / 450, 0, 1) * .92)[..., None]
 def s_noise(m, c): return fbm(m.w, m.h, c * 3, 2)
 
 # ---------------------------------------------------------------- the neighbourhood
@@ -161,7 +193,8 @@ def neighbourhood():
     print({k: len(v) for k, v in near.items()}); m.c *= (.95 + .1 * fbm(m.w, m.h, 4, 2))[..., None]; return m, near
 
 if __name__ == '__main__':
-    a, near = neighbourhood(); a.save('land-a.webp', 82); b = songkhla(); b.save('land-b.webp', 80); c = region(); m = peninsula(c); m.save('land-m.webp', 82); c.save('land-c.webp', 82)
-    r1 = lambda q: [round(v) for v in q]; json.dump({'a': r1(a.box), 'b': r1(b.box), 'm': r1(m.box), 'c': r1(c.box), 'road': [[round(v, 1) for p in q for v in p] for q in (road407, road414)], **near}, open(os.path.join(OUT, 'land.json'), 'w'), separators=(',', ':')); print(os.path.getsize(os.path.join(OUT, 'land.json')) // 1024, 'kB')
+    c = marble('c', 4.5e6, 3); l = marble('l', 1.2e6, 2); m = sentinel('m', 3e5, l, 17000, True); k = sentinel('k', 55000, m, 14000, False); b = songkhla(); n = town(b); a, near = neighbourhood(); blend(a, n); maps = dict(a=a, n=n, b=b, k=k, m=m, l=l, c=c)
+    for q, v in maps.items(): v.save(f'land-{q}.webp', 82 if q == 'a' else 80)
+    json.dump({**{q: [round(z) for z in v.box] for q, v in maps.items()}, 'road': [[round(v, 1) for p in q for v in p] for q in (road407, road414)], **near}, open(os.path.join(OUT, 'land.json'), 'w'), separators=(',', ':')); print(os.path.getsize(os.path.join(OUT, 'land.json')) // 1024, 'kB')
     if len(sys.argv) > 1:
-        for n, q in (('a', a), ('b', b), ('m', m), ('c', c)): cv2.imwrite(f'{sys.argv[1]}/land-{n}.jpg', cv2.resize(np.clip(q.c[..., ::-1], 0, 255).astype(np.uint8), (1200, round(1200 * q.h / q.w)), interpolation=cv2.INTER_AREA))
+        for n, q in maps.items(): cv2.imwrite(f'{sys.argv[1]}/land-{n}.jpg', cv2.resize(np.clip(q.c[..., ::-1], 0, 255).astype(np.uint8), (1200, round(1200 * q.h / q.w)), interpolation=cv2.INTER_AREA))
