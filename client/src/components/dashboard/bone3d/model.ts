@@ -1,6 +1,6 @@
 /**
- * The tuna skeleton of the bone check F3QCPF51. Every bone is a real 3D mesh (public/bone3d/tuna.bin) shaped from the anatomy picture, with the surface
- * of that picture on it (tuna.webp). The home view is the camera the picture was made with, so there the model looks like the picture; turned, the light
+ * The tuna skeleton of the bone check F3QCPF51. Every bone is a real 3D mesh (public/bone3d/tuna.bin) shaped from one picture of a skeleton, with the surface
+ * of that picture on it (tuna.webp); both are made by scripts/bone3d. The home view is the camera the picture was made with, so there the model looks like the picture; turned, the light
  * is worked out again for every point. One half of the skeleton is stored, the other is drawn mirrored. Part numbers are kept per point:
  * 1-10 = No.1-No.10 of the form, 0 = bones that are not counted (skull, fins, tail fin …).
  * Two painters draw the same scene: the graphics card (gpuPainter, WebGL) and the processor (cpuPainter -> cpu.ts) for browsers that give no WebGL.
@@ -13,7 +13,7 @@ import { VER } from './parts';
 interface Head { n: number; i: number; wide: boolean; draw: Draw; pivot: V3[]; far: number[][]; farShift: [number, number]; spot: Record<string, V3> }
 interface Mesh { head: Head; pos: Int16Array; nrm: Int8Array; uv: Uint16Array; idx: Uint16Array | Uint32Array; glow?: Uint8Array }
 
-/** 1 unit = 100 px of the anatomy picture, middle at px 685, 390 */
+/** 1 unit = 100 px of the home view, middle at px 685, 390 */
 const VIEW_W = 12.2, VIEW_H = 6.02;
 const unproject = (u: number, v: number): V3 => { const x = (u - 685) / 100, y = (v - 390) / 100, t = D * CA / (D * CA + x * SA); return [D * SA + t * (x * CA - D * SA), -t * y, 0]; };
 export const VIEWS: Record<string, [number, number]> = { tilt: [A0, 0], side: [0, 0], top: [0, 1.5], front: [-1.36, .10] };
@@ -89,24 +89,16 @@ const PICK = 'uniform sampler2D uMap;uniform float uMode;varying vec2 vU;varying
 const SHINE = 'uniform sampler2D uMap;uniform float uMode;varying float vHot;varying vec3 vHotC;varying vec2 vU;void main(){if(uMode>.5&&(uMode<1.5||texture2D(uMap,vU).a<.5))discard;gl_FragColor=vec4(pow(vHotC/max(vHotC.r,max(vHotC.g,vHotC.b)),vec3(1.5))*vHot*vHot,1.);}';
 const FLAT = 'varying vec2 u;void main(){u=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}';
 const BLUR = 'uniform sampler2D m;uniform vec2 d;varying vec2 u;void main(){vec3 c=texture2D(m,u).rgb*.1964;c+=(texture2D(m,u+d*1.411).rgb+texture2D(m,u-d*1.411).rgb)*.2969;c+=(texture2D(m,u+d*3.294).rgb+texture2D(m,u-d*3.294).rgb)*.0945;c+=(texture2D(m,u+d*5.176).rgb+texture2D(m,u-d*5.176).rgb)*.0104;gl_FragColor=vec4(c,1.);}';
-/** soft lights around the coloured bones: px of the picture, radius px, colour */
+/** soft lights in the water behind the skeleton: px of the view, radius px, colour, strength */
 const GLOWS: [number, number, number, V3, number][] = [
-  [503, 298, 46, [.10, .62, .66], .30], [478, 515, 44, [.12, .60, .66], .26], [690, 330, 92, [.75, .42, .12], .16], [935, 376, 84, [.80, .16, .18], .20],
-  [915, 289, 26, [.18, .75, .80], .40], [946, 301, 26, [.85, .55, .16], .40], [977, 314, 25, [.86, .42, .16], .36], [1006, 329, 25, [.26, .26, .95], .42], [1035, 339, 19, [.24, .26, .75], .28], [1063, 349, 16, [.28, .30, .55], .18],
-  [948, 462, 30, [.95, .25, .20], .42], [979, 447, 25, [.80, .24, .20], .28], [1008, 433, 25, [.26, .24, .95], .42], [1036, 420, 18, [.24, .26, .66], .22],
+  [330, 395, 190, [.10, .52, .58], .13], [700, 370, 230, [.10, .46, .56], .11], [1080, 395, 150, [.12, .44, .60], .12],
 ];
-/** thin measuring arcs around the skeleton (px of the picture): curve, ticks at both ends and between, a crossing line with a light where they meet */
+/** thin measuring arcs around the skeleton (px of the view): curve, ticks at both ends and between, a crossing line with a light where they meet */
 const ARCS: { c: [number, number][]; x: [number, number][]; at: [number, number]; end: number; ticks?: number }[] = [
-  { c: [[122, 361], [149, 344], [174, 328], [199, 313], [225, 299], [251, 286], [278, 273], [305, 260.5], [333, 249], [360, 239], [388, 230], [420, 220], [443, 214], [470, 207], [501, 202]], x: [[302, 224], [318, 255]], at: [318, 255], end: 7, ticks: 12 },
-  { c: [[906.7, 252.7], [940, 265], [970, 279], [996.5, 292.5], [1030, 309], [1073, 322.5], [1097, 327.7]], x: [[1012.7, 261.5], [996.5, 292.5]], at: [996.5, 292.5], end: 6 },
-  { c: [[938, 500.7], [973, 483.3], [1010.7, 463.3], [1046.7, 446.7], [1073, 436.7], [1098, 431]], x: [[1027, 495], [1010.7, 463.3]], at: [1010.7, 463.3], end: 6 },
-  { c: [[620, 576], [667, 568.3], [700, 561.7], [743, 549.3], [783, 534], [812, 522.3]], x: [[725.5, 507.8], [733.3, 526.7], [743.3, 549.3], [757.7, 579]], at: [743.3, 549.3], end: 7 },
-];
-
-/** fine strings that join the small finlets above and below the tail stalk */
-const STRINGS: [number, number][][] = [
-  [[896, 284], [905, 287.5], [921, 293.5], [938, 300.5], [954, 307], [969, 313.5], [985, 320], [998, 325.5], [1013, 331.5], [1028, 337], [1042, 342.5], [1056, 347.5], [1072, 352.5], [1098, 359.5]],
-  [[930, 465], [945, 461.5], [957, 457.5], [972, 451.5], [988, 445], [1003, 438], [1018, 431], [1033, 423.5], [1045, 417.5], [1056, 411.5], [1068, 405], [1085, 401], [1098, 400]],
+  { c: [[153.5, 351.3], [210.3, 328.1], [274.8, 303.6], [332.8, 281.6], [390.9, 264.9], [448.9, 252], [482.5, 245.5]], x: [[319.9, 253.3], [332.8, 281.6]], at: [332.8, 281.6], end: 7, ticks: 12 },
+  { c: [[845.6, 237.8], [890.8, 258.4], [945.6, 285.5], [1000.4, 313.2], [1048.8, 335.8]], x: [[959.8, 257.1], [945.6, 285.5]], at: [945.6, 285.5], end: 6 },
+  { c: [[998.5, 513.8], [1023, 500.9], [1048.8, 485.5], [1074.6, 470], [1095.2, 457.1]], x: [[1065.5, 516.4], [1048.8, 485.5]], at: [1048.8, 485.5], end: 6 },
+  { c: [[637.3, 582.2], [681.1, 571.9], [732.7, 556.4], [784.3, 538.4], [830.8, 519]], x: [[719.8, 516.4], [725, 534.5], [732.7, 556.4], [743, 583.5]], at: [732.7, 556.4], end: 7 },
 ];
 
 const rotation = (x: number, y: number, z: number) => new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(x, y, z, 'ZYX')));
@@ -322,8 +314,6 @@ export async function createBoneScene(canvas: HTMLCanvasElement, colors: Record<
         return { line: q, marks: [tick(0, a.end), tick(q.length - 1, a.end), ...(a.ticks ? q.slice(1, -1).map((_, i) => tick(i + 1, 8, 1)) : [])], cross: a.x.map(to), at: to(a.at) };
       }) };
     },
-    /** the strings of the finlets in px of the canvas; they swim with the body */
-    strings() { return STRINGS.map((l) => l.map((p) => project(unproject(...p), U.uT.value))); },
     /** the part under a point (px of the canvas): the nearest one within 7 px wins, so thin bones are easy to hit */
     hit(x: number, y: number): number | null {
       let best: number | null = null, bd = 1e9; const mid = P.look(x, y, W, H, (id, d) => { if (id > 1 && d < bd) { bd = d; best = id - 1; } });

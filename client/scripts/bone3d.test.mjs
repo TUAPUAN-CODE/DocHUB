@@ -28,12 +28,12 @@ test('the whole fish is on the picture and every counted part can be found', () 
   for (let part = 1; part <= 10; part++) assert.ok(ids.includes(part + 1), `No.${part}`);
 });
 
-test('there is only water between the spines at the red light and under the second dorsal fin (dark patches and a clear sheet of the first model, asked to go 2026-12)', () => {
+test('there is only water between the spines above and below the back bone (no dark patches or clear sheets, asked for 2026-12)', () => {
   const rest = shot({ amp: 0 }), white = createCpuPainter(points, new Uint16Array(a, o + n * 16, head.i), head.draw, new Uint32Array(256 * 128).fill(0xffffffff), 256, 128), px = (u, v) => Math.round((v - 390) / 2 + H / 2) * W + Math.round((u - 685) / 2 + W / 2);
   for (const [name, p] of [['all triangles', white], ['the reduced ones', painter()]]) {
     const { out } = paint(p, rest);
-    for (const [u, v] of [[913, 352], [938, 350], [960, 354], [979, 359], [911, 399], [937, 403], [958, 401], [752, 288], [772, 303], [775, 278]]) assert.equal(out[px(u, v)] >>> 24, 0, `${name}: something at ${u}, ${v} of the picture`);
-    assert.equal(out[px(960, 382)] >>> 24, 255, `${name}: the back bone itself`);
+    for (const [u, v] of [[568, 322], [622, 322], [684, 320], [753, 343], [806, 349], [841, 346], [916, 364], [820, 452], [867, 446], [913, 439]]) assert.equal(out[px(u, v)] >>> 24, 0, `${name}: something at ${u}, ${v} of the picture`);
+    assert.equal(out[px(823, 396)] >>> 24, 255, `${name}: the back bone itself`);
   }
 });
 
@@ -67,13 +67,9 @@ test('the light of a part is softer towards its tips and a little of it falls on
   assert.ok(beside[10].has(1) && beside[10].has(3) && beside[1].has(10)); assert.ok(!beside[8].has(7) && !beside[7].has(8) && !beside[9].has(5));
 });
 
-test('the breast fin on the side of the viewer covers the light of the ribs behind it, from both sides', () => {
-  const p = painter(SHADE), bare = painter(SHADE, { ...lite.head.draw, fin: [0, 0] });
-  for (const near of [0, 1]) {
-    const k = near ? -1 : 1, look = shot({ near, cam: [D * s, 0, D * c * k], view: [c * k, 0, -s, 0, 0, 1, 0, 0, s, 0, c * k, -D], sun: [0, k], heat: heat(3), hotK: 1 }), free = paint(bare, look), full = paint(p, look); let m = 0, r0 = 0, r1 = 0;
-    each(full.ids, (id, i) => { if (id === 1 && free.ids[(i / W >> 1) * (W >> 1) + (i % W >> 1)] === 4) { m++; r0 += red(free.out[i]); r1 += red(full.out[i]); } });
-    assert.ok(m > 100, `${m} px of ribs behind the fin`); assert.ok(r0 / m > .43 && r1 / m < .39, `side ${near}: without the fin ${r0 / m}, with it ${r1 / m}`);
-  }
+test('the fish has two sides: from the left and from the right every counted part is there, about as large', () => {
+  const seen = [0, 1].map((near) => { const k = near ? -1 : 1, { ids } = paint(painter(), shot({ amp: 0, near, cam: [D * s, 0, D * c * k], view: [c * k, 0, -s, 0, 0, 1, 0, 0, s, 0, c * k, -D], sun: [0, k] })), m = Array(12).fill(0); each(ids, (id) => { m[id]++; }); return m; });
+  for (let n = 1; n <= 10; n++) assert.ok(seen[0][n + 1] > 20 && Math.abs(seen[1][n + 1] / seen[0][n + 1] - 1) < .3, `No.${n}: ${seen[0][n + 1]} and ${seen[1][n + 1]}`);
 });
 
 test('the same painter gives the same picture again (nothing is left from the picture before)', () => {

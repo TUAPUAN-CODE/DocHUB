@@ -15,12 +15,11 @@ const VIEW_BUTTONS = [['side', 'ด้านข้าง'], ['top', 'ด้า�
 /** remembered while the page is open: a graphics card that gave no WebGL once is not asked again. localStorage bone3d = 'cpu' forces it (support) */
 const noGpu = { on: (() => { try { return localStorage.getItem('bone3d') === 'cpu'; } catch { return false; } })() };
 
-/** thin measuring lines around the skeleton (part of the anatomy picture): a faint wide stroke under a fine one looks like a glow and is cheap to draw */
+/** thin measuring lines around the skeleton : a faint wide stroke under a fine one looks like a glow and is cheap to draw */
 function drawArcs(x: CanvasRenderingContext2D, s: Scene, alpha: number) {
   const path = (p: [number, number][]) => { x.moveTo(...p[0]); for (let i = 1; i < p.length - 1; i++) x.quadraticCurveTo(...p[i], (p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2); x.lineTo(...p[p.length - 1]); };
   const line = (ps: [number, number][][], a: number) => { x.beginPath(); ps.forEach(path); x.strokeStyle = '#6fd8ea'; x.lineWidth = 3.5; x.globalAlpha = a * .13; x.stroke(); x.strokeStyle = '#cdeef3'; x.lineWidth = .9; x.globalAlpha = a; x.stroke(); };
   const dot = (p: [number, number], r: number, a: number) => { const g = x.createRadialGradient(...p, 0, ...p, r); g.addColorStop(0, '#eaffff'); g.addColorStop(.22, 'rgba(150,235,245,.75)'); g.addColorStop(1, 'rgba(90,200,225,0)'); x.globalAlpha = a; x.fillStyle = g; x.beginPath(); x.arc(...p, r, 0, 7); x.fill(); };
-  line(s.strings(), alpha * .34);
   const { k, list } = s.arcs(); if (k < .02) return;
   for (const a of list) { line([a.line, a.cross], alpha * k * .78); line(a.marks, alpha * k * .6); dot(a.at, 9, alpha * k * .9); dot(a.cross[0], 6, alpha * k * .7); }
 }

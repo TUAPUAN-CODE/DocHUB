@@ -10,7 +10,7 @@ export interface Points { n: number; pivot: V3[]; farShift: [number, number]; po
 /** one picture: plain numbers. w, h = samples (2 per pixel); this painter draws the rows from..to (samples, multiples of 4); view = 3 rows of the view matrix; fins = breast fin near / far, belly fins, fin 3 (rows); edge = soft border in samples; heat, tint = how much each part number (0-10) is pointed at and its colour (as bright as white: red x .35 + green x .45 + blue x .2 = 1), hotK = how far the other bones step back */
 export interface Shot { w: number; h: number; from: number; to: number; t: number; amp: number; turn: number; near: number; cam: number[]; view: number[]; fx: number; fy: number; sun: number[]; fins: number[][]; heat: number[]; tint: number[][]; hotK: number; edge: number }
 
-/** the camera of the anatomy picture: 18 degrees towards the head, 20 units away */
+/** the camera of the home view, from which the model looks like the picture it was made from: 18 degrees towards the head, 20 units away */
 export const A0 = -18 * Math.PI / 180, D = 20, SA = Math.sin(A0), CA = Math.cos(A0), FOG: V3 = [.030, .150, .215];
 /** the colour of bone, measured on the picture (as bright as white) */
 export const BONE: V3 = [1.02, 1.015, .93];
