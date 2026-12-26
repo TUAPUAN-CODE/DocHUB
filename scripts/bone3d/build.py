@@ -12,6 +12,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import spsolve
 from skimage.morphology import skeletonize
 from regions import *
+from ribs import ribs
 
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, '../../client/public/bone3d')
 rgb = np.array(Image.open(os.path.join(HERE, 'skeleton.webp')).convert('RGB')); L, M, VEIL, V0 = cut(rgb)
@@ -59,7 +60,6 @@ Z['boom'] = skull + .062  # lies on the skull
 side = np.maximum(F - .055, 0); Z['girdle'] = side * (1 - .10 * smooth(600, 660, uu)) + .02
 s = np.hypot(uu - 655, vv - 603) / 200; Z['pect'] = side[603, 655] * .9 + .02 + .50 * np.clip(s, 0, 1.2) ** 1.15
 s = np.hypot((uu - 540).clip(0), (vv - 738).clip(0)) / 250; Z['pelv'] = .06 + .10 * smooth(440, 540, uu) + .42 * s
-t = (vv - bot(uu)); Z['rib'] = .07 + (F * .80 - .07) * smooth(-14, 105, t) * (1 - .30 * smooth(90, 175, t))
 SPLIT = {'head', 'boom', 'cheek', 'girdle', 'pect', 'pelv', 'rib'}  # left and right: one is stored, the other mirrored
 GROUP = {'pect': 1, 'pelv': 2}
 
@@ -122,6 +122,9 @@ def finish(P, tri, uv, k):
 parts = []
 for k in ID:
     if k == 'veil': continue
+    if k == 'rib':
+        P, t, uv, RIB = ribs(ray, F, bot, K, L == ID['rib']); q = finish(P, t, uv, k); out = q['P'] - np.repeat(np.stack([P.reshape(-1, 9, 30, 3)[i].mean(0) for i in range(len(P) // 270)]), 9, 0).reshape(-1, 3)
+        parts.append(q if (q['N'] * out).sum() > 0 else finish(P, t[:, ::-1], uv, k)); continue
     m = L == ID[k]
     if k in ('up', 'low', 'rib'): m = m | (nd.binary_dilation(m, iterations=9) & (L == ID['spine']) & (np.abs(vv - (top(uu) if k == 'up' else bot(uu))) < 9))  # their roots sit in the back bone
     elif k in ('pre', 'boom'): pass
@@ -146,6 +149,7 @@ SPOT = {8: (437, 548), 9: (742, 268), 4: (1012, 272), 6: (1215, 352), 7: (1552, 
 spot = {}
 for n, (u, v) in SPOT.items():
     c = np.argwhere(np.isin(L, [k for k, p in PART.items() if p == n and k != ID['veil']]) & (dist > 1.5)); v, u = c[np.hypot(c[:, 1] - u, c[:, 0] - v).argmin()]; k = next(a for a, b in ID.items() if b == L[v, u]); spot[str(n)] = [round(float(x), 3) for x in ray(np.float64(u), np.float64(v), np.float64(Z[k][v, u] + T[k][v, u]))]
+spot['3'] = [round(float(x), 3) for x in RIB[3][15]]
 piv = [[round(float(x), 4) for x in ray(np.float64(u), np.float64(v), np.float64(Z[k][v, u]))] for k, u, v in (('pect', 655, 603), ('pelv', 545, 738), ('pelv', 545, 738))]
 one = [1, 0, 0, 0, 1, 0, 0, 0, 1]
 head = json.dumps(dict(spot=spot, farShift=[0, 0], n=base, i=len(I), wide=False, draw=draw, pivot=piv, far=[one, one])).encode(); head += b' ' * (-len(head) % 4)
