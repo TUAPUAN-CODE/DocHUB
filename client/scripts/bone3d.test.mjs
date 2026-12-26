@@ -60,11 +60,16 @@ test('the part that is pointed at is lit in its colour: full in the shade, nearl
   }
 });
 
-test('the light of a part is softer towards its tips and a little of it falls on the bones beside it, never on far ones', () => {
-  const own = Array.from({ length: 11 }, () => [255, 0]), beside = Array.from({ length: 11 }, () => new Set());
-  for (let i = 0; i < n; i++) { const [g, k, a, b] = points.glow.subarray(i * 4, i * 4 + 4), part = nrm[i * 4 + 3] & 15; own[part] = [Math.min(own[part][0], g), Math.max(own[part][1], g)]; assert.ok(a <= 62 && b <= a, `${a} ${b}`); if (a) { assert.notEqual(k & 15, part); beside[part].add(k & 15); } if (b) { assert.notEqual(k >> 4, part); beside[part].add(k >> 4); } }
+test('the light of a part is softer towards its tips and none of it falls on other bones', () => {
+  const own = Array.from({ length: 11 }, () => [255, 0]);
+  for (let i = 0; i < n; i++) { const [g, k, a, b] = points.glow.subarray(i * 4, i * 4 + 4), part = nrm[i * 4 + 3] & 15; own[part] = [Math.min(own[part][0], g), Math.max(own[part][1], g)]; assert.deepEqual([k, a, b], [0, 0, 0]); }
   assert.deepEqual(own[0], [0, 0]); for (let k = 1; k <= 10; k++) assert.ok(own[k][0] >= 107 && own[k][1] === 255, `No.${k}: ${own[k]}`);
-  assert.ok(beside[10].has(1) && beside[10].has(3) && beside[1].has(10)); assert.ok(!beside[8].has(7) && !beside[7].has(8) && !beside[9].has(5));
+});
+
+test('the skin of the first dorsal fin belongs to No.9 only: nothing solid of another part lies on it', () => {
+  const [from, count] = head.draw.veil, all = new Uint16Array(a, o + n * 16, head.i), flat = new Set(all.subarray(from, from + count)); assert.ok(flat.size > 100);
+  for (const i of flat) assert.equal(nrm[i * 4 + 3] & 15, 9);
+  const { ids } = paint(painter(SHADE), shot({ amp: 0 })); let other = 0; each(ids, (id, i) => { const x = i % W, y = i / W | 0, u = (x - W / 2) * 2 + 685, v = (y - H / 2) * 2 + 390; if (u > 585 && u < 735 && v > 185 && v < 252 && id && ![10, 26, 17].includes(id)) other++; }); assert.equal(other, 0);
 });
 
 test('the fish has two sides: from the left and from the right every counted part is there, about as large', () => {
