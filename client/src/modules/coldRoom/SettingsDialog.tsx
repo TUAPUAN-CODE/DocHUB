@@ -40,7 +40,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
         <div className="space-y-6">
           <Toggle checked={s.enabled} onChange={(enabled) => set({ enabled })} label="บันทึกอัตโนมัติทุก 4 ชั่วโมง (00 04 08 12 16 20 น.)" />
           <section>
-            <h3 className="mb-2 text-sm font-semibold">ห้องที่บันทึก</h3>
+            <h3 className="mb-2 text-sm font-semibold">ห้องที่บันทึก <span className="font-normal text-muted">(ผ่านเมื่ออุณหภูมิต่ำกว่า Target)</span></h3>
             {view.error && <p className="mb-2 text-xs text-danger">{view.error}</p>}
             {!view.devices.length && !view.error && <p className="mb-2 text-xs text-muted">ยังไม่ได้รายชื่ออุปกรณ์จาก XWEB — ปิดหน้านี้แล้วเปิดใหม่ในอีกสักครู่</p>}
             <div className="space-y-2">

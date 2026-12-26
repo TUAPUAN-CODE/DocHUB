@@ -53,7 +53,8 @@ test('two defrosts of a day are two episodes, a good day none', () => {
   const day = line(...rep(3, 20), 5, 8, 5, ...rep(3, 60), 5, 8, 5, ...rep(3, 20));
   const e = episodes(day, 4, 90, last(day));
   assert.deepEqual(e.map((x) => x.verdict), ['defrost', 'defrost']);
-  assert.equal(episodes(line(...rep(4, 50)), 4, 90, T0).length, 0);   // exactly at the target is not over it
+  assert.equal(episodes(line(...rep(3.9, 50)), 4, 90, T0).length, 0);
+  assert.equal(J(line(3, 3, ...rep(4, 20)), 4).verdict, 'real');   // the target is "< 4": 4.0 does not pass
 });
 test('rounds are 00 04 08 12 16 20 Thai time', () => {
   const at = (h: number, m = 0) => Date.UTC(2026, 11, 26, h - 7, m);
@@ -64,6 +65,9 @@ test('thinning keeps the peak and the hole', () => {
   const s = line(...rep(3, 1000)); s[500].v = 12; s[700].v = null;
   const t = thin(s, 200);
   assert.ok(t.length <= 320); assert.ok(t.some((x) => x.v === 12)); assert.ok(t.some((x) => x.v === null));
+});
+test('targets of the owner: Chill < 4, Ante < 10, CSR3 < 10', () => {
+  assert.deepEqual(DEFAULTS.rooms.map((r) => r.target), [4, 4, 4, 4, 4, 10, 10]);
 });
 test('texts of the form', () => {
   assert.deepEqual(textsFor('defrost', 'Chill2', DEFAULTS), { result: 'Pass', cause: 'Defrost', remark: 'Chill2 — ช่วง Defrost' });

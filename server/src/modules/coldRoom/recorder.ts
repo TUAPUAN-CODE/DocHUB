@@ -10,7 +10,7 @@ import type { XwebClient } from '../xweb/client';
 import { Device, read, stateOf } from '../xweb/model';
 import { roomOf, savedRooms } from '../xweb/rooms';
 import { session, xwebConfigured } from '../xweb/session';
-import { GAP_MS, GRACE_MS, isDay, judge, localMonth, matchDevice, Match, MIN, RecordVerdict, Room, SAMPLE_MS, Settings, SLOT_MS, slotOf, textsFor, Texts } from './plan';
+import { GAP_MS, GRACE_MS, isDay, judge, localMonth, matchDevice, Match, MIN, RecordVerdict, Room, SAMPLE_MS, Settings, SLOT_MS, slotOf, textsFor, Texts, tooWarm } from './plan';
 import { addSample, ensureMonth, firstSample, getSettings, MonthFile, monthFiles, owner, purgeSamples, SampleRow, samplesOf } from './store';
 
 const TZ = env.tzOffsetMinutes;
@@ -56,7 +56,7 @@ export async function sampleAll(c: XwebClient, s: Settings, now: number): Promis
 
 const judgeAt = (samples: SampleRow[], readAt: number, target: number, s: Settings, now: number) => {
   const i = samples.findIndex((x) => x.t === readAt);
-  return i < 0 || samples[i].v === null || samples[i].v! <= target ? null : judge(samples, i, target, s.maxDefrostMin, now);
+  return i < 0 || samples[i].v === null || !tooWarm(samples[i].v!, target) ? null : judge(samples, i, target, s.maxDefrostMin, now);
 };
 const windowOf = (roomKey: string, at: number, s: Settings) => samplesOf(roomKey, at - 4 * s.maxDefrostMin * MIN - GAP_MS, at + 2 * s.maxDefrostMin * MIN + GAP_MS);
 
@@ -64,7 +64,7 @@ async function writeRecord(by: string, file: MonthFile, room: Room, s: Settings,
   let verdict: RecordVerdict = 'nodata', final = true;
   if (reading) {
     if (room.target === null) verdict = 'notarget';
-    else if (reading.v! <= room.target) verdict = 'pass';
+    else if (!tooWarm(reading.v!, room.target)) verdict = 'pass';
     else { const j = judgeAt(await windowOf(room.key, reading.t, s), reading.t, room.target, s, now); verdict = j?.verdict ?? 'watch'; final = j?.final ?? false; }
   }
   const at = reading?.t ?? slot, day = isDay(at, TZ, s), t = textsFor(verdict, room.name, s), c = file.cols;

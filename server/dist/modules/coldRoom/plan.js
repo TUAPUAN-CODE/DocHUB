@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.localMonth = exports.localHm = exports.slotOf = exports.DEFAULTS = exports.GRACE_MS = exports.GAP_MS = exports.SLOT_MS = exports.SLOT_HOURS = exports.SAMPLE_MS = exports.MIN = void 0;
+exports.tooWarm = exports.localMonth = exports.localHm = exports.slotOf = exports.DEFAULTS = exports.GRACE_MS = exports.GAP_MS = exports.SLOT_MS = exports.SLOT_HOURS = exports.SAMPLE_MS = exports.MIN = void 0;
 exports.isDay = isDay;
 exports.judge = judge;
 exports.episodes = episodes;
@@ -27,7 +27,7 @@ exports.DEFAULTS = {
     enabled: true,
     rooms: [
         room('chill2', 'Chill2', 'chill', 4), room('chill3', 'Chill3', 'chill', 4), room('chill4', 'Chill4', 'chill', 4), room('chill5', 'Chill5', 'chill', 4), room('chill6', 'Chill6', 'chill', 4),
-        room('ante1b', 'Ante 1B', 'ante', 10), room('csr3', 'CSR3', 'other', 4),
+        room('ante1b', 'Ante 1B', 'ante', 10), room('csr3', 'CSR3', 'other', 10),
     ],
     maxDefrostMin: 90,
     dayStart: '06:00', nightStart: '18:00',
@@ -46,9 +46,12 @@ function isDay(t, tzMin, s) {
     const hm = (0, exports.localHm)(t, tzMin), a = s.dayStart, b = s.nightStart;
     return a <= b ? hm >= a && hm < b : hm >= a || hm < b;
 }
+/** The target of the form is "< 4", "< 10": a reading of exactly the target does not pass */
+const tooWarm = (temp, target) => temp >= target;
+exports.tooWarm = tooWarm;
 /** the longest stretch over the target around samples[i] (which must be over it) */
 function runAround(s, i, target) {
-    const over = (k) => s[k].v !== null && s[k].v > target;
+    const over = (k) => s[k].v !== null && (0, exports.tooWarm)(s[k].v, target);
     let a = i, b = i;
     while (a > 0 && over(a - 1) && s[a].t - s[a - 1].t <= exports.GAP_MS)
         a--;
@@ -78,7 +81,7 @@ function judge(samples, i, target, maxDefrostMin, now) {
         if (samples[k].v !== null) {
             n++;
             first = samples[k].t;
-            if (samples[k].v > target)
+            if ((0, exports.tooWarm)(samples[k].v, target))
                 over++;
         }
     if (to - first >= 2 * max && over / n >= 0.6)
@@ -99,7 +102,7 @@ function judge(samples, i, target, maxDefrostMin, now) {
 function episodes(samples, target, maxDefrostMin, now) {
     const out = [];
     for (let i = 0; i < samples.length; i++) {
-        if (samples[i].v === null || samples[i].v <= target)
+        if (samples[i].v === null || !(0, exports.tooWarm)(samples[i].v, target))
             continue;
         const { b } = runAround(samples, i, target), j = judge(samples, i, target, maxDefrostMin, now), last = out[out.length - 1];
         if (last && last.verdict === 'real' && j.verdict === 'real' && j.from - last.to <= 30 * exports.MIN) {

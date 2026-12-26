@@ -64,7 +64,7 @@ async function sampleAll(c, s, now) {
 }
 const judgeAt = (samples, readAt, target, s, now) => {
     const i = samples.findIndex((x) => x.t === readAt);
-    return i < 0 || samples[i].v === null || samples[i].v <= target ? null : (0, plan_1.judge)(samples, i, target, s.maxDefrostMin, now);
+    return i < 0 || samples[i].v === null || !(0, plan_1.tooWarm)(samples[i].v, target) ? null : (0, plan_1.judge)(samples, i, target, s.maxDefrostMin, now);
 };
 const windowOf = (roomKey, at, s) => (0, store_1.samplesOf)(roomKey, at - 4 * s.maxDefrostMin * plan_1.MIN - plan_1.GAP_MS, at + 2 * s.maxDefrostMin * plan_1.MIN + plan_1.GAP_MS);
 async function writeRecord(by, file, room, s, slot, reading, now) {
@@ -72,7 +72,7 @@ async function writeRecord(by, file, room, s, slot, reading, now) {
     if (reading) {
         if (room.target === null)
             verdict = 'notarget';
-        else if (reading.v <= room.target)
+        else if (!(0, plan_1.tooWarm)(reading.v, room.target))
             verdict = 'pass';
         else {
             const j = judgeAt(await windowOf(room.key, reading.t, s), reading.t, room.target, s, now);

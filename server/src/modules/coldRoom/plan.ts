@@ -29,7 +29,7 @@ export const DEFAULTS: Settings = {
   enabled: true,
   rooms: [
     room('chill2', 'Chill2', 'chill', 4), room('chill3', 'Chill3', 'chill', 4), room('chill4', 'Chill4', 'chill', 4), room('chill5', 'Chill5', 'chill', 4), room('chill6', 'Chill6', 'chill', 4),
-    room('ante1b', 'Ante 1B', 'ante', 10), room('csr3', 'CSR3', 'other', 4),
+    room('ante1b', 'Ante 1B', 'ante', 10), room('csr3', 'CSR3', 'other', 10),
   ],
   maxDefrostMin: 90,
   dayStart: '06:00', nightStart: '18:00',
@@ -51,9 +51,12 @@ export function isDay(t: number, tzMin: number, s: Pick<Settings, 'dayStart' | '
   return a <= b ? hm >= a && hm < b : hm >= a || hm < b;
 }
 
+/** The target of the form is "< 4", "< 10": a reading of exactly the target does not pass */
+export const tooWarm = (temp: number, target: number) => temp >= target;
+
 /** the longest stretch over the target around samples[i] (which must be over it) */
 function runAround(s: Sample[], i: number, target: number) {
-  const over = (k: number) => s[k].v !== null && s[k].v! > target;
+  const over = (k: number) => s[k].v !== null && tooWarm(s[k].v!, target);
   let a = i, b = i;
   while (a > 0 && over(a - 1) && s[a].t - s[a - 1].t <= GAP_MS) a--;
   while (b < s.length - 1 && over(b + 1) && s[b + 1].t - s[b].t <= GAP_MS) b++;
@@ -76,7 +79,7 @@ export function judge(samples: Sample[], i: number, target: number, maxDefrostMi
 
   if (to - from > max) return out('real', true);
   let n = 0, over = 0, first = to;
-  for (let k = b; k >= 0 && samples[k].t >= to - 3 * max; k--) if (samples[k].v !== null) { n++; first = samples[k].t; if (samples[k].v! > target) over++; }
+  for (let k = b; k >= 0 && samples[k].t >= to - 3 * max; k--) if (samples[k].v !== null) { n++; first = samples[k].t; if (tooWarm(samples[k].v!, target)) over++; }
   if (to - first >= 2 * max && over / n >= 0.6) return out('real', true);
 
   if (ended) return out('defrost', true);
@@ -93,7 +96,7 @@ export interface Episode { from: number; to: number; ended: boolean; peak: numbe
 export function episodes(samples: Sample[], target: number, maxDefrostMin: number, now: number): Episode[] {
   const out: Episode[] = [];
   for (let i = 0; i < samples.length; i++) {
-    if (samples[i].v === null || samples[i].v! <= target) continue;
+    if (samples[i].v === null || !tooWarm(samples[i].v!, target)) continue;
     const { b } = runAround(samples, i, target), j = judge(samples, i, target, maxDefrostMin, now), last = out[out.length - 1];
     if (last && last.verdict === 'real' && j.verdict === 'real' && j.from - last.to <= 30 * MIN) { last.to = j.to; last.ended = j.ended; last.peak = Math.max(last.peak, j.peak); }
     else out.push({ from: j.from, to: j.to, ended: j.ended, peak: j.peak, verdict: j.verdict });

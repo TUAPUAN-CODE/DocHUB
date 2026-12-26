@@ -120,7 +120,7 @@ export default function ColdRoomPage() {
           {list.length ? <><Table head={['ห้อง', 'เริ่ม', 'สิ้นสุด', 'นาน', 'สูงสุด', 'Target', 'สรุปจากกราฟ']}>
             {list.slice((page - 1) * 20, page * 20).map((e) => (
               <tr key={`${e.room.key}${e.from}`} className="border-t border-line">
-                <Td>{e.room.name}</Td><Td>{dm(e.from)} {hm(e.from)}</Td><Td>{e.ended ? `${dm(e.to)} ${hm(e.to)}` : 'ยังเกินอยู่'}</Td><Td>{dur(e.to - e.from)}</Td><Td>{deg(e.peak)}</Td><Td>{deg(e.room.target)}</Td><Td><Tag v={e.verdict} /></Td>
+                <Td>{e.room.name}</Td><Td>{dm(e.from)} {hm(e.from)}</Td><Td>{e.ended ? `${dm(e.to)} ${hm(e.to)}` : 'ยังเกินอยู่'}</Td><Td>{dur(e.to - e.from)}</Td><Td>{deg(e.peak)}</Td><Td>&lt;{deg(e.room.target)}</Td><Td><Tag v={e.verdict} /></Td>
               </tr>))}
           </Table>{list.length > 20 && <Pager page={page} pageSize={20} total={list.length} onPage={setPage} />}</> : <p className="py-6 text-center text-sm text-muted">ไม่มีช่วงที่เกิน Target</p>}
           <p className="mt-2 text-xs text-muted">Defrost = ขึ้นแล้วลงกลับมาภายใน {data.maxDefrostMin} นาที · เกินจริง = เกิน Target ต่อเนื่องนานกว่านั้น หรือเกินเป็นส่วนใหญ่ของช่วงหลายชั่วโมง</p>
@@ -149,19 +149,19 @@ function Records({ rows }: { rows: RecordRow[] }) {
   useEffect(() => { if ((page - 1) * size >= rows.length) setPage(1); }, [rows, page]);
   if (!rows.length) return <p className="py-6 text-center text-sm text-muted">ยังไม่มีรอบที่บันทึกในช่วงนี้</p>;
   return <><Table head={['เวลา', 'ห้อง', 'Probe', 'SetPoint', 'Target', 'สรุป']}>
-    {rows.slice((page - 1) * size, page * size).map((r) => <tr key={`${r.key}${r.slot}`} className="border-t border-line"><Td>{dm(r.readAt ?? r.slot)} {hm(r.readAt ?? r.slot)}</Td><Td>{r.name}</Td><Td>{deg(r.temp)}</Td><Td>{deg(r.setpoint)}</Td><Td>{deg(r.target)}</Td><Td><Tag v={r.verdict} /></Td></tr>)}
+    {rows.slice((page - 1) * size, page * size).map((r) => <tr key={`${r.key}${r.slot}`} className="border-t border-line"><Td>{dm(r.readAt ?? r.slot)} {hm(r.readAt ?? r.slot)}</Td><Td>{r.name}</Td><Td>{deg(r.temp)}</Td><Td>{deg(r.setpoint)}</Td><Td>{r.target === null ? '–' : `<${deg(r.target)}`}</Td><Td><Tag v={r.verdict} /></Td></tr>)}
   </Table>{rows.length > size && <Pager page={page} pageSize={size} total={rows.length} onPage={setPage} />}</>;
 }
 
 function RoomTile({ r, active, onClick }: { r: RoomData; active: boolean; onClick: () => void }) {
-  const t = r.live?.temp ?? null, now = r.episodes.find((e) => !e.ended), over = t !== null && r.target !== null && t > r.target;
+  const t = r.live?.temp ?? null, now = r.episodes.find((e) => !e.ended), over = t !== null && r.target !== null && t >= r.target;
   const v: Verdict = t === null ? 'nodata' : r.target === null ? 'notarget' : over ? now?.verdict ?? 'watch' : 'pass';
   const real = r.episodes.filter((e) => e.verdict === 'real').length, defrost = r.episodes.filter((e) => e.verdict === 'defrost').length;
   return (
     <button type="button" aria-pressed={active} onClick={onClick} className={cn('flex flex-col items-start rounded-xl border bg-surface p-3 text-left hover:border-primary/60', active ? 'border-primary ring-1 ring-primary' : v === 'real' ? 'border-danger/60' : 'border-line')}>
       <span className="block text-sm font-semibold">{r.name}</span>
       <span className="mt-1 block text-2xl font-semibold tabular-nums">{t === null ? '–' : t.toFixed(1)}<span className="ml-1 text-sm font-normal text-muted">°C</span></span>
-      <span className="block text-xs text-muted">Target {r.target ?? '–'} · Set {r.live?.setpoint ?? '–'}</span>
+      <span className="block text-xs text-muted">Target {r.target === null ? '–' : `<${r.target}`} · Set {r.live?.setpoint ?? '–'}</span>
       <span className="mt-1.5 block text-xs"><Tag v={v} /></span>
       <span className="mt-1 block text-xs text-muted">เกินจริง {real} · Defrost {defrost}</span>
     </button>
@@ -188,7 +188,7 @@ function RoomChart({ r, data, days, records, tall }: { r: RoomData; data: Overvi
               <XAxis dataKey="t" type="number" domain={[data.from, days <= 1 ? data.to + 1000 : end]} ticks={ticks} tickFormatter={(t) => (days <= 1 ? hm(t) : dm(t))} tick={{ fontSize: 11, fill: 'rgb(var(--c-muted))' }} tickLine={false} axisLine={{ stroke: 'rgb(var(--c-border))' }} />
               <YAxis domain={[lo, hi]} allowDecimals={false} width={48} tick={{ fontSize: 11, fill: 'rgb(var(--c-muted))' }} tickLine={false} axisLine={false} unit="°" />
               {r.episodes.map((e) => <ReferenceArea key={e.from} x1={Math.max(e.from, data.from)} x2={Math.min(e.to, end)} fill={V[e.verdict].color} fillOpacity={0.2} stroke={V[e.verdict].color} strokeOpacity={0.5} ifOverflow="hidden" />)}
-              {r.target !== null && <ReferenceLine y={r.target} stroke="rgb(var(--c-text))" strokeOpacity={0.6} strokeDasharray="5 4" label={{ value: `Target ${r.target}°`, position: 'insideTopRight', fontSize: 11, fill: 'rgb(var(--c-muted))' }} />}
+              {r.target !== null && <ReferenceLine y={r.target} stroke="rgb(var(--c-text))" strokeOpacity={0.6} strokeDasharray="5 4" label={{ value: `Target <${r.target}°`, position: 'insideTopRight', fontSize: 11, fill: 'rgb(var(--c-muted))' }} />}
               <Tooltip isAnimationActive={false} content={({ active, payload }) => {
                 const p = active ? (payload?.[0]?.payload as { t: number; v: number | null; sp: number | null } | undefined) : undefined;
                 if (!p) return null;
