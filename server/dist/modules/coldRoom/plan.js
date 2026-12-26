@@ -27,7 +27,7 @@ exports.DEFAULTS = {
     enabled: true,
     rooms: [
         room('chill2', 'Chill2', 'chill', 4), room('chill3', 'Chill3', 'chill', 4), room('chill4', 'Chill4', 'chill', 4), room('chill5', 'Chill5', 'chill', 4), room('chill6', 'Chill6', 'chill', 4),
-        room('ante1b', 'Ante 1B', 'ante', 10), room('csr3', 'CSR3', 'other', null),
+        room('ante1b', 'Ante 1B', 'ante', 10), room('csr3', 'CSR3', 'other', 4),
     ],
     maxDefrostMin: 90,
     dayStart: '06:00', nightStart: '18:00',
