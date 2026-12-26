@@ -1,7 +1,7 @@
 import type { WidgetData } from '@/types';
 
 /** stands behind the addresses of the model's files (public/bone3d): count it up with them, so no browser mixes an old mesh with a new picture */
-export const VER = '?v=3';
+export const VER = '?v=4';
 
 /** The ten bone parts of F3QCPF51 in the order they are laid out around the fish (top row, bottom row) */
 export const BONE_PARTS: { n: number; name: string; color: string; top: boolean }[] = [

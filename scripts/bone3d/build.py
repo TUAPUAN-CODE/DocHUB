@@ -14,9 +14,11 @@ from skimage.morphology import skeletonize
 from regions import *
 
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, '../../client/public/bone3d')
-rgb = np.array(Image.open(os.path.join(HERE, 'skeleton.webp')).convert('RGB')); L, M, VEIL, V = cut(rgb)
+rgb = np.array(Image.open(os.path.join(HERE, 'skeleton.webp')).convert('RGB')); L, M, VEIL, V0 = cut(rgb)
+from boomerang import paint
+rgb = paint(rgb); V = rgb.max(2).astype(np.float32)
 A0, D = -18 * np.pi / 180, 20; SA, CA = np.sin(A0), np.cos(A0)
-K, U0, V0 = .00645, 886, 468        # units per px of the picture; the px in the middle of the view
+K, U0, W0 = .00645, 886, 468        # units per px of the picture; the px in the middle of the view
 uu, vv = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
 smooth = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 blur = lambda a, s: cv2.GaussianBlur(a.astype(np.float32), (0, 0), s)
@@ -33,12 +35,12 @@ def body():
 F = body()
 
 # ---- thickness (px): round bones are as thick as they are wide, plates have round edges
-CAP = dict(head=9, jaw=9, mand=9, cheek=6, girdle=7, pect=2.6, pelv=4, pre=5, rib=9, up=8, spine=27, low=8, d1=7, d2=4, d2base=8, chain=11, anal=7, tail=3.6, tailbase=13)
+CAP = dict(head=9, boom=9, cheek=6, girdle=7, pect=2.6, pelv=4, pre=5, rib=9, up=8, spine=27, low=8, d1=7, d2=4, d2base=8, chain=11, anal=7, tail=3.6, tailbase=13)
 cap = np.zeros((H, W), np.float32)
 for k, c in CAP.items(): cap[L == ID[k]] = c
 at = nd.distance_transform_edt(L == 0, return_distances=False, return_indices=True); near = L[at[0], at[1]]; cap = cap[at[0], at[1]]; cap = blur(cap, 4)
 # bones that grow into each other are measured together, so the joint is as thick as they are; the others end round
-BODY = [('head jaw mand cheek girdle', ''), ('pect', ''), ('pelv', ''), ('spine tailbase tail', ''), ('up', 'spine d1 veil pre'), ('rib low', 'spine anal'), ('pre d1 d2 d2base chain anal', 'veil up low')]
+BODY = [('head cheek girdle', 'boom'), ('boom', ''), ('pect', ''), ('pelv', ''), ('spine tailbase tail', ''), ('up', 'spine d1 veil pre'), ('rib low', 'spine anal'), ('pre d1 d2 d2base chain anal', 'veil up low')]
 dist = nd.distance_transform_edt(M | VEIL); T = {}
 for own, more in BODY:
     m = np.isin(L, [ID[k] for k in (own + ' ' + more).split()]) | (VEIL if 'veil' in more else False); d = nd.distance_transform_edt(m); R = np.zeros((H, W), np.float32)
@@ -51,17 +53,18 @@ g = blur(V, 1.6) - blur(V, 13); relief = np.clip(g / 60, -1, .7) * .022 * smooth
 # ---- the middle of every bone across the body (0 = middle of the fish)
 Z = {k: np.zeros((H, W), np.float32) for k in ID}
 eye = np.hypot(uu - 287, vv - 452); skull = np.maximum(F - .055, 0) - .20 * (1 - smooth(30, 56, eye)) * (F > .1)
-for k in ('head', 'jaw', 'mand', 'cheek'): Z[k] = skull
+for k in ('head', 'cheek'): Z[k] = skull
+Z['boom'] = skull + .062  # lies on the skull
 # upper jaw bone lies on the outside, teeth and the bone behind the jaws inside
 side = np.maximum(F - .055, 0); Z['girdle'] = side * (1 - .10 * smooth(600, 660, uu)) + .02
 s = np.hypot(uu - 655, vv - 603) / 200; Z['pect'] = side[603, 655] * .9 + .02 + .50 * np.clip(s, 0, 1.2) ** 1.15
 s = np.hypot((uu - 540).clip(0), (vv - 738).clip(0)) / 250; Z['pelv'] = .06 + .10 * smooth(440, 540, uu) + .42 * s
 t = (vv - bot(uu)); Z['rib'] = .07 + (F * .80 - .07) * smooth(-14, 105, t) * (1 - .30 * smooth(90, 175, t))
-SPLIT = {'head', 'jaw', 'mand', 'cheek', 'girdle', 'pect', 'pelv', 'rib'}  # left and right: one is stored, the other mirrored
+SPLIT = {'head', 'boom', 'cheek', 'girdle', 'pect', 'pelv', 'rib'}  # left and right: one is stored, the other mirrored
 GROUP = {'pect': 1, 'pelv': 2}
 
 def ray(u, v, z):
-    x, y = (u - U0) * K, (v - V0) * K; t = D * CA / (D * CA + x * SA); X, Y = D * SA + t * (x * CA - D * SA), -t * y; q = z / (D * CA)
+    x, y = (u - U0) * K, (v - W0) * K; t = D * CA / (D * CA + x * SA); X, Y = D * SA + t * (x * CA - D * SA), -t * y; q = z / (D * CA)
     return np.stack([X + (D * SA - X) * q, Y * (1 - q), z], -1)
 pick = lambda a, p: nd.map_coordinates(a, [p[:, 1], p[:, 0]], order=1, mode='nearest')
 
@@ -121,9 +124,10 @@ for k in ID:
     if k == 'veil': continue
     m = L == ID[k]
     if k in ('up', 'low', 'rib'): m = m | (nd.binary_dilation(m, iterations=9) & (L == ID['spine']) & (np.abs(vv - (top(uu) if k == 'up' else bot(uu))) < 9))  # their roots sit in the back bone
-    elif k == 'pre': m = m
+    elif k in ('pre', 'boom'): pass
+    elif k in ('head', 'cheek'): m = nd.binary_dilation(m, iterations=1) & (M | VEIL) | (L == ID['boom']) & ((uu < 440) if k == 'head' else (uu >= 440))  # the skull goes on under the boomerang bone
     else: m = nd.binary_dilation(m, iterations=1) & (M | VEIL)
-    parts.append(solid(k, m, *((5, 6.2) if k in ('head', 'cheek', 'jaw', 'mand') else (5, 5.6) if k in ('tail', 'd2', 'anal', 'pelv', 'pect') else (4.2, 5.2))))
+    parts.append(solid(k, m, *((5, 6.2) if k in ('head', 'cheek') else (4, 4) if k == 'boom' else (5, 5.6) if k in ('tail', 'd2', 'anal', 'pelv', 'pect') else (4.2, 5.2))))
 # the back bone goes on into the skull: the first vertebrae once more
 m = (L == ID['spine']) & (uu > 600) & (uu < 712); parts.append(solid('spine', m, 5, 6, (-112, -2), 602))
 p, t, _ = mesh(nd.binary_dilation(VEIL, iterations=3) & (M | VEIL), 6, 8); a, b, c = p[t[:, 0]], p[t[:, 1]], p[t[:, 2]]; w = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
@@ -138,7 +142,7 @@ for q in order:
     PO.append(np.c_[(q['P'] * 3200).round(), np.full(n, ins)].astype(np.int16)); NO.append(np.c_[(q['N'] * 127).round(), np.full(n, g * 16 + part)].astype(np.int8)); UV.append((np.c_[(q['uv'][:, 0] + .5) / W, (q['uv'][:, 1] + .5) / H].clip(0, 1) * 65535).round().astype(np.uint16))
 I = np.concatenate(I); PO = np.concatenate(PO); NO = np.concatenate(NO); UV = np.concatenate(UV); assert base < 65536, base
 
-SPOT = {8: (322, 556), 9: (742, 268), 4: (1012, 272), 6: (1215, 352), 7: (1552, 482), 5: (520, 545), 3: (792, 540), 2: (1172, 548), 1: (1100, 405), 10: (1330, 487)}
+SPOT = {8: (436, 545), 9: (742, 268), 4: (1012, 272), 6: (1215, 352), 7: (1552, 482), 5: (520, 545), 3: (792, 540), 2: (1172, 548), 1: (1100, 405), 10: (1330, 487)}
 spot = {}
 for n, (u, v) in SPOT.items():
     c = np.argwhere(np.isin(L, [k for k, p in PART.items() if p == n and k != ID['veil']]) & (dist > 1.5)); v, u = c[np.hypot(c[:, 1] - u, c[:, 0] - v).argmin()]; k = next(a for a, b in ID.items() if b == L[v, u]); spot[str(n)] = [round(float(x), 3) for x in ray(np.float64(u), np.float64(v), np.float64(Z[k][v, u] + T[k][v, u]))]
@@ -149,7 +153,7 @@ pad = lambda b: b + b'\0' * (-len(b) % 4)
 open(os.path.join(OUT, 'tuna.bin'), 'wb').write(struct.pack('<I', len(head)) + head + pad(PO.tobytes()) + pad(NO.tobytes()) + pad(UV.tobytes()) + pad(I.astype(np.uint16).tobytes()))
 
 # ---- the surface: the picture, the colour of the bones carried on over their edges so that no black shows there; the skin between the fin rays is see-through
-sure = (blur(V, .7) > 78) & (nd.distance_transform_edt(M) > 1.3) | (nd.distance_transform_edt(M) > 3.2); at = nd.distance_transform_edt(~sure, return_distances=False, return_indices=True); fill = blur(rgb[at[0], at[1]].astype(np.float32), 1.1); a = blur(sure, .7)[..., None]
+sure = (blur(V0, .7) > 78) & (nd.distance_transform_edt(M) > 1.3) | (nd.distance_transform_edt(M) > 3.2); at = nd.distance_transform_edt(~sure, return_distances=False, return_indices=True); fill = blur(rgb[at[0], at[1]].astype(np.float32), 1.1); a = blur(sure, .7)[..., None]
 tex = rgb * a + fill * (1 - a); al = 255 - 150 * blur(VEIL, 1.5)
 big = lambda x, i: cv2.resize(x, (4096, 2048), interpolation=i)
 t4 = np.dstack([big(tex.astype(np.float32), cv2.INTER_LANCZOS4), big(al.astype(np.float32), cv2.INTER_LINEAR)]).clip(0, 255).astype(np.uint8); im = Image.fromarray(t4, 'RGBA')

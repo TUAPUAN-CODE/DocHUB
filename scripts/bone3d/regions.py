@@ -1,11 +1,12 @@
 """The skeleton picture cut into its bones: which px belongs to which piece. Coordinates are px of skeleton.webp."""
 import cv2, numpy as np
 from scipy import ndimage as nd
+from boomerang import OUTLINE
 
 W, H = 1774, 887
 # piece: number in the label map, part of the form (0 = not counted)
-PIECES = {'head': (1, 0), 'jaw': (2, 8), 'cheek': (3, 5), 'girdle': (4, 0), 'pect': (5, 0), 'pelv': (6, 0), 'pre': (7, 0), 'rib': (8, 3), 'up': (9, 1), 'spine': (10, 10), 'low': (11, 2),
-          'd1': (12, 9), 'd2': (13, 0), 'd2base': (14, 4), 'chain': (15, 6), 'anal': (16, 0), 'tail': (17, 0), 'tailbase': (18, 7), 'veil': (19, 9), 'mand': (20, 0)}
+PIECES = {'head': (1, 0), 'boom': (2, 8), 'cheek': (3, 5), 'girdle': (4, 0), 'pect': (5, 0), 'pelv': (6, 0), 'pre': (7, 0), 'rib': (8, 3), 'up': (9, 1), 'spine': (10, 10), 'low': (11, 2),
+          'd1': (12, 9), 'd2': (13, 0), 'd2base': (14, 4), 'chain': (15, 6), 'anal': (16, 0), 'tail': (17, 0), 'tailbase': (18, 7), 'veil': (19, 9)}
 ID = {k: v[0] for k, v in PIECES.items()}
 PART = {v[0]: v[1] for v in PIECES.values()}
 
@@ -18,10 +19,6 @@ GIRDLE = [(628, 548), (664, 583), (650, 600), (674, 622), (662, 640), (715, 722)
 PECT = [(664, 580), (650, 600), (674, 622), (662, 640), (760, 705), (852, 660), (852, 620), (815, 610), (760, 598), (690, 587)]
 PELV = [(430, 714), (437, 712), (505, 690), (530, 690), (900, 760), (900, 887), (400, 887)]
 CHEEK = [(428, 412), (470, 440), (540, 460), (568, 490), (583, 520), (611, 545), (604, 565), (560, 610), (520, 650), (470, 662), (432, 660), (447, 625), (461, 590), (464, 545), (458, 490), (445, 450), (425, 425)]
-# No.8 as on the owner's anatomy sheet (the ring under the eye): upper jaw bone and the plate behind the corner of the mouth, not the lower jaw
-JAW = [(50, 445), (100, 440), (135, 458), (200, 505), (272, 552), (290, 575), (283, 598), (255, 612), (222, 592), (190, 545), (120, 512), (50, 480)]
-PLATE = [(268, 519), (300, 530), (335, 538), (362, 538), (388, 549), (400, 566), (392, 586), (370, 603), (340, 612), (312, 604), (300, 594), (296, 575), (300, 556), (284, 538)]
-MAND = [(50, 445), (100, 440), (135, 458), (200, 505), (272, 552), (290, 575), (283, 598), (318, 632), (345, 668), (330, 700), (250, 690), (0, 640), (0, 540), (200, 540), (215, 560), (190, 545), (120, 510), (50, 480)]
 PRE = [(437, 270), (587, 270), (587, 312), (580, 330), (575, 440), (562, 430), (540, 417), (512, 407), (492, 391), (458, 368), (430, 352), (424, 336), (437, 318)]
 D1 = [(588, 60), (780, 60), (985, 215), (985, 238), (975, 250), (955, 262), (940, 272), (900, 270), (850, 280), (800, 290), (750, 299), (700, 304), (640, 307), (588, 312)]
 D2 = [(985, 238), (960, 215), (1100, 60), (1200, 60), (1200, 120), (1095, 236), (1075, 250), (1040, 249), (985, 247), (975, 250)]
@@ -49,7 +46,7 @@ def cut(rgb):
     rest = m.copy()
     def put(k, area):
         nonlocal rest; q = area & rest; L[q] = ID[k]; rest &= ~q
-    put('girdle', poly(GIRDLE)); hd = poly(HEAD); put('cheek', poly(CHEEK) & hd); put('jaw', (poly(JAW) | poly(PLATE)) & hd); put('mand', poly(MAND) & hd); put('head', hd); put('pect', poly(PECT)); put('pelv', poly(PELV)); put('pre', poly(PRE))
+    put('girdle', poly(GIRDLE)); hd = poly(HEAD); put('boom', poly(OUTLINE.round()) & hd); put('cheek', poly(CHEEK) & hd); put('head', hd); put('pect', poly(PECT)); put('pelv', poly(PELV)); put('pre', poly(PRE))
     put('spine', spine); put('tailbase', poly(TAILBASE)); put('tail', poly(TAIL) & (uu > 1515))
     d1 = poly(D1); f = rgb.astype(np.float32); warm = cv2.GaussianBlur(f[..., 0] - f[..., 2], (0, 0), 1.6); dim = cv2.GaussianBlur(v, (0, 0), 1.2)
     veil = d1 & m & (warm < 15) & (dim < 158) & (vv < 262) & (uu > 640)
