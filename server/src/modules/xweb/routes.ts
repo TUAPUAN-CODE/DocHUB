@@ -1,25 +1,16 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { env } from '../../config/env';
 import { requireRole } from '../../middleware/auth';
 import { audit } from '../../shared/audit';
 import { ah, badRequest, notFound, ok, parse } from '../../shared/http';
 import { requirePage } from '../pageAccess/service';
-import { XwebClient } from './client';
+import type { XwebClient } from './client';
 import { activeAlarms, Device, read, stateOf } from './model';
 import { placed, roomOf, savedRooms, saveRooms } from './rooms';
+import { session } from './session';
 
 const router = Router();
 router.use('/xweb', requirePage('xwebMonitor'));
-
-let client: XwebClient | null = null;
-function session() {
-  const { url, user, password } = env.xweb;
-  if (!url || !user || !password) throw badRequest('ยังไม่ได้ตั้งค่า XWEB (XWEB_URL / XWEB_USER / XWEB_PASSWORD ใน .env ของ server)');
-  client ??= new XwebClient({ url, user, password });
-  client.look();
-  return client;
-}
 
 function card(c: XwebClient, d: Device) {
   const alarms = activeAlarms(c.live, d);

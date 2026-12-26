@@ -47,6 +47,9 @@ split in parts of 4000 rows to stay under the 120 s request timeout) and the set
   cells, history, revisions, dashboards) from a test database. Keep its ids; it re-credits rows to the target's first admin.
 - Changing a seed that already ran does nothing on existing databases: ship new data under a new file name.
 
+- F3QCRM02 cold room temperatures (`modules/coldRoom`, docs/COLD_ROOM.md): the server reads the XWEB every 5 minutes, writes one row per room every 4 hours into a file per month and judges
+  readings over the target from the graph (defrost / real). Folder and files are made in code at start-up (structure only). Rooms, targets, names: page `/cold-room` › ตั้งค่า (`SystemSettings`).
+
 ## Checks before pushing
 
 - `cd server && npm test` (node:test, `src/**/*.test.ts`) and `npm run build`
