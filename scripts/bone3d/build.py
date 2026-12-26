@@ -41,7 +41,7 @@ cap = np.zeros((H, W), np.float32)
 for k, c in CAP.items(): cap[L == ID[k]] = c
 at = nd.distance_transform_edt(L == 0, return_distances=False, return_indices=True); near = L[at[0], at[1]]; cap = cap[at[0], at[1]]; cap = blur(cap, 4)
 # bones that grow into each other are measured together, so the joint is as thick as they are; the others end round
-BODY = [('head cheek girdle', 'boom'), ('boom', ''), ('pect', ''), ('pelv', ''), ('spine tailbase tail', ''), ('up', 'spine d1 veil pre'), ('rib low', 'spine anal'), ('pre d1 d2 d2base chain anal', 'veil up low')]
+BODY = [('head cheek girdle', 'boom'), ('boom', ''), ('pect', ''), ('pelv', ''), ('spine tailbase tail', ''), ('up', 'spine d1 pre'), ('rib low', 'spine anal'), ('pre d1 d2 d2base chain anal', 'up low')]
 dist = nd.distance_transform_edt(M | VEIL); T = {}
 for own, more in BODY:
     m = np.isin(L, [ID[k] for k in (own + ' ' + more).split()]) | (VEIL if 'veil' in more else False); d = nd.distance_transform_edt(m); R = np.zeros((H, W), np.float32)
@@ -158,7 +158,9 @@ open(os.path.join(OUT, 'tuna.bin'), 'wb').write(struct.pack('<I', len(head)) + h
 
 # ---- the surface: the picture, the colour of the bones carried on over their edges so that no black shows there; the skin between the fin rays is see-through
 sure = (blur(V0, .7) > 78) & (nd.distance_transform_edt(M) > 1.3) | (nd.distance_transform_edt(M) > 3.2); at = nd.distance_transform_edt(~sure, return_distances=False, return_indices=True); fill = blur(rgb[at[0], at[1]].astype(np.float32), 1.1); a = blur(sure, .7)[..., None]
-tex = rgb * a + fill * (1 - a); al = 255 - 150 * blur(VEIL, 1.5)
+tex = rgb * a + fill * (1 - a)
+# the skin of the fin: one even, pale, see-through sheet with only a hint of its own lines
+skin = nd.binary_dilation(VEIL, iterations=2); own = blur(V, .8) - blur(V, 6); hue = np.array([1.0, .985, .95]); sk = (168 + np.clip(own, -30, 45) * .9)[..., None] * hue; q = blur(skin & ~np.isin(L, [k for k in ID.values()]), .6)[..., None]; tex = tex * (1 - q) + sk * q; al = 255 - 172 * blur(VEIL, 1.0)
 big = lambda x, i: cv2.resize(x, (4096, 2048), interpolation=i)
 t4 = np.dstack([big(tex.astype(np.float32), cv2.INTER_LANCZOS4), big(al.astype(np.float32), cv2.INTER_LINEAR)]).clip(0, 255).astype(np.uint8); im = Image.fromarray(t4, 'RGBA')
 im.save(os.path.join(OUT, 'tuna.webp'), quality=84, method=6, exact=True); im.resize((2048, 1024), Image.LANCZOS).save(os.path.join(OUT, 'tuna-s.webp'), quality=84, method=6, exact=True)

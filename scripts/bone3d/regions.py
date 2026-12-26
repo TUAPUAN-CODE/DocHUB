@@ -30,6 +30,23 @@ TAILBASE = [(1508, 440), (1538, 428), (1566, 440), (1588, 470), (1592, 500), (15
 # the outline of the whole body, for its width: closed on the back and on the belly, open where bones end
 HULL = [(18, 572), (60, 455), (200, 396), (300, 354), (437, 323), (590, 284), (800, 262), (1080, 262), (1300, 385), (1530, 440), (1590, 490), (1530, 545), (1300, 625), (1150, 700), (900, 765), (700, 785), (545, 768), (437, 716), (325, 699), (40, 606)]
 
+# the first dorsal fin (No.9): its rays from tip to root, traced by hand; what lies between them is thin see-through skin
+RAYS = [[(764, 138), (750, 150), (730, 167), (710, 188), (692, 212), (676, 240), (664, 270), (660, 287)], [(786, 167), (768, 174), (748, 187), (730, 205), (714, 228), (702, 250), (692, 275), (689, 283)], [(817, 163), (800, 174), (780, 192), (762, 212), (748, 234), (738, 254), (729, 273), (726, 280)],
+        [(848, 171), (830, 184), (812, 202), (796, 220), (784, 240), (776, 258), (771, 272)], [(875, 188), (858, 198), (840, 211), (826, 228), (816, 248), (810, 264)], [(911, 199), (890, 207), (870, 221), (858, 237), (851, 256)],
+        [(944, 205), (925, 213), (905, 225), (892, 238), (885, 252)], [(973, 216), (955, 222), (937, 231), (926, 243), (918, 254)]]
+FAN = [(560, 300), (560, 60), (775, 80), (757, 119), (738, 138), (718, 159), (698, 183), (676, 213), (655, 246), (638, 282)]  # the rays in front stand close together: one piece
+BEAM = [(560, 288), (640, 281), (690, 275), (740, 267), (800, 257), (850, 251), (900, 246), (990, 238), (990, 340), (560, 340)]  # the bones they stand on
+
+def rays(v):
+    """the rays as even, tapering strokes; every point is moved to the brightest line near it"""
+    from scipy.interpolate import splev, splprep
+    b = cv2.GaussianBlur(v, (0, 0), 1.7); out = np.zeros((H * 4, W * 4), np.uint8)
+    for p in RAYS:
+        t = np.linspace(0, 1, 60); c, _ = splprep(np.array(p, float).T, s=2); q = np.array(splev(t, c)).T; d = np.gradient(q, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True); nn = np.c_[-d[:, 1], d[:, 0]]; o = np.linspace(-4, 4, 33)
+        lit = np.stack([nd.map_coordinates(b, [q[:, 1] + k * nn[:, 1], q[:, 0] + k * nn[:, 0]], order=1) - abs(k) * 5 for k in o], 1); q = q + nd.gaussian_filter1d(o[lit.argmax(1)], 5)[:, None] * nn
+        w = np.interp(t, [0, .12, .35, 1], [1.0, 2.6, 4.6, 7.2]); edge = np.concatenate([q + nn * w[:, None] / 2, (q - nn * w[:, None] / 2)[::-1]]); cv2.fillPoly(out, [np.round((edge + .5) * 4).astype(np.int32)], 255)
+    return cv2.resize(out, (W, H), interpolation=cv2.INTER_AREA) > 110
+
 def poly(p):
     m = np.zeros((H, W), np.uint8); cv2.fillPoly(m, [np.array(p, np.int32)], 1); return m > 0
 
@@ -49,9 +66,11 @@ def cut(rgb):
         nonlocal rest; q = area & rest; L[q] = ID[k]; rest &= ~q
     put('girdle', poly(GIRDLE)); hd = poly(HEAD); put('boom', poly(OUTLINE.round()) & hd); put('cheek', poly(CHEEK) & hd); put('head', hd); put('pect', poly(PECT)); put('pelv', poly(PELV)); put('pre', poly(PRE))
     put('spine', spine); put('tailbase', poly(TAILBASE)); put('tail', poly(TAIL) & (uu > 1515))
-    d1 = poly(D1); f = rgb.astype(np.float32); warm = cv2.GaussianBlur(f[..., 0] - f[..., 2], (0, 0), 1.6); dim = cv2.GaussianBlur(v, (0, 0), 1.2)
-    veil = d1 & m & (warm < 15) & (dim < 158) & (vv < 262) & (uu > 640)
-    veil = nd.binary_opening(veil, iterations=2); veil = nd.binary_dilation(veil, iterations=2) & d1 & m
+    d1 = poly(D1); fin = d1 & ~poly(BEAM); solid = fin & m & poly(FAN) | rays(v); m |= solid; rest |= solid
+    veil = cv2.morphologyEx((fin & m).astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))) > 0
+    veil = cv2.morphologyEx((veil & ~poly(FAN)).astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))) > 0
+    for u0, u1, y in ((640, 676, 262), (676, 706, 258), (706, 742, 256), (742, 784, 254), (784, 820, 250), (820, 856, 246), (856, 990, 243)): veil[y:, u0:u1] = False  # no scraps of skin round the roots
+    veil &= ~solid & fin; crumbs = fin & m & ~veil & ~solid; m &= ~crumbs; rest &= ~crumbs
     rest &= ~veil  # the skin between the fin rays is a piece of its own (No.9), it must not be taken for a spine
     put('d1', d1 & ~veil); put('d2base', poly(D2BASE)); put('d2', poly(D2))
     lo, n = nd.label(rest & (vv > bot(uu)) & (uu > 575), np.ones((3, 3))); an = poly(ANAL)
