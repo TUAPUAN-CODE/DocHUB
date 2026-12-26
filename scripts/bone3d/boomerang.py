@@ -25,7 +25,7 @@ def paint(rgb):
     H, W = rgb.shape[:2]; m = cover(W, H); c = np.array(Image.open(FILE).convert('RGB')).astype(np.float32); shade = cv2.GaussianBlur(np.roll(m, (3, 2), (0, 1)), (0, 0), 4)[..., None] * .62  # its shadow on what lies under it
     line = np.zeros((H * 4, W * 4), np.uint8); cv2.polylines(line, [np.round((OUTLINE[8:134] + (-1.8, -.6) + .5) * 4).astype(np.int32)], False, 255, 13, cv2.LINE_AA); line = cv2.GaussianBlur(cv2.resize(line, (W, H), interpolation=cv2.INTER_AREA).astype(np.float32) / 255, (0, 0), .9)[..., None]
     rgb = rgb * (1 - line * np.array([.62, .67, .74], np.float32))  # the dark furrow in front of its ridge
-    run = np.zeros((H, W), np.uint8); cv2.polylines(run, [np.round(OUTLINE[8:134] + (5.5, 1.5)).astype(np.int32)], False, 255, 5, cv2.LINE_AA); run = cv2.GaussianBlur(run.astype(np.float32) / 255, (0, 0), 2.2)[..., None]; c = c + (255 - c) * .42 * run  # the ridge catches the light
+    run = np.zeros((H, W), np.uint8); cv2.polylines(run, [np.round(OUTLINE[8:134] + (5.5, 1.5)).astype(np.int32)], False, 255, 5, cv2.LINE_AA); run = cv2.GaussianBlur(run.astype(np.float32) / 255, (0, 0), 2.2)[..., None]; c = c * (1 - run * np.array([.20, .24, .30], np.float32))  # the ridge turns away from the viewer: seen from the front it would be a white band
     m = m[..., None]; return (rgb * (1 - shade * (1 - m)) * (1 - m) + c * m).clip(0, 255).astype(np.uint8)
 
 if __name__ == '__main__':

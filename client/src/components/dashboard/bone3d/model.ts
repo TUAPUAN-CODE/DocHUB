@@ -16,7 +16,7 @@ interface Mesh { head: Head; pos: Int16Array; nrm: Int8Array; uv: Uint16Array; i
 /** 1 unit = 100 px of the home view, middle at px 685, 390 */
 const VIEW_W = 12.2, VIEW_H = 6.02;
 const unproject = (u: number, v: number): V3 => { const x = (u - 685) / 100, y = (v - 390) / 100, t = D * CA / (D * CA + x * SA); return [D * SA + t * (x * CA - D * SA), -t * y, 0]; };
-export const VIEWS: Record<string, [number, number]> = { tilt: [A0, 0], side: [0, 0], top: [0, 1.5], front: [-1.36, .10] };
+export const VIEWS: Record<string, [number, number]> = { tilt: [A0, 0], side: [0, 0], top: [0, 1.5], front: [-Math.PI / 2, .05] };
 
 /* ---- files (read once, shared by every copy on the page) ---- */
 let mesh: Promise<Mesh> | null = null;
@@ -263,12 +263,14 @@ export async function createBoneScene(canvas: HTMLCanvasElement, colors: Record<
   // 0 size (log) · 1-3 the point looked at · 4-5 where on the canvas it is held (-1 … 1) · 6 how close the look is (0 = whole fish)
   const S = new Float64Array(7), V_ = new Float64Array(7), GOAL = new Float64Array(7), quick = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 60 : 4.4;
   const glide = (dt: number) => { const e = Math.exp(-quick * dt); for (let i = 0; i < 7; i++) { const y = S[i] - GOAL[i], q = (V_[i] + quick * y) * dt; S[i] = GOAL[i] + (y + q) * e; V_[i] = (V_[i] - quick * q) * e; if (Math.abs(S[i] - GOAL[i]) < 2e-4 && Math.abs(V_[i]) < 2e-4) { S[i] = GOAL[i]; V_[i] = 0; } } };
+  let left = true; // the side of the fish the rings are on. Seen from the front the fish sways a little: they change sides only when it is clearly turned
   let near = 0, wide = 1, more = 1; // the part looked at · size of the whole fish chosen with + / − · the same for the part
   const box = partBoxes(m), right = new THREE.Vector3(), upw = new THREE.Vector3(), dir = new THREE.Vector3(), at = new THREE.Vector3();
   const lens = () => { const ratio = P.ratio(); U.uEdge.value.set(W * ratio, H * ratio, Math.max(0, Math.min(1, (zoom - 1.02) * 5)) * H * ratio * .07); U.uDetail.value = Math.max(0, Math.min(1, (zoom * ratio * W / 1150 - 1.1) / 1.6)); };
+  /** the camera drifts a little by itself, but not straight from the front: there it would look askew */
   const place = (t: number) => {
-    el = Math.max(-1.1, Math.min(1.54, el)); const a = az + Math.max(0, lazy) * (1 - .8 * S[6]) * .040 * Math.sin(t * .33), e = Math.max(-1.2, Math.min(1.55, el + Math.max(0, lazy) * (1 - .8 * S[6]) * .016 * Math.sin(t * .27 + 1)));
-    cam.position.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(D); const off = Math.min(1, Math.hypot(Math.atan2(Math.sin(a - A0), Math.cos(a - A0)), e) / .32), k = off * off * (3 - 2 * off); U.uTurn.value = k; v.set(.64 * k, 0, 0); cam.position.add(v); cam.up.set(0, 1, 0); cam.lookAt(v); cam.updateMatrixWorld();
+    el = Math.max(-1.1, Math.min(1.54, el)); const a = az + Math.max(0, lazy) * (1 - .8 * S[6]) * Math.min(1, Math.abs(Math.cos(az)) * 1.3) * .040 * Math.sin(t * .33), e = Math.max(-1.2, Math.min(1.55, el + Math.max(0, lazy) * (1 - .8 * S[6]) * .016 * Math.sin(t * .27 + 1)));
+    cam.position.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(D); const off = Math.min(1, Math.hypot(Math.atan2(Math.sin(a - A0), Math.cos(a - A0)), e) / .32), k = off * off * (3 - 2 * off); U.uTurn.value = k; v.set(.64 * k, 0, 0); cam.position.add(v); cam.up.set(0, 1, 0); cam.lookAt(v); cam.updateMatrixWorld(); if (Math.abs(cam.position.z) > D * .07) left = cam.position.z > 0;
     if (Math.abs(cam.zoom - zoom * (1 - .09 * k)) > 1e-4) { cam.zoom = zoom * (1 - .09 * k); cam.updateProjectionMatrix(); }
     if (S[6]) { // slide the camera sideways only (never nearer: the water between stays as it was) until the part, which swims, is where it is wanted
       const [, x, y, z, ox, oy, f] = S, b = Math.atan((sway(x + .05, t, amp) - sway(x - .05, t, amp)) / .1), side = Math.max(-1, Math.min(1, cam.position.z / D * 5));
@@ -305,7 +307,7 @@ export async function createBoneScene(canvas: HTMLCanvasElement, colors: Record<
     /** 1 = seen from the side the cards are laid out for, 0 = turned round (the leader lines would cross) */
     facing() { return Math.max(0, Math.min(1, (Math.cos(az - A0 / 2) + .25) / .5)); },
     /** the point of the model a leader line goes to, in px of the canvas (paired bones: the one on the side of the viewer) */
-    spot(n: number): [number, number] { const [x, y, z] = m.head.spot[n]; return project([x, y, cam.position.z < 0 ? -z : z], U.uT.value); },
+    spot(n: number): [number, number] { const [x, y, z] = m.head.spot[n]; return project([x, y, left ? z : -z], U.uT.value); },
     /** the measuring arcs in px of the canvas; k = how much they show (they lie flat, seen from the end they would be a line) */
     arcs() {
       const c = Math.abs(cam.position.z) / D, to = (p: [number, number]) => project(unproject(...p), 0, 0);
