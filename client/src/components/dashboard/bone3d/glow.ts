@@ -1,7 +1,7 @@
 import type { Draw } from './cpu';
 
 /**
- * How the light of a part spreads over the skeleton, worked out once from the mesh. A part that is pointed at shines like the lights painted on the anatomy picture:
+ * How the light of a part spreads over the skeleton, worked out once from the mesh. A part that is pointed at shines:
  * brightest where the part has most bone, softer towards its tips, and a little of it falls on the bones beside it.
  * 4 bytes per point: how much it shines with its own part; the numbers of two other parts near it (first + 16 x second); how much light it gets from each.
  */
