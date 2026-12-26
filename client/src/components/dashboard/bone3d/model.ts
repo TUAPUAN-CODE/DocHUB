@@ -16,7 +16,8 @@ interface Mesh { head: Head; pos: Int16Array; nrm: Int8Array; uv: Uint16Array; i
 /** 1 unit = 100 px of the home view, middle at px 685, 390 */
 const VIEW_W = 12.2, VIEW_H = 6.02;
 const unproject = (u: number, v: number): V3 => { const x = (u - 685) / 100, y = (v - 390) / 100, t = D * CA / (D * CA + x * SA); return [D * SA + t * (x * CA - D * SA), -t * y, 0]; };
-export const VIEWS: Record<string, [number, number]> = { tilt: [A0, 0], side: [0, 0], top: [0, 1.5], front: [-Math.PI / 2, .05] };
+/** home = how the fish is shown at first and when one part is looked at; the others have a button */
+export const VIEWS: Record<string, [number, number]> = { home: [A0, 0], tilt: [-.8, .30], side: [0, 0], top: [0, 1.5], front: [-Math.PI / 2, .05] };
 
 /* ---- files (read once, shared by every copy on the page) ---- */
 let mesh: Promise<Mesh> | null = null;
@@ -291,11 +292,11 @@ export async function createBoneScene(canvas: HTMLCanvasElement, colors: Record<
     },
     /** drag by px (screen) */
     drag(dx: number, dy: number) { fly = null; vaz = -dx * .0055; vel = dy * .0055; az += vaz; el += vel; },
-    view(name: string) { const [a, e] = VIEWS[name] ?? VIEWS.tilt; let to = a; while (to - az > Math.PI) to -= 2 * Math.PI; while (to - az < -Math.PI) to += 2 * Math.PI; fly = { k: 0, a: [az, el], b: [to, e] }; vaz = vel = 0; spin = false; },
+    view(name: string) { const [a, e] = VIEWS[name] ?? VIEWS.home; let to = a; while (to - az > Math.PI) to -= 2 * Math.PI; while (to - az < -Math.PI) to += 2 * Math.PI; fly = { k: 0, a: [az, el], b: [to, e] }; vaz = vel = 0; spin = false; },
     zoomBy(k: number) { if (near) more = Math.max(.4, Math.min(2.5, more * k)); else { wide = Math.max(.8, Math.min(4, wide * k)); GOAL[0] = Math.log(wide); } },
     /** glide to a part and hold it in the middle of the free piece of the canvas (0 … 1 from the top left corner); 0 = back to the whole fish. May be called again and again */
     focus(n: number, free = { x: 0, y: 0, w: 1, h: 1 }) {
-      if (n !== near) { near = n; more = 1; if (n) { spin = false; if (Math.abs(Math.cos(az)) < .75 || Math.abs(el) > .6) this.view('tilt'); } }
+      if (n !== near) { near = n; more = 1; if (n) { spin = false; if (Math.abs(Math.cos(az)) < .75 || Math.abs(el) > .6) this.view('home'); } }
       if (!n) { GOAL.fill(0); GOAL[0] = Math.log(wide); return; }
       const [x, y, w, h] = box[n], high = 2 * D * Math.tan(cam.fov * Math.PI / 360), fit = Math.min(free.w * high * cam.aspect / (w * 1.35), free.h * high / (h * 1.35));
       const [sx, sy] = m.head.spot[n], long = Math.max(0, 1 - fit / 2); // a part along the whole body does not fit at a size that shows it well: more towards the point of its line
