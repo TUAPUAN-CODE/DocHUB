@@ -33,12 +33,12 @@ def body():
 F = body()
 
 # ---- thickness (px): round bones are as thick as they are wide, plates have round edges
-CAP = dict(head=9, jaw=9, cheek=6, girdle=7, pect=2.6, pelv=4, pre=5, rib=9, up=8, spine=27, low=8, d1=7, d2=4, d2base=8, chain=11, anal=7, tail=3.6, tailbase=13)
+CAP = dict(head=9, jaw=9, mand=9, cheek=6, girdle=7, pect=2.6, pelv=4, pre=5, rib=9, up=8, spine=27, low=8, d1=7, d2=4, d2base=8, chain=11, anal=7, tail=3.6, tailbase=13)
 cap = np.zeros((H, W), np.float32)
 for k, c in CAP.items(): cap[L == ID[k]] = c
 at = nd.distance_transform_edt(L == 0, return_distances=False, return_indices=True); near = L[at[0], at[1]]; cap = cap[at[0], at[1]]; cap = blur(cap, 4)
 # bones that grow into each other are measured together, so the joint is as thick as they are; the others end round
-BODY = [('head jaw cheek girdle', ''), ('pect', ''), ('pelv', ''), ('spine tailbase tail', ''), ('up', 'spine d1 veil pre'), ('rib low', 'spine anal'), ('pre d1 d2 d2base chain anal', 'veil up low')]
+BODY = [('head jaw mand cheek girdle', ''), ('pect', ''), ('pelv', ''), ('spine tailbase tail', ''), ('up', 'spine d1 veil pre'), ('rib low', 'spine anal'), ('pre d1 d2 d2base chain anal', 'veil up low')]
 dist = nd.distance_transform_edt(M | VEIL); T = {}
 for own, more in BODY:
     m = np.isin(L, [ID[k] for k in (own + ' ' + more).split()]) | (VEIL if 'veil' in more else False); d = nd.distance_transform_edt(m); R = np.zeros((H, W), np.float32)
@@ -51,13 +51,13 @@ g = blur(V, 1.6) - blur(V, 13); relief = np.clip(g / 60, -1, .7) * .022 * smooth
 # ---- the middle of every bone across the body (0 = middle of the fish)
 Z = {k: np.zeros((H, W), np.float32) for k in ID}
 eye = np.hypot(uu - 287, vv - 452); skull = np.maximum(F - .055, 0) - .20 * (1 - smooth(30, 56, eye)) * (F > .1)
-for k in ('head', 'jaw', 'cheek'): Z[k] = skull
+for k in ('head', 'jaw', 'mand', 'cheek'): Z[k] = skull
 # upper jaw bone lies on the outside, teeth and the bone behind the jaws inside
 side = np.maximum(F - .055, 0); Z['girdle'] = side * (1 - .10 * smooth(600, 660, uu)) + .02
 s = np.hypot(uu - 655, vv - 603) / 200; Z['pect'] = side[603, 655] * .9 + .02 + .50 * np.clip(s, 0, 1.2) ** 1.15
 s = np.hypot((uu - 540).clip(0), (vv - 738).clip(0)) / 250; Z['pelv'] = .06 + .10 * smooth(440, 540, uu) + .42 * s
 t = (vv - bot(uu)); Z['rib'] = .07 + (F * .80 - .07) * smooth(-14, 105, t) * (1 - .30 * smooth(90, 175, t))
-SPLIT = {'head', 'jaw', 'cheek', 'girdle', 'pect', 'pelv', 'rib'}  # left and right: one is stored, the other mirrored
+SPLIT = {'head', 'jaw', 'mand', 'cheek', 'girdle', 'pect', 'pelv', 'rib'}  # left and right: one is stored, the other mirrored
 GROUP = {'pect': 1, 'pelv': 2}
 
 def ray(u, v, z):
@@ -123,7 +123,7 @@ for k in ID:
     if k in ('up', 'low', 'rib'): m = m | (nd.binary_dilation(m, iterations=9) & (L == ID['spine']) & (np.abs(vv - (top(uu) if k == 'up' else bot(uu))) < 9))  # their roots sit in the back bone
     elif k == 'pre': m = m
     else: m = nd.binary_dilation(m, iterations=1) & (M | VEIL)
-    parts.append(solid(k, m, *((5, 6.2) if k in ('head', 'cheek', 'jaw') else (5, 5.6) if k in ('tail', 'd2', 'anal', 'pelv', 'pect') else (4.2, 5.2))))
+    parts.append(solid(k, m, *((5, 6.2) if k in ('head', 'cheek', 'jaw', 'mand') else (5, 5.6) if k in ('tail', 'd2', 'anal', 'pelv', 'pect') else (4.2, 5.2))))
 # the back bone goes on into the skull: the first vertebrae once more
 m = (L == ID['spine']) & (uu > 600) & (uu < 712); parts.append(solid('spine', m, 5, 6, (-112, -2), 602))
 p, t, _ = mesh(nd.binary_dilation(VEIL, iterations=3) & (M | VEIL), 6, 8); a, b, c = p[t[:, 0]], p[t[:, 1]], p[t[:, 2]]; w = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
@@ -138,7 +138,7 @@ for q in order:
     PO.append(np.c_[(q['P'] * 3200).round(), np.full(n, ins)].astype(np.int16)); NO.append(np.c_[(q['N'] * 127).round(), np.full(n, g * 16 + part)].astype(np.int8)); UV.append((np.c_[(q['uv'][:, 0] + .5) / W, (q['uv'][:, 1] + .5) / H].clip(0, 1) * 65535).round().astype(np.uint16))
 I = np.concatenate(I); PO = np.concatenate(PO); NO = np.concatenate(NO); UV = np.concatenate(UV); assert base < 65536, base
 
-SPOT = {8: (232, 555), 9: (742, 268), 4: (1012, 272), 6: (1215, 352), 7: (1552, 482), 5: (520, 545), 3: (792, 540), 2: (1172, 548), 1: (1100, 405), 10: (1330, 487)}
+SPOT = {8: (322, 556), 9: (742, 268), 4: (1012, 272), 6: (1215, 352), 7: (1552, 482), 5: (520, 545), 3: (792, 540), 2: (1172, 548), 1: (1100, 405), 10: (1330, 487)}
 spot = {}
 for n, (u, v) in SPOT.items():
     c = np.argwhere(np.isin(L, [k for k, p in PART.items() if p == n and k != ID['veil']]) & (dist > 1.5)); v, u = c[np.hypot(c[:, 1] - u, c[:, 0] - v).argmin()]; k = next(a for a, b in ID.items() if b == L[v, u]); spot[str(n)] = [round(float(x), 3) for x in ray(np.float64(u), np.float64(v), np.float64(Z[k][v, u] + T[k][v, u]))]

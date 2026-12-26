@@ -132,6 +132,9 @@ body {
     border-bottom: 1px solid var(--card-border); vertical-align: middle; }
   .row-table tbody td:first-child { border-left: 1px solid var(--card-border); border-radius: 14px 0 0 14px; }
   .row-table tbody td:last-child { border-right: 1px solid var(--card-border); border-radius: 0 14px 14px 0; }
+  /* lower rows: lists of files and folders */
+  .row-table-compact { border-spacing: 0 6px; }
+  .row-table-compact tbody td { padding-top: 7px; padding-bottom: 7px; }
   .row-table tbody tr { transition: transform .15s; }
   .row-table tbody tr:hover td { border-color: rgb(var(--c-primary) / .35); }
 
