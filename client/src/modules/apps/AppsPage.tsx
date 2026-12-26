@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { AppWindow, ArrowLeft, ExternalLink, EyeOff, FileSpreadsheet, Folder, FolderOpen, FolderPlus, Globe, ImagePlus, Info, LayoutDashboard, Lock, PanelLeft, Pencil, Plus, Search, ShieldCheck, Trash2, X } from 'lucide-react';
+import { AppWindow, ArrowLeft, ExternalLink, EyeOff, FileSpreadsheet, Folder, FolderOpen, FolderPlus, Globe, ImagePlus, Info, LayoutDashboard, Lock, PanelLeft, Pencil, Plus, Search, ShieldCheck, Trash2, Users, X } from 'lucide-react';
 import { workspaceApi } from '@/modules/workspace/api';
 import { dashboardsApi, DashboardListItem, tagsApi, uploadsApi } from '@/api/endpoints';
 import { Page } from '@/components/layout/AppShell';
@@ -233,14 +233,16 @@ function AppInfoDialog({ app, admin, onClose, onChanged, onOpen, types }: { app:
   const [tab, setTab] = useState<'info' | 'edit'>('info');
   const [edit, setEdit] = useState<AppEdit | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showPeople, setShowPeople] = useState(false);   // the names are shown only when asked for
   const tags = useTags(!!app && admin);
   useEffect(() => {
-    setD(null); setTab('info');
+    setD(null); setTab('info'); setShowPeople(false);
     if (!app) return;
     setEdit(editOf(app));
     appsApi.details(app.key).then(setD).catch((e) => toast.error(e, 'โหลดรายละเอียดไม่สำเร็จ'));
   }, [app]);
   if (!app) return null;
+  const people = d ? d.access.users.length + d.access.tags.length : 0;
   const save = async () => {
     if (!edit) return;
     setBusy(true);
@@ -253,7 +255,7 @@ function AppInfoDialog({ app, admin, onClose, onChanged, onOpen, types }: { app:
     try { await appsApi.remove(app.key); toast.success(custom ? 'ลบแอปแล้ว' : 'คืนค่าแล้ว'); onChanged(); } catch (e) { toast.error(e); }
   };
   return (
-    <Modal open onClose={onClose} size="lg" icon={<AppIcon app={app} size={28} />} title={app.name} description={`${KIND_LABEL[app.kind]}${app.description ? ` · ${app.description}` : ''}`}
+    <Modal open onClose={onClose} size="lg" bodyClassName="h-[min(420px,calc(100dvh-16rem))] min-h-[180px] overflow-y-auto overscroll-contain" icon={<AppIcon app={app} size={28} />} title={app.name} description={`${KIND_LABEL[app.kind]}${app.description ? ` · ${app.description}` : ''}`}
       footer={<>
         {admin && tab === 'edit' && <Button variant="secondary" icon={<Trash2 className="h-4 w-4" />} onClick={() => void remove()} className="mr-auto">{app.custom ? 'ลบแอป' : 'คืนค่าเริ่มต้น'}</Button>}
         <Button variant="secondary" onClick={onClose}>ปิด</Button>
@@ -278,7 +280,12 @@ function AppInfoDialog({ app, admin, onClose, onChanged, onOpen, types }: { app:
               </div>
             )}
             {!d.access.users.length && !d.access.tags.length ? <p className="text-xs text-muted">{app.kind === 'page' || app.kind === 'url' ? '' : 'ยังไม่ได้แชร์ให้ใคร — มีแค่เจ้าของและ Admin'}</p> : (
-              <ul className="divide-y divide-line rounded-xl border border-line">
+              <Button size="sm" variant="secondary" icon={showPeople ? <EyeOff className="h-4 w-4" /> : <Users className="h-4 w-4" />} aria-expanded={showPeople} onClick={() => setShowPeople((v) => !v)}>
+                {showPeople ? 'ซ่อนรายชื่อ' : 'ดูรายชื่อ'} ({people})
+              </Button>
+            )}
+            {showPeople && people > 0 && (
+              <ul className="mt-2 divide-y divide-line rounded-xl border border-line">
                 {d.access.tags.map((t, i) => <li key={`t${i}`} className="flex flex-wrap items-center gap-2 px-3 py-2"><TagChip tag={t} /><PermBadge perm={t.permission} /><span className="ml-auto text-xs text-muted">{t.via}</span></li>)}
                 {d.access.users.map((u, i) => <li key={`u${i}`} className="flex flex-wrap items-center gap-2 px-3 py-2"><span className="font-medium">{u.name}</span><RoleBadge role={u.role} /><PermBadge perm={u.permission} /><span className="ml-auto text-xs text-muted">{u.via}</span></li>)}
               </ul>
