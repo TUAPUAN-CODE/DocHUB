@@ -63,6 +63,7 @@ import { startRftSyncScheduler } from './modules/rft/sync';
 import rftModule from './modules/rft/module';
 import netweightModule from './modules/netweight/module';
 import xwebModule from './modules/xweb/module';
+import coldRoomModule from './modules/coldRoom/module';
 import defectRateModule from './modules/defectRate/module';
 import mdAnalysisModule from './modules/mdAnalysis/module';
 import delayReportModule, { ensureColdDelayConnector, ensureDelayConnector, runDelayBackfill } from './modules/delayReport/module';
@@ -110,7 +111,7 @@ app.use('/api', devicesModule.ingest);
 app.use('/api', authenticate);
 for (const r of [
   userRoutes, folderRoutes, fileRoutes, sheetRoutes, columnRoutes, rowRoutes, cellRoutes, accessRoutes, auditRoutes,
-  favoriteRoutes, activityRoutes, searchRoutes, notificationRoutes, themeRoutes, dashboardRoutes, uploadRoutes, trashRoutes, shareManageRouter, unionRoutes, pdfRoutes, formulaModule.router, exportArchiveModule.router, approvalsModule.router, connectorsModule.router, delayReportModule.router, aiModule.router, inkcodeModule.router, lineAlertsModule.router, scanModule.router, mixModule.router, linesModule.router, traceModule.router, formLayoutModule.router, devicesModule.router, revisionsModule.router, tagsModule.router, accountRequestsModule.router, dataSearchModule.router, monitorModule.router, pageAccessModule.router, newsModule.router, appInfoModule.router, appsModule.router, dashAcksModule.router, workspaceModule.router, rftModule.router, netweightModule.router, xwebModule.router, defectRateModule.router, mdAnalysisModule.router, layout3dModule.router,
+  favoriteRoutes, activityRoutes, searchRoutes, notificationRoutes, themeRoutes, dashboardRoutes, uploadRoutes, trashRoutes, shareManageRouter, unionRoutes, pdfRoutes, formulaModule.router, exportArchiveModule.router, approvalsModule.router, connectorsModule.router, delayReportModule.router, aiModule.router, inkcodeModule.router, lineAlertsModule.router, scanModule.router, mixModule.router, linesModule.router, traceModule.router, formLayoutModule.router, devicesModule.router, revisionsModule.router, tagsModule.router, accountRequestsModule.router, dataSearchModule.router, monitorModule.router, pageAccessModule.router, newsModule.router, appInfoModule.router, appsModule.router, dashAcksModule.router, workspaceModule.router, rftModule.router, netweightModule.router, xwebModule.router, coldRoomModule.router, defectRateModule.router, mdAnalysisModule.router, layout3dModule.router,
 ]) app.use('/api', r);
 app.use('/api', (_req, res) => {
   res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'ไม่พบ API ที่เรียก' } });
@@ -156,6 +157,8 @@ getPool()
     leaderTask('connectors', () => { void ensureColdDelayConnector().catch((e) => logger.warn(`DelayHUB cold connector: ${(e as Error).message}`)); void ensureDelayConnector().then((id) => { if (id) void runDelayBackfill(id).catch((e) => logger.warn(`DelayHUB back-fill: ${(e as Error).message}`)); }).catch((e) => logger.warn(`DelayHUB connector: ${(e as Error).message}`)); return startConnectorScheduler(); });
     leaderTask('rfid-gateway', startGateway);
     leaderTask('inkcode-plan-folder', startPlanFolderWatcher);
+    // F3QCRM02: cold room temperatures from the XWEB, one row per room every 4 hours
+    leaderTask('cold-room', coldRoomModule.start);
     for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => void releaseLeases().finally(() => process.exit(0)));
   })
   .catch((err) => {

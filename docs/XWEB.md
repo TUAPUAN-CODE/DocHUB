@@ -1,6 +1,6 @@
 # XWEB Monitor (`/xweb`)
 
-แสดงค่าสดและ Alarm จาก XWEB EVO (Dixell / Copeland) — อ่านอย่างเดียว **ไม่บันทึกค่า** ลงฐานข้อมูลหรือไฟล์ เปิดจากหน้า Application
+แสดงค่าสดและ Alarm จาก XWEB EVO (Dixell / Copeland) — อ่านอย่างเดียว หน้านี้ **ไม่บันทึกค่า** (ที่บันทึกคือรายงานอุณหภูมิห้องเย็น F3QCRM02 เฉพาะห้องที่กำหนด — docs/COLD_ROOM.md ใช้ session เดียวกัน จึงเปิดค้างไว้ตลอดบนเครื่องที่บันทึก) เปิดจากหน้า Application
 
 ## ตั้งค่า (`server/.env` ของเครื่อง DocHUB แล้ว `pm2 restart dochub`)
 `XWEB_URL=http://<ip ของ XWEB>` · `XWEB_USER` · `XWEB_PASSWORD` — ใช้บัญชีที่ดูได้อย่างเดียว ห้ามใส่ค่าจริงใน repo (repo เป็น public)
