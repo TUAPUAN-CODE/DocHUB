@@ -10,8 +10,9 @@ PIECES = {'head': (1, 0), 'boom': (2, 8), 'cheek': (3, 5), 'girdle': (4, 0), 'pe
 ID = {k: v[0] for k, v in PIECES.items()}
 PART = {v[0]: v[1] for v in PIECES.values()}
 
-TOP = [(560, 430), (600, 429), (700, 429), (800, 433), (850, 437), (900, 441), (1000, 448), (1100, 456), (1200, 465), (1300, 471), (1400, 475), (1520, 478)]
-BOT = [(560, 476), (640, 472), (750, 475), (850, 480), (950, 489), (1100, 499), (1200, 500), (1300, 503), (1400, 503), (1520, 504)]
+# upper and lower edge of the back bone, with the arches and knobs of its vertebrae: only what stands out beyond them is a spine
+TOP = [(560, 421), (600, 419), (700, 419), (800, 423), (850, 427), (900, 431), (1000, 439), (1100, 447), (1200, 457), (1300, 464), (1400, 469), (1520, 474)]
+BOT = [(560, 476), (640, 472), (750, 475), (850, 480), (950, 489), (1000, 496), (1100, 506), (1200, 509), (1300, 511), (1400, 510), (1520, 509)]
 top = lambda u: np.interp(u, *zip(*TOP))
 bot = lambda u: np.interp(u, *zip(*BOT))
 HEAD = [(0, 300), (437, 318), (424, 336), (430, 352), (458, 368), (492, 391), (512, 407), (540, 417), (562, 430), (582, 452), (596, 480), (613, 512), (628, 548), (664, 583), (650, 600), (674, 622), (662, 640), (715, 722), (640, 722), (575, 645), (505, 690), (437, 714), (330, 712), (0, 640)]
@@ -51,6 +52,7 @@ def cut(rgb):
     d1 = poly(D1); f = rgb.astype(np.float32); warm = cv2.GaussianBlur(f[..., 0] - f[..., 2], (0, 0), 1.6); dim = cv2.GaussianBlur(v, (0, 0), 1.2)
     veil = d1 & m & (warm < 15) & (dim < 158) & (vv < 262) & (uu > 640)
     veil = nd.binary_opening(veil, iterations=2); veil = nd.binary_dilation(veil, iterations=2) & d1 & m
+    rest &= ~veil  # the skin between the fin rays is a piece of its own (No.9), it must not be taken for a spine
     put('d1', d1 & ~veil); put('d2base', poly(D2BASE)); put('d2', poly(D2))
     lo, n = nd.label(rest & (vv > bot(uu)) & (uu > 575), np.ones((3, 3))); an = poly(ANAL)
     for i in range(1, n + 1):
@@ -61,6 +63,8 @@ def cut(rgb):
     hi, n = nd.label(rest & (vv < top(uu)) & (uu > 560), np.ones((3, 3)))
     for i in range(1, n + 1):
         q = hi == i; d = nd.binary_dilation(q, iterations=3); L[q] = ID['up'] if (d & spine).any() or uu[q].mean() < 1010 else ID['chain']
+    web = np.zeros((H, W), np.uint8); cv2.fillPoly(web, [np.array([(596, 303), (690, 303), (640, 345), (596, 372)], np.int32)], 1); up = L == ID['up']  # the skin between the first spines under the fin is not No.1
+    L[(web > 0) & up & (cv2.morphologyEx(up.astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))) > 0)] = ID['pre']
     left = m & (L == 0) & ~veil; at = nd.distance_transform_edt(L == 0, return_distances=False, return_indices=True); L[left] = L[at[0][left], at[1][left]] # crumbs at the borders
     return L, m, veil, v
 if __name__ == '__main__':

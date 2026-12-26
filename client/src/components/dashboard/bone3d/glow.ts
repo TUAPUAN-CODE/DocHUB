@@ -2,8 +2,8 @@ import type { Draw } from './cpu';
 
 /**
  * How the light of a part spreads over the skeleton, worked out once from the mesh. A part that is pointed at shines:
- * brightest where the part has most bone, softer towards its tips, and a little of it falls on the bones beside it.
- * 4 bytes per point: how much it shines with its own part; the numbers of two other parts near it (first + 16 x second); how much light it gets from each.
+ * brightest where the part has most bone, softer towards its tips. No light falls on the bones beside it (owner's request 2026-12-26: the colour is only on the bones that count).
+ * 4 bytes per point: how much it shines with its own part; the other three are for light from two parts beside it (numbers, how much of each) and stay 0.
  */
 export function glowTable(n: number, pos: Int16Array, nrm: Int8Array, idx: ArrayLike<number>, draw: Draw): Uint8Array {
   const CELL = 1 / .14, X0 = -7, Y0 = -3.6, Z0 = -3.1, NX = 100, NY = 54, NZ = 46, STEP = idx.length > 2e5 ? 9 : 3, R = 2, out = new Uint8Array(n * 4), at = (a: Int16Array, i: number) => a[i] / 3200, part = new Uint8Array(n);
@@ -16,7 +16,6 @@ export function glowTable(n: number, pos: Int16Array, nrm: Int8Array, idx: Array
     const x = ((ax + (ux + vx) / 3 - X0) * CELL) | 0, y = ((ay + (uy + vy) / 3 - Y0) * CELL) | 0, z = az + (uz + vz) / 3, s = src[k];
     for (const side of key === 'one' || key === 'veil' ? [1] : [1, -1]) { const w = ((z * side - Z0) * CELL) | 0; s.list.push(x, y, w, area); [x, y, w].forEach((v, i) => { s.lo[i] = Math.min(s.lo[i], v); s.hi[i] = Math.max(s.hi[i], v); }); }
   }
-  const best = new Float32Array(n * 2);
   for (let k = 1; k < 11; k++) {
     const { list, lo, hi } = src[k]; if (!list.length) continue; const M = R * 3 + 1, [x0, y0, z0] = lo.map((v) => v - M), [w, h, d] = hi.map((v, i) => v - lo[i] + 1 + 2 * M), size = [w, h, d], step = [1, w, w * h]; let f = new Float32Array(w * h * d), g = new Float32Array(f.length);
     for (let i = 0; i < list.length; i += 4) f[(list[i] - x0) + w * ((list[i + 1] - y0) + h * (list[i + 2] - z0))] += list[i + 3];
@@ -31,9 +30,7 @@ export function glowTable(n: number, pos: Int16Array, nrm: Int8Array, idx: Array
     };
     const mine: number[] = []; for (let i = 0; i < n; i += 3) if (part[i] === k) mine.push(light(i)); mine.sort((a, b) => a - b); const full = 1 / (mine[Math.floor(mine.length * .8)] || 1), soft = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
     for (let i = 0; i < n; i++) {
-      const v = light(i) * full; if (part[i] === k) { out[i * 4] = 255 * (.42 + .58 * soft(.08, .95, v)); continue; }
-      const e = .24 * soft(.10, .95, v), o = i * 4, m = i * 2; if (e < .02) continue;
-      if (e > best[m]) { best[m + 1] = best[m]; out[o + 3] = out[o + 2]; best[m] = e; out[o + 2] = 255 * e; out[o + 1] = k | (out[o + 1] & 15) << 4; } else if (e > best[m + 1]) { best[m + 1] = e; out[o + 3] = 255 * e; out[o + 1] = out[o + 1] & 15 | k << 4; }
+      if (part[i] === k) { const v = light(i) * full; out[i * 4] = 255 * (.42 + .58 * soft(.08, .95, v)); }
     }
   }
   return out;
