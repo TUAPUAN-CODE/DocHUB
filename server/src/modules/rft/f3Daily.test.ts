@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { F3_COLS, f3File, parseF3, qtyOf } from './f3DailyPlan';
+import { F3_COLS, F3_COLS_REV2, F3_REMOVED, F3_RENAMED, f3ColsOf, f3File, f3Month, isOldF3Form, parseF3, qtyOf } from './f3DailyPlan';
+import { buildF3Template, F3_WIDTHS } from './f3Template';
+import { F3_DEF } from './f3Read';
 import { defaultLinePkgRows, pkgOfLineName } from './linePkgPlan';
 import { mergeRegistry, normPkg } from './lines';
-import { buildReport } from './report';
+import { buildReport, enrich } from './report';
 
 test('QUANTITY: blank / * / text = 0, commas allowed', () => {
   assert.equal(qtyOf(''), 0); assert.equal(qtyOf('*'), 0); assert.equal(qtyOf(null), 0); assert.equal(qtyOf('1,250'), 1250); assert.equal(qtyOf(300), 300);
@@ -73,4 +75,40 @@ test('report: production rows from the summary give the same numbers as the shee
   const b: any = buildReport({ ...base, prodF3: [{ date: '2026-12-01', plant: 'PF1', pkg: 'Cup', qty: 1500, n: 2 }] }, lines, { source: 'daily', year: 2026, month: 12 });
   assert.deepEqual(b.kpi, a.kpi); assert.deepEqual(b.monthly, a.monthly); assert.deepEqual(b.daily, a.daily);
   assert.equal(b.productionRows, a.productionRows);
+});
+
+test('rev.2 (from 01-2027): 36 columns in the order of the Excel, no Plant / Raw mat / batch', () => {
+  assert.equal(f3ColsOf('2026-12'), F3_COLS); assert.equal(f3ColsOf('2027-01'), F3_COLS_REV2);
+  assert.equal(f3Month('01-2027'), '2027-01'); assert.equal(f3Month('x'), null);
+  const names = F3_COLS_REV2.map((c) => c.name);
+  assert.equal(names.length, 36); assert.equal(new Set(names.map((n) => n.toLowerCase())).size, 36);
+  assert.deepEqual(names.slice(0, 8), ['DATE', 'SHIFT', 'PKG. TYPE', 'LINE', 'DOC No.', 'PRODUCT CODE', 'QUANTITY', 'Max F/W']);
+  assert.ok(F3_REMOVED.every((n) => !names.includes(n)));
+  // every old column is kept (same name or renamed) or removed on purpose; the new ones are DOC No. and the CK column
+  const kept = F3_COLS.filter((c) => !F3_REMOVED.includes(c.name)).map((c) => F3_RENAMED[c.name] ?? c.name);
+  assert.ok(kept.every((n) => names.includes(n))); assert.equal(names.filter((n) => !kept.includes(n)).length, 2);
+  assert.ok(isOldF3Form(F3_COLS.map((c) => c.name))); assert.ok(!isOldF3Form(names)); assert.ok(!isOldF3Form([...F3_COLS.map((c) => c.name), 'x']));
+});
+
+test('rev.2: the plant of a row comes from its line in "Line / PKG"', () => {
+  const f3 = parseF3([{ DATE: '2027-01-04', SHIFT: 'DS', LINE: 'Cup6', 'PKG. TYPE': 'Cup', QUANTITY: 700 }, { DATE: '2027-01-04', SHIFT: 'DS', LINE: 'Cup1', 'PKG. TYPE': 'Cup', QUANTITY: 300 }]);
+  assert.deepEqual(f3.map((r) => [r.line, r.pkg, r.plant, r.qty]), [['Cup6', 'Cup', null, 700], ['Cup1', 'Cup', null, 300]]);
+  const base: any = { pd: [], label: [], load: [], sap: [], daily: [], targets: {}, f3 };
+  assert.deepEqual(enrich(base, mergeRegistry([])).dailyProd.map((r) => r.plant), ['PF2', 'PF1']);
+  // the owner moves Cup1 to PF2 in the file "Line / PKG"
+  assert.deepEqual(enrich(base, mergeRegistry([{ id: -1, name: 'Cup1', typeId: null, plantId: 2, pkg: 'Cup' }])).dailyProd.map((r) => r.plant), ['PF2', 'PF2']);
+});
+
+test('rev.2 PDF: every column has an id and a width, the heading spans add up, the table fits A4 landscape', () => {
+  const t = buildF3Template('s', Object.fromEntries(F3_COLS_REV2.map((c) => [c.name, `id-${c.name}`])));
+  const b = t.blocks[0];
+  assert.ok(b.columns.every((c) => c.columnId)); assert.equal(F3_WIDTHS.length, 36);
+  assert.equal(b.headerGroups[0].reduce((n, g) => n + g.span, 0), 36);
+  assert.ok(F3_WIDTHS.reduce<number>((n, w) => n + (w ?? 0), 0) < 289 - 20);
+});
+
+test('the files of a year are found by their name MM-YYYY', () => {
+  const like = F3_DEF.yearLike!(2027);
+  const re = new RegExp(`^${like.replace(/_/g, '.')}$`);
+  assert.ok(re.test(f3File('2027-01'))); assert.ok(!re.test(f3File('2026-12')));
 });

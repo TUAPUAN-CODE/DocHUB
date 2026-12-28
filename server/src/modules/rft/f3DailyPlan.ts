@@ -12,8 +12,9 @@ export const f3File = (ym: string) => `${ym.slice(5, 7)}-${ym.slice(0, 4)}`;
 export const F3_FILE_LIKE = '__-____';
 
 export type F3Type = 'date' | 'select' | 'varchar' | 'float';
-/** the 37 columns of the form F3QCPF02 (sheet "Sheet1", header row 6), in the same order and with the same names */
-export const F3_COLS: { name: string; type: F3Type; width: number; options?: string[]; required?: boolean; role?: 'line' | 'pkg' | 'plant' | 'qty' }[] = [
+export interface F3Col { name: string; type: F3Type; width: number; options?: string[]; required?: boolean; role?: 'line' | 'pkg' | 'plant' | 'qty' }
+/** the 37 columns of the form before rev.2 (files up to 12-2026): same order and names as the Excel of that time */
+export const F3_COLS: F3Col[] = [
   { name: 'DATE', type: 'date', width: 120, required: true },
   { name: 'SHIFT', type: 'select', width: 80, options: ['DS', 'NS'], required: true },
   { name: 'PRODUCT CODE', type: 'varchar', width: 150 },
@@ -33,6 +34,43 @@ export const F3_COLS: { name: string; type: F3Type; width: number; options?: str
   { name: 'CHECKED BY', type: 'varchar', width: 130 },
 ];
 
+const num = (name: string): F3Col => ({ name, type: 'float', width: 100 });
+/** the long heading of the form for the chicken raw materials */
+export const F3_CK = 'กรณีมี Raw mat อกไก่, สันในไก่, น่องไก่, TOPPING ไก่ให้ระบุคำว่า CK ลงในช่องด้านล่าง';
+/** first month of the form F3QCPF02 rev.2 (F3QCPF02-2-04/01/27, in use from 04/01/27) — owner's decision 2026-12-28 */
+export const F3_REV2_FROM = '2027-01';
+/** the 36 columns of rev.2, in the order and with the names of the Excel. No Plant column: the plant of a row comes from its LINE in "Line / PKG" */
+export const F3_COLS_REV2: F3Col[] = [
+  { name: 'DATE', type: 'date', width: 120, required: true },
+  { name: 'SHIFT', type: 'select', width: 80, options: ['DS', 'NS'], required: true },
+  { name: 'PKG. TYPE', type: 'select', width: 110, options: ['Cup', 'Can', 'Pouch'], role: 'pkg' },
+  { name: 'LINE', type: 'select', width: 140, required: true, role: 'line' },
+  { name: 'DOC No.', type: 'varchar', width: 110 },
+  { name: 'PRODUCT CODE', type: 'varchar', width: 150 },
+  { name: 'QUANTITY', type: 'float', width: 130, role: 'qty' },
+  ...['Max F/W', 'FW TARGET', 'FW AVG.', 'FW MIN', 'FW MAX', 'TARGET NW', 'AVG. NW', 'NW MIN', 'NW MAX', 'GRAVY TARGET', 'GRAVY AVG', 'GRAVY MIN', 'GRAVY MAX',
+    'FILL WEIGHT', 'GRAVY WEIGHT ตอน 1', 'GRAVY WEIGHT ตอน 2', 'TOPPING TARGET', 'TOPPING AVG.', 'TOPPING RANGE MIN', 'TOPPING RANGE MAX',
+    'ชิ้นใหญ่ TARGET', 'ชิ้นใหญ่ AVG.', 'ชิ้นใหญ่ MIN', 'ชิ้นใหญ่ MAX'].map(num),
+  { name: 'CAN SIZE', type: 'varchar', width: 100 },
+  { name: 'CUSTOMER', type: 'varchar', width: 130 },
+  { name: 'REMARK', type: 'varchar', width: 200 },
+  { name: F3_CK, type: 'varchar', width: 220 },
+  { name: 'CHECKED BY', type: 'varchar', width: 130 },
+];
+/** old heading → heading of rev.2 (the other columns keep their name); a file made with the old form is changed in place so typed values stay */
+export const F3_RENAMED: Record<string, string> = {
+  Packaging: 'PKG. TYPE', Line: 'LINE', 'QUANTITY (CAN)': 'QUANTITY', Customer: 'CUSTOMER',
+  'FW RANGE MIN': 'FW MIN', 'FW RANGE MAX': 'FW MAX', 'NW TARGET': 'TARGET NW', 'NW AVG.': 'AVG. NW', 'NW RANGE MIN': 'NW MIN', 'NW RANGE MAX': 'NW MAX',
+};
+/** not on the form of rev.2: hidden (soft delete), never erased */
+export const F3_REMOVED = ['Plant', 'Raw mat', 'MATERIAL / BATCH NUMBER'];
+/** ym = "2027-01" */
+export const f3ColsOf = (ym: string): F3Col[] => (ym >= F3_REV2_FROM ? F3_COLS_REV2 : F3_COLS);
+/** "01-2027" → "2027-01" (null = not a month file) */
+export const f3Month = (file: string): string | null => { const m = /^(\d{2})-(\d{4})$/.exec(file); return m ? `${m[2]}-${m[1]}` : null; };
+/** true only when a sheet still is exactly the old form (a sheet somebody changed by hand is left alone) */
+export const isOldF3Form = (names: string[]) => names.length === F3_COLS.length && F3_COLS.every((c) => names.includes(c.name));
+
 export interface F3Row { date: string | null; shift: string | null; line: string; pkg: string | null; plant: string | null; qty: number }
 
 /** QUANTITY: blank, "*" or any text = 0 (owner's rule); numbers may carry thousands commas */
@@ -47,15 +85,15 @@ export function qtyOf(v: unknown): number {
 const text = (v: unknown) => { const s = String(v ?? '').trim(); return s || null; };
 const plantOf = (v: unknown) => { const s = String(v ?? '').trim().toUpperCase(); return s === 'PF1' || s === 'PF2' ? s : null; };
 
-/** rows of the sheet as objects keyed by the header (sheetObjects) → one row per record; empty rows (no date and no quantity) are left out */
+/** rows of the sheet (either form) as objects keyed by the header (sheetObjects) → one row per record; plant is null on rev.2 (report.ts takes it from the line); empty rows (no date and no quantity) are left out */
 export function parseF3(rows: Record<string, unknown>[]): F3Row[] {
   const out: F3Row[] = [];
   for (const o of rows) {
     const date = o['DATE'] ? String(o['DATE']).slice(0, 10) : null;
     const qty = qtyOf(o['QUANTITY (CAN)'] ?? o['QUANTITY']);
-    const line = text(o['Line']);
+    const line = text(o['LINE'] ?? o['Line']);
     if (!date && !line && !qty) continue;
-    out.push({ date, shift: text(o['SHIFT']), line: line ?? '', pkg: normPkg(text(o['Packaging'])), plant: plantOf(o['Plant']), qty });
+    out.push({ date, shift: text(o['SHIFT']), line: line ?? '', pkg: normPkg(text(o['PKG. TYPE'] ?? o['Packaging'])), plant: plantOf(o['Plant']), qty });
   }
   return out;
 }

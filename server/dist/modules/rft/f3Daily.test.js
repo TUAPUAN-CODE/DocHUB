@@ -39,6 +39,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const strict_1 = __importDefault(require("node:assert/strict"));
 const node_test_1 = __importDefault(require("node:test"));
 const f3DailyPlan_1 = require("./f3DailyPlan");
+const f3Template_1 = require("./f3Template");
+const f3Read_1 = require("./f3Read");
 const linePkgPlan_1 = require("./linePkgPlan");
 const lines_1 = require("./lines");
 const report_1 = require("./report");
@@ -113,5 +115,45 @@ const report_1 = require("./report");
     strict_1.default.deepEqual(b.monthly, a.monthly);
     strict_1.default.deepEqual(b.daily, a.daily);
     strict_1.default.equal(b.productionRows, a.productionRows);
+});
+(0, node_test_1.default)('rev.2 (from 01-2027): 36 columns in the order of the Excel, no Plant / Raw mat / batch', () => {
+    strict_1.default.equal((0, f3DailyPlan_1.f3ColsOf)('2026-12'), f3DailyPlan_1.F3_COLS);
+    strict_1.default.equal((0, f3DailyPlan_1.f3ColsOf)('2027-01'), f3DailyPlan_1.F3_COLS_REV2);
+    strict_1.default.equal((0, f3DailyPlan_1.f3Month)('01-2027'), '2027-01');
+    strict_1.default.equal((0, f3DailyPlan_1.f3Month)('x'), null);
+    const names = f3DailyPlan_1.F3_COLS_REV2.map((c) => c.name);
+    strict_1.default.equal(names.length, 36);
+    strict_1.default.equal(new Set(names.map((n) => n.toLowerCase())).size, 36);
+    strict_1.default.deepEqual(names.slice(0, 8), ['DATE', 'SHIFT', 'PKG. TYPE', 'LINE', 'DOC No.', 'PRODUCT CODE', 'QUANTITY', 'Max F/W']);
+    strict_1.default.ok(f3DailyPlan_1.F3_REMOVED.every((n) => !names.includes(n)));
+    // every old column is kept (same name or renamed) or removed on purpose; the new ones are DOC No. and the CK column
+    const kept = f3DailyPlan_1.F3_COLS.filter((c) => !f3DailyPlan_1.F3_REMOVED.includes(c.name)).map((c) => f3DailyPlan_1.F3_RENAMED[c.name] ?? c.name);
+    strict_1.default.ok(kept.every((n) => names.includes(n)));
+    strict_1.default.equal(names.filter((n) => !kept.includes(n)).length, 2);
+    strict_1.default.ok((0, f3DailyPlan_1.isOldF3Form)(f3DailyPlan_1.F3_COLS.map((c) => c.name)));
+    strict_1.default.ok(!(0, f3DailyPlan_1.isOldF3Form)(names));
+    strict_1.default.ok(!(0, f3DailyPlan_1.isOldF3Form)([...f3DailyPlan_1.F3_COLS.map((c) => c.name), 'x']));
+});
+(0, node_test_1.default)('rev.2: the plant of a row comes from its line in "Line / PKG"', () => {
+    const f3 = (0, f3DailyPlan_1.parseF3)([{ DATE: '2027-01-04', SHIFT: 'DS', LINE: 'Cup6', 'PKG. TYPE': 'Cup', QUANTITY: 700 }, { DATE: '2027-01-04', SHIFT: 'DS', LINE: 'Cup1', 'PKG. TYPE': 'Cup', QUANTITY: 300 }]);
+    strict_1.default.deepEqual(f3.map((r) => [r.line, r.pkg, r.plant, r.qty]), [['Cup6', 'Cup', null, 700], ['Cup1', 'Cup', null, 300]]);
+    const base = { pd: [], label: [], load: [], sap: [], daily: [], targets: {}, f3 };
+    strict_1.default.deepEqual((0, report_1.enrich)(base, (0, lines_1.mergeRegistry)([])).dailyProd.map((r) => r.plant), ['PF2', 'PF1']);
+    // the owner moves Cup1 to PF2 in the file "Line / PKG"
+    strict_1.default.deepEqual((0, report_1.enrich)(base, (0, lines_1.mergeRegistry)([{ id: -1, name: 'Cup1', typeId: null, plantId: 2, pkg: 'Cup' }])).dailyProd.map((r) => r.plant), ['PF2', 'PF2']);
+});
+(0, node_test_1.default)('rev.2 PDF: every column has an id and a width, the heading spans add up, the table fits A4 landscape', () => {
+    const t = (0, f3Template_1.buildF3Template)('s', Object.fromEntries(f3DailyPlan_1.F3_COLS_REV2.map((c) => [c.name, `id-${c.name}`])));
+    const b = t.blocks[0];
+    strict_1.default.ok(b.columns.every((c) => c.columnId));
+    strict_1.default.equal(f3Template_1.F3_WIDTHS.length, 36);
+    strict_1.default.equal(b.headerGroups[0].reduce((n, g) => n + g.span, 0), 36);
+    strict_1.default.ok(f3Template_1.F3_WIDTHS.reduce((n, w) => n + (w ?? 0), 0) < 289 - 20);
+});
+(0, node_test_1.default)('the files of a year are found by their name MM-YYYY', () => {
+    const like = f3Read_1.F3_DEF.yearLike(2027);
+    const re = new RegExp(`^${like.replace(/_/g, '.')}$`);
+    strict_1.default.ok(re.test((0, f3DailyPlan_1.f3File)('2027-01')));
+    strict_1.default.ok(!re.test((0, f3DailyPlan_1.f3File)('2026-12')));
 });
 //# sourceMappingURL=f3Daily.test.js.map
